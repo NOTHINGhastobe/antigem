@@ -1347,7 +1347,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Asks the open chat's agent for its older messages (see [hasOlderMessages]; not while it is still loading the chat). */
     fun loadOlderMessages(id: String) {
-        if (id.isNotBlank() && !ChatTails.isShowing(id)) backendOf(openAgentOf(id)).loadOlder()
+        val open = store.currentConversation.value ?: return
+        if (id.isNotBlank() && open.id == id && !ChatTails.isShowing(id)) backendOf(open.agent).loadOlder()
     }
 
     /** The open chat [id] goes back to its newest part when its agent holds much more (see AgentChatBackend.trimToNewest). */

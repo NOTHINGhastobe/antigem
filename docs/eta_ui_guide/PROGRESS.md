@@ -2,15 +2,15 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Phase 3 and composer retest.** Use the latest checklist for dropdowns, navigation glass and the input surround. Await the user's result before Phase 4. Individual phone results for Phases 1 and 2 remain unreported. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Phase 4 phone retest.** Start with DeepSeek history loading at the end of the log, then check tool and inline code colors and resume the Phase 4 checklist. Wait for the user’s approval before starting Phase 5. Individual phone results for Phases 1 and 2 remain unreported. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
 | [0 · Baseline](00-baseline.md) | Complete | User requested Phase 1 after retest |
 | [1 · Appearance and type](01-appearance.md) | Awaiting phone test | Pending, uncompiled |
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
-| [3 · Chat frame and header](03-chat-frame.md) | Awaiting phone test | Pending, uncompiled |
-| [4 · Message rendering](04-messages.md) | Not started | Pending |
+| [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
+| [4 · Message rendering](04-messages.md) | Awaiting retest | DeepSeek history fix and latest colors uncompiled |
 | [5 · Composer and footer](05-composer.md) | Controls and input surround trial | Pending, uncompiled |
 | [6 · Sidebar](06-sidebar.md) | Not started | Pending |
 | [7 · Verification](07-verification.md) | Not started | Pending |
@@ -200,6 +200,69 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 - The user saw selection close immediately while outside dismissal animated. Switching agents recreated the draft and removed the conversation-scoped anchor. In `CompactAgentPicker.kt` the checkmark and pill preview now update immediately. The selection runs once when the popup releases its anchor after the exit animation. Switching chats or removing the picker cancels the pending choice. Hold-and-slide keeps its direct action.
 - Adapted the pending selection pattern from Mangi-11's [Eta AgentModelPicker.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt), GPLv3, using AntiGem's menu lifecycle for timing.
 - Added a regression case to `NewChatAgentPickerTest.kt`. No build, tests or verification commands run. Compare selecting a different agent with tapping outside in both blur modes. Check the return animation, draft retention and single selection with system animations disabled.
+
+### 2026-12-15 · Phase 4 message rendering
+
+**Phase 3 result.** The user approved proceeding to Phase 4. Keep the three-line glass header, project and navigation controls, sliders dropdown, animated new-chat picker dismissal, transparent input surround and instantaneous jump to latest. During Phase 4 the user explicitly requested keeping AntiGem’s animated “-ing” working indicator. Its implementation and the working-row visibility rule are unchanged.
+
+- **Prompt and actions.** `MessageBubble.kt`, `ChatActionIcons.kt` and `ReadAloudUi.kt` use the 20 dp inset, 316/520 dp cap at 600 dp, asymmetric 22/4 dp corners, 16/10.5 dp text padding and 6 dp attachment gaps. One image uses its decoded aspect ratio. Multiple images retain AntiGem’s grid, audio and file cards retain their handlers, and attachment-only posts have a separate actions control. A tap shows actions. Long press remains reserved for feed selection, with TalkBack actions available directly. The outline marks the edit confirmation while the prompt is still present. AntiGem rewinds the prompt into the editor on confirmation. Prompt retry is limited to Antigravity and Local, which accept prompt IDs. Other agents regenerate from the answer. Standalone prompt deletion has no equivalent callback. Checkpoint restore and edit retain their own eligibility and confirmation.
+- **Answer and Markdown.** `ChatScreen.kt`, `MessageMotion.kt`, `MessageStyle.kt`, `MarkdownContent.kt` and `CodeBlock.kt` apply shared type, ink, inline styles and density-scaled gaps across keyed blocks. Continuations and nested list markers keep their depth. The feed uses measured 72–260 dp table columns, one horizontal scroller, start-side quote rails, labeled alerts and 12 dp code squircles. Code keeps the original highlighting cache, collapsed preview, copy, run and fullscreen controls. The compact horizontal footer includes actual input/output counts and optional cost. Tap counts for full usage, model, timing and cost details. The row scrolls on narrow screens and uses enlarged TalkBack targets.
+- **Streaming.** `SmoothTextReveal.kt` and `MessageMotion.kt` use Android ICU grapheme boundaries, inline placeholders and a shared draw clock for the active answer’s mounted text. The clock advances in block and cell order at a minimum of 36 graphemes/s, catches up over a 0.20 s horizon and caps frame time at 50 ms. It clips existing layouts and requests measurement on line changes. Detached layouts are dropped. The completion handoff waits for the final layout and reveal before the 160 ms action entrance. Exit uses 120 ms. Stop, backgrounding, selection, navigation, TalkBack and disabled animations bypass or end the reveal. Restored history skips the entrance. New rows use a 180 ms fade with no placement or removal animation. The existing feed keys, content types, off-thread snapshot parser, window, retained tails, selection islands and announcer remain in use.
+- **Work and decisions.** `ChatFeedCache.kt`, `StepGroupPill.kt`, `ThinkingAccordion.kt`, `WorkTimeline.kt` and `ToolCallExpansionCache.kt` keep grouping preferences, timers and manual open and closed choices. The last work run stays open between tools until prose arrives. The four-line thought preview opens to full text on tap. Reasoning is parsed off the main thread with a plain-text fallback for unsupported mixes, so it cannot instantiate tools, apps or media. Group children retain their lazy keys while fading and changing height with the top-aligned spring. Opening work releases tail following. Decisions, pictures and system notices stay outside groups. `AgentApprovalPanel.kt`, `AgentQuestionPanel.kt` and `ChoiceQuestionnaireCard.kt` preserve agent choices and feedback. Only the current approval owns controls, outgoing panels stop accepting decisions, and submission has a short duplicate-tap guard.
+- **Tools and embedded content.** `AgentToolCallCard.kt`, `ToolOutputText.kt` and `ToolOutputDialog.kt` use the code typography and retain lazy full output, file actions, signs, line gutters, exit codes and failure states. The existing `DiffHighlight.kt` algorithm is unchanged. `ContextSummaryCard.kt`, `WaveDivider.kt`, `JarvisCommandCenter.kt`, `InteractiveUiView.kt`, `MemoryChip.kt`, `StemBlocks.kt`, `VideoPlayerUi.kt` and the Markdown media views use the shared feed spacing. The history loader, voice-call destinations, media engines, WebView sandbox and Phase 2 fallback remain in place.
+- **Attribution.** Adapted on 2026-12-15 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3. Under `app/src/main/kotlin/io/github/mangi/eta/ui/`, sources are `components/chat/ChatMessageItem.kt`, `ChatActionIcons.kt`, `AgentChatBody.kt`, `AgentWorkProcess.kt`, `AgentToolActivity.kt`, and `markdown/MarkdownStyle.kt`, `MarkdownInline.kt`, `MarkdownContent.kt` and `SmoothTextReveal.kt`. Adaptations include the selected line vectors, per-lazy-item reveal keys, recycling, selection integration and AntiGem’s tool model. The existing [Miuix Apache 2.0](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt) and [JetBrains Mono NL OFL](../../app/src/main/assets/licenses/jetbrains-mono-OFL.txt) notices apply. No dependency or Gradle changes.
+- **Verification status.** Source work only. No builds, compilation, tests, lint, installs, emulator, device runs or verification commands. Compilation, appearance, animation timing, accessibility, performance and scroll anchoring still need confirmation.
+
+**Phone checklist for AntiGem Dev**
+
+1. Send a multiline prompt with a link, two images and a file. Try an attachment-only post and audio. Open each preview, tap for actions and long-press text. Expect one selection toolbar, no competing menu and no empty bubble. Check Show more, full prompt and edit confirmation.
+2. Stream an answer with headings, paragraphs, emoji, nested lists, tasks, a quote, an alert, math, code and a wide table. Reopen it in light and dark themes. Compare wrapping and gaps. Scroll the table sideways, expand and copy code, and check indentation. Try larger text or a wide window.
+3. During a tool run, check the original animated working word. Expand a thought, close and reopen the group, then scroll back. Expect manual choices to stick, no flicker between tools and no pull to the end. Repeat with grouping off. Open a large diff and full output, then check file links, signs and exit status.
+4. Respond to a question and an approval once each. Check that pending controls remain visible and each action submits once. Try a failed tool and any available agent-specific choices. Open an embedded page, diagram, image or video and return to the same row.
+5. Select across paragraphs, load older history and tap jump to latest. Expect a stable reading position and an instant jump. Stop one stream and switch chats during another. Expect no stale replay. With TalkBack or animations disabled, text should appear immediately. On unsupported blur devices expect solid fallback controls over embedded views.
+6. After a reply finishes, try copy, read aloud, token and cost details, raw payload and artifacts where available. Cancel retry, then confirm once on a disposable chat. Expect one replacement and no duplicate actions. Check the glass header, sliders menu, picker dismissal and transparent composer surround.
+
+**User result** — Awaiting Phase 4 phone feedback and approval. Do not proceed to Phase 5 yet.
+
+### 2026-12-15 · Phase 4 debug compilation failure
+
+- The user reported two unresolved references to `workContext` in `ChatScreen.kt` during `:app:compileDebugKotlin`.
+- Added the missing `WorkContext` beside `shouldAutoScroll`, keyed by conversation. The feed provider and step-group toggle now share the same expansion callback and thought state.
+- No build or verification commands run. After the debug build succeeds, repeat phone step 3 and confirm that manually opening work pauses automatic scrolling. The animated working indicator is unchanged.
+
+### 2026-12-15 · Phase 4 file link readability
+
+- The user found the colored background and underline on file paths hard to read. In `MarkdownContent.kt`, Markdown, HTML and bare file links now share an explicit chat link style with no background or underline. Kept the primary color, visible path labels, selection and open-file callbacks. Web links and inline code are unchanged.
+- Adapted the explicit link styling from Mangi-11’s [Eta MarkdownInline.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/markdown/MarkdownInline.kt), GPLv3. AntiGem omits the pressed background as requested.
+- No build or verification commands run. Reopen the npm-lib answer, check a wrapped file link against the plain chat canvas and tap it to open the file.
+
+### 2026-12-15 · Phase 4 tool and inline code colors
+
+- The user’s OpenCode screen showed the Phase 4 timeline with gray file-read icons and neutral inline code. The user requested distinct tool colors, syntax highlighting for expanded files and softer inline code. Keep file links in the primary color without an underline or background.
+- In `AgentToolCallCard.kt`, file reads, edits, folders, searches, shell commands and other tools use the theme’s syntax and accent colors. Approvals, failures, rejections and cancellations retain their status icons. `MessageStyle.kt` and `MarkdownContent.kt` give ordinary inline code regular-weight monospace text, a soft violet tint and a neutral background at 4.5% light or 7% dark. File-link styling is unchanged.
+- `ToolSourceHighlight.kt`, `ToolOutputText.kt` and `ToolOutputDialog.kt` use AntiGem’s cached code-block highlighter off the main thread. File reads use the path or command to identify the language. The preview applies line numbers after highlighting to keep the copy and selection offsets. The full viewer colors visible batches in both wrap modes. Unknown languages use the general tokenizer. A multiline token spanning a batch boundary may lose its color on the next batch. Tool logs and edit diffs keep their existing renderers.
+- Intentional adaptations from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/AgentWorkProcess.kt`, `FileActivityCard.kt`, `ui/markdown/MarkdownStyle.kt` and `MarkdownInline.kt`. Eta uses neutral completed icons and plain file contents. No new dependencies or changes to the working indicator.
+- No build, test, install, emulator or verification commands run for these edits.
+
+**Phone retest**
+
+1. In the npm-lib chat, expand a read of a JavaScript file. Check the blue file icon, colored keywords, strings, numbers, calls and comments. Expand more lines and copy across two lines. Line numbers should stay out of the copied text.
+2. Open full output on a long read. Scroll, toggle wrapping and switch themes. Check contrast, scroll position and that copy still returns the original source. Compare a file edit, search and shell command and check that errors and diff signs remain clear.
+3. Compare a backtick filename with a clickable file link. Inline code should have a faint neutral background. The link should open the file and have no underline or fill.
+
+### 2026-12-16 · Phase 4 DeepSeek Harness history loading
+
+- The user reported “Loading earlier messages…” sometimes staying on screen until switching chats and returning. The phone capture showed the loader in DeepSeek Harness. Source inspection found that a foreground or reconnect refresh could clear the transcript’s older-history flag while the screen still expected more pages. The bridge only calculates that flag for paged history. The old five-second retry also depended on another change in list position or size.
+- `DshTranscript.kt` now merges new events separately from older pages and preserves the oldest loaded position. `DshChatBackend.kt` publishes the current chat’s page position, loading state and failure count together. It ignores stale responses, prevents concurrent page and trim requests and rejects pages that repeat the same position. `DshBridgeClient.kt` uses the ordinary bridge read timeout for older pages. The newest-page size stays at 40 turns with the existing 400,000-byte soft limit and tool previews.
+- `ChatScreen.kt`, `ChatFeedCache.kt`, `ChatViewModel.kt` and `FeedWindow.kt` wait for the displayed history window to catch up before requesting more. The screen can react to page completion even if the row count stays unchanged. One failed request retries after five seconds near the top, then the same loader row offers **Retry**. Leaving the area cancels the pending retry. Existing memory limits, keyed scroll anchors and other agents’ paging policies remain in place.
+- Compared the boundary and retry behavior with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/ChatHistoryPaging.kt` and `AgentConversationLoading.kt`. The DeepSeek page handling and automatic retry are AntiGem adaptations.
+- Added `DshHistoryPagingTest.kt` for empty and nonempty refreshes, older-page progress, end of history and stale responses. No build, tests, installation, device run or verification commands performed for this fix.
+
+**Phone retest**
+
+1. Open a long DeepSeek Harness chat. Expect the newest messages first. Scroll up through several pages and check that the message you were reading stays in place.
+2. Switch to another app, return to the same chat and scroll to the top. Older messages should keep loading without switching chats. At the beginning of the conversation the spinner should disappear.
+3. If an older page fails, stay near the top. Expect one automatic retry after five seconds. If it fails again, reconnect and tap **Retry**. Switch chats during a load and check that the other chat keeps its own messages and position.
 
 ### Entry template
 

@@ -44,6 +44,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import ai.antigem.ui.components.LocalRevealBlock
+import ai.antigem.ui.components.RevealBlock
+import ai.antigem.ui.components.LocalWorkContext
+import ai.antigem.ui.components.WorkContext
+import ai.antigem.ui.components.isWork
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.shape.CircleShape
@@ -189,7 +195,17 @@ private fun FollowTail(
 ) {
     // a jump to a prompt (prompt list / arrows) pauses following until the list is back at its end
     if (rows.isNotEmpty() && working && shouldAutoScroll() && !isUserDragging() && !PromptJumpHold.holds(listState)) {
-        SideEffect { listState.requestScrollToItem(rows.size + if (showWorkingRow) 1 else 0) }
+        val end = rows.size + if (showWorkingRow) 1 else 0
+        SideEffect { listState.requestScrollToItem(end) }
+        // Revealing another line or expanding the footer can change the measured
+        // end without another message. Observe only the edge, never frame progress.
+        LaunchedEffect(listState, end) {
+            snapshotFlow { listState.canScrollForward }.collect { more ->
+                if (more && shouldAutoScroll() && !isUserDragging() && !PromptJumpHold.holds(listState)) {
+                    listState.requestScrollToItem(end)
+                }
+            }
+        }
     }
 }
 
@@ -1265,16 +1281,15 @@ fun ChatScreen(
     openVoiceTranscript?.let { rec ->
         ai.antigem.ui.voice.AgyVoiceTranscriptSheet(rec) { openVoiceTranscript = null }
     }
-    // the step pills the user opened (Settings → Appearance → Group Agent Steps): only for this visit of this chat,
-    // so another chat (or coming back) starts with every pill closed
+    // Keep explicit open and closed choices for this chat. Absent keys follow active work.
     // (back from a chat opened from this one, the pills that were open are open again: see ChatViewStash)
     val openStepGroups = remember(currentConv?.id) {
         mutableStateMapOf<String, Boolean>().apply {
-            ai.antigem.ui.components.ChatViewStash.takeGroups(currentConv?.id)?.forEach { put(it, true) }
+            ai.antigem.ui.components.ChatViewStash.takeGroups(currentConv?.id)?.let { putAll(it) }
         }
     }
     val linkOpenGroups by rememberUpdatedState(openStepGroups)
-    val expandedStepGroups = openStepGroups.keys.toSet()
+    val expandedStepGroups = openStepGroups.toMap()
     val convKey = currentConv?.id ?: "empty"
 
     // The chat's rows are built off the main thread: parsing replies (a long one again on every update while it
@@ -1286,7 +1301,11 @@ fun ChatScreen(
     SideEffect { FeedWindow.current = feedWindow }
     val rowTopId = feedWindow.topFor(messages)
     // the agent loaded only the newest part of a long chat (its older messages come as the list nears the top)
-    val olderOnServer = messages.isNotEmpty() && viewModel.hasOlderToLoad(convKey)
+    val dshPage = if (isDshChat) viewModel.dshBackend.olderPage.collectAsState().value
+        .takeIf { it.chatId == convKey } else null
+    val olderOnServer = messages.isNotEmpty() && if (isDshChat) {
+        dshPage?.beforeSeq != null && !isLoadingConversation && !ChatTails.isShowing(convKey)
+    } else viewModel.hasOlderToLoad(convKey)
     val feedInput = remember(convKey, messages, selectedModelId, modelNameOf, voiceCallItems, rowTopId, olderOnServer) {
         FeedInput(convKey, messages, selectedModelId, modelNameOf, voiceCallItems, rowTopId, olderOnServer)
     }
@@ -1334,9 +1353,14 @@ fun ChatScreen(
     val rowMessages = feedSnapshot?.messages ?: emptyList()
     val feedNotReady = feedSnapshot == null && messages.isNotEmpty()
     // folding steps into pills parses nothing: done here, so opening or closing a pill is instant
-    val feedItems = remember(feedSnapshot, groupAgentSteps, groupStepsMin, expandedStepGroups) {
-        StepGroups.apply(feedSnapshot?.rows ?: emptyList(), groupAgentSteps, groupStepsMin, expandedStepGroups, rowMessages)
+    val workRows = rememberWorkRows(convKey, feedSnapshot, groupAgentSteps, groupStepsMin,
+        expandedStepGroups, isActivelyRunning)
+    val feedItems = workRows.items
+    val newestPrompt = remember(feedSnapshot) {
+        (feedSnapshot?.rows?.lastOrNull { it is ChatFeedItem.User } as? ChatFeedItem.User)?.message?.id
     }
+    val feedOpenedAt = remember(convKey) { System.currentTimeMillis() }
+    val answerMotion = rememberAnswerMotion(convKey, rowMessages.lastOrNull(), feedSnapshot, talkBackOn, selectingText)
     // debug timing (CHAT_PERF): the first frame with rows of a chat just opened
     if (ChatPerf.on && feedItems.isNotEmpty()) SideEffect { ChatPerf.frame(convKey, feedItems.size) }
 
@@ -1352,7 +1376,18 @@ fun ChatScreen(
     feedWindow.anchorFor(feedItems)?.let { (index, offset) -> SideEffect { listState.requestScrollToItem(index, offset) } }
     // older rows are built before the user reaches them: when the list is within PREFETCH_ROWS of its top
     val windowMessages by rememberUpdatedState(messages)
-    LaunchedEffect(listState, feedWindow) {
+    val retryEarlier = if (isDshChat) {
+        rememberDshPaging(
+            page = dshPage, listState = listState, window = feedWindow, messages = messages,
+            ready = windowVisible && olderOnServer && rowTopId == null && feedSnapshot?.rowTopId == null &&
+                feedItems.firstOrNull() === ChatFeedItem.OlderLoader &&
+                rowMessages.firstOrNull()?.id == viewModel.dshBackend.messages.value.firstOrNull()?.id,
+            request = {
+                if (viewModel.dshBackend.olderPage.value == dshPage) viewModel.loadOlderMessages(convKey)
+            }
+        )
+    } else null
+    LaunchedEffect(listState, feedWindow, isDshChat) {
         val chatId = convKey
         // older rows were asked for at this row count: none more is asked for until they came (the count changed), the
         // list left the top part, or [FeedWindow.ASK_AGAIN_MS] passed. A fling to the top scrolls through many positions
@@ -1377,7 +1412,7 @@ fun ChatScreen(
             if (feedWindow.hasAbove) {
                 feedWindow.olderStopped = false
                 feedWindow.loadEarlier(windowMessages, listState)
-            } else if (viewModel.hasOlderToLoad(chatId)) {
+            } else if (!isDshChat && viewModel.hasOlderToLoad(chatId)) {
                 // every loaded message has rows: the agent loads the next older part, unless the chat holds too much
                 // already (its loader row then says so)
                 feedWindow.olderStopped = FeedWindow.tooMuchLoaded(windowMessages)
@@ -1408,6 +1443,7 @@ fun ChatScreen(
     }
 
     var shouldAutoScroll by remember(convKey) { mutableStateOf(true) }
+    val workContext = remember(convKey) { WorkContext { shouldAutoScroll = false } }
     var isUserDragging by remember { mutableStateOf(false) }
 
     val focusCoordinator = ai.antigem.ui.components.LocalAppFocusCoordinator.current
@@ -1576,6 +1612,15 @@ fun ChatScreen(
             tailFinishing = false
         }
     }
+    val revealing = answerMotion != null && !answerMotion.ready && footerShown
+    var openingActions by remember(answerMotion) { mutableStateOf(false) }
+    LaunchedEffect(answerMotion?.ready) {
+        if (answerMotion?.ready == true) {
+            openingActions = true
+            delay(200)
+            openingActions = false
+        }
+    }
     val holdingTail = tailFinishing && lastIsAssistantWithText && !footerShown
     // a chat shown from its kept newest part (ChatTails) until its agent's messages came: when it was at its end, the
     // end stays in view while their rows come in (replies that came since it was open show under it)
@@ -1601,8 +1646,8 @@ fun ChatScreen(
         listState = listState,
         rows = feedItems,
         showWorkingRow = showWorkingRow,
-        working = isRunningOrStreaming || tailFinishing || tailCatchUp,
-        shouldAutoScroll = { shouldAutoScroll },
+        working = isRunningOrStreaming || tailFinishing || tailCatchUp || revealing || openingActions,
+        shouldAutoScroll = { shouldAutoScroll && !selectingText },
         isUserDragging = { isUserDragging }
     )
 
@@ -1722,7 +1767,7 @@ fun ChatScreen(
         { targetId ->
             val currentId = currentConv?.id
             if (!currentId.isNullOrBlank() && !currentId.equals(targetId, ignoreCase = true)) {
-                ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
+                ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.toMap())
                 conversationBackStack.add(currentId)
             }
             viewModel.selectConversation(targetId)
@@ -1816,7 +1861,7 @@ fun ChatScreen(
                 if (target != null) {
                     val currentId = currentConv?.id
                     if (!currentId.isNullOrBlank() && !currentId.equals(target.id, ignoreCase = true)) {
-                        ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
+                        ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.toMap())
                         conversationBackStack.add(currentId)
                     }
                     viewModel.selectConversation(target.id)
@@ -1837,7 +1882,7 @@ fun ChatScreen(
                     }
                     if (kind != null) {
                         currentConv?.id?.takeIf { it.isNotBlank() }?.let { currentId ->
-                            ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
+                            ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.toMap())
                             conversationBackStack.add(currentId)
                         }
                         viewModel.selectConversation(cleanId, kind)
@@ -2229,7 +2274,7 @@ fun ChatScreen(
             }
         }
         // keep the last requests on screen while the panel animates away
-        val lastApprovalItems = remember { arrayOf(emptyList<ai.antigem.ui.agents.ApprovalItem>()) }
+        val lastApprovalItems = remember(convKey) { arrayOf(emptyList<ai.antigem.ui.agents.ApprovalItem>()) }
         SideEffect { if (approvalItems.isNotEmpty()) lastApprovalItems[0] = approvalItems }
         AnimatedVisibility(
             visible = approvalItems.isNotEmpty(),
@@ -2238,6 +2283,7 @@ fun ChatScreen(
         ) {
             ai.antigem.ui.agents.AgentApprovalPanel(
                 items = approvalItems.ifEmpty { lastApprovalItems[0] },
+                active = approvalItems.isNotEmpty(),
                 onAllowAll = if (dshOnScreen) {
                     { dshPendingNow.forEach { viewModel.dshBackend.approve(it.key) } }
                 } else if (isCodexChat) {
@@ -2287,6 +2333,7 @@ fun ChatScreen(
             pendingQuestion?.let { q ->
                 ai.antigem.ui.agents.AgentQuestionPanel(
                     question = q,
+                    active = approvalItems.isEmpty(),
                     onSubmit = { responses, summary -> viewModel.submitUserChoices(q.toolCall, q.messageId, responses, summary) },
                     onSkip = { responses -> viewModel.skipUserChoices(q.toolCall, q.messageId, responses) },
                     onCancel = { viewModel.cancelUserChoices(q.toolCall, q.messageId) }
@@ -3020,6 +3067,7 @@ fun ChatScreen(
                 CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides customDensity,
                     ai.antigem.theme.LocalChatType provides ChatType.answer,
+                    LocalWorkContext provides workContext,
                     ai.antigem.ui.components.LocalQuestionPanelActive provides true,
                     ai.antigem.ui.components.LocalChatWebViewCache provides chatWebViewCache
                 ) {
@@ -3038,17 +3086,34 @@ fun ChatScreen(
                             userScrollEnabled = chatBounce.userScrollEnabled,
                             overscrollEffect = chatBounce.overscrollEffect
                         ) {
-                            items(
+                            itemsIndexed(
                                 items = feedItems,
-                                key = { it.key },
-                                contentType = { it.contentType }
-                            ) { feedItem ->
+                                key = { _, row -> row.key },
+                                contentType = { _, row -> row.contentType }
+                            ) { index, feedItem ->
+                                val previous = feedItems.getOrNull(index - 1)
+                                val next = feedItems.getOrNull(index + 1)
+                                val arrival = when (feedItem) {
+                                    is ChatFeedItem.User -> feedItem.message.createdAt >= feedOpenedAt &&
+                                        feedItem.message.id == newestPrompt
+                                    is ChatFeedItem.Summary -> feedItem.message.id == lastMsg?.id &&
+                                        feedItem.message.createdAt >= feedOpenedAt
+                                    is ChatFeedItem.JarvisEvent -> feedItem.message.id == lastMsg?.id &&
+                                        feedItem.message.createdAt >= feedOpenedAt
+                                    is ChatFeedItem.AssistantBlock -> lastMsg != null && feedItem.messageId == lastMsg.id &&
+                                        lastMsg.createdAt >= feedOpenedAt && feedItem.key !in workRows.slides
+                                    is ChatFeedItem.StepGroup -> feedItem.live && feedItem.startedAt >= feedOpenedAt
+                                    else -> false
+                                }
+                                val entrance = if (arrival) Modifier.animateItem(
+                                    fadeInSpec = tween(180), placementSpec = null, fadeOutSpec = null
+                                ) else Modifier
                                 when (feedItem) {
                                 is ChatFeedItem.Summary -> {
                                     Box(
-                                        modifier = Modifier
+                                        modifier = entrance
                                             .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .padding(horizontal = 20.dp, vertical = 6.dp)
                                     ) {
                                         if (feedItem.message.isStreaming) {
                                             LiveSummarizingCard(
@@ -3073,19 +3138,28 @@ fun ChatScreen(
                                     }
                                 }
                                 is ChatFeedItem.Divider -> ai.antigem.ui.components.WaveDivider(label = feedItem.label)
-                                is ChatFeedItem.OlderLoader -> FeedOlderLoaderRow(stopped = feedWindow.olderStopped)
+                                is ChatFeedItem.OlderLoader -> FeedOlderLoaderRow(
+                                    stopped = feedWindow.olderStopped, onRetry = retryEarlier
+                                )
                                 is ChatFeedItem.VoiceCall -> ai.antigem.ui.voice.VoiceCallMarker(feedItem) {
                                     if (feedItem.live) ai.antigem.data.voice.AgyVoiceCall.setMinimized(false)
                                     else openVoiceTranscript = feedItem.record
                                 }
-                                is ChatFeedItem.JarvisEvent -> ai.antigem.ui.jarvis.JarvisEventCard(
+                                is ChatFeedItem.JarvisEvent -> Box(entrance) { ai.antigem.ui.jarvis.JarvisEventCard(
                                     raw = feedItem.message.content,
                                     onOpenChat = openJarvisLinkedChat
-                                )
+                                ) }
                                 is ChatFeedItem.User -> {
                                     CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
                                         UserMessageBubble(
                                             message = feedItem.message,
+                                            modifier = entrance,
+                                            editing = pendingMessageAction?.let {
+                                                it.type == MessageActionType.EDIT && it.message.id == feedItem.message.id
+                                            } == true,
+                                            // Other backends require an assistant id for regeneration.
+                                            canRetry = !isReadOnlyChat && (isAgyChat || isLocalChat) && !isRunningOrStreaming,
+                                            onRetry = { pendingMessageAction = PendingMessageAction(MessageActionType.RETRY, it) },
                                             isLastUserMessage = true,
                                             isDevModeEnabled = isDevModeEnabled,
                                             // (dsh can't take a sent message back)
@@ -3118,7 +3192,7 @@ fun ChatScreen(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                                            .padding(horizontal = 20.dp, vertical = 2.dp)
                                     ) {
                                         ThinkingAccordion(
                                             thoughtText = feedItem.thoughtText,
@@ -3128,10 +3202,15 @@ fun ChatScreen(
                                     }
                                 }
                                 is ChatFeedItem.AssistantBlock -> {
+                                    val motion = answerMotion?.takeIf { it.id == feedItem.messageId && !it.ready }
+                                    val reveal = if (motion != null && feedItem.block.isFeedText &&
+                                        feedItem.block !is MarkdownBlock.Details) {
+                                        remember(motion, feedItem.blockIndex) { RevealBlock(motion.clock, feedItem.blockIndex) }
+                                    } else null
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                                        modifier = entrance.fillMaxWidth()
+                                            .then(workRows.slides[feedItem.key]?.modifier ?: Modifier)
+                                            .answerMargins(feedItem, previous, next)
                                     ) {
                                         val isTool = feedItem.block is MarkdownBlock.AgentTool
                                         val blockView: @Composable () -> Unit = {
@@ -3150,6 +3229,15 @@ fun ChatScreen(
                                         // media and the rest take no part.
                                         val island = feedItem.block is MarkdownBlock.AgentTool
                                         CompositionLocalProvider(
+                                            LocalRevealBlock provides reveal,
+                                            ai.antigem.ui.components.LocalWorkStep provides if (feedItem.block.isWork) {
+                                                ai.antigem.ui.components.WorkStep(
+                                                    feedItem.key,
+                                                    active = feedItem.messageId == lastMsg?.id && isRunningOrStreaming &&
+                                                        index >= workRows.trailingWorkStart,
+                                                    connect = (next as? ChatFeedItem.AssistantBlock)?.block?.isWork == true
+                                                )
+                                            } else null,
                                             ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
                                             LocalFeedItem provides if (island || feedItem.block.isFeedText) feedItem.key else null,
                                             LocalFeedIsland provides if (island) feedItem.key else null
@@ -3163,15 +3251,17 @@ fun ChatScreen(
                                 is ChatFeedItem.AssistantTyping -> Unit
                                 is ChatFeedItem.StepGroup -> StepGroupPill(
                                     group = feedItem,
-                                    onToggle = { if (openStepGroups.remove(feedItem.key) == null) openStepGroups[feedItem.key] = true },
-                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                    onToggle = {
+                                        if (!feedItem.expanded) workContext.onExpand()
+                                        openStepGroups[feedItem.key] = !feedItem.expanded
+                                    },
+                                    modifier = entrance.padding(horizontal = 20.dp)
                                 )
                                 is ChatFeedItem.AssistantFooter -> {
                                     AssistantMessageFooter(
                                         message = feedItem.message,
                                         showStats = showMessageStats,
-                                        // fades in where the working row fades out (no pop-in at the end of a turn)
-                                        modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = null, fadeOutSpec = null),
+                                        visible = answerMotion == null || feedItem.message.id != answerMotion.id || answerMotion.ready,
                                         isDevModeEnabled = isDevModeEnabled,
                                         canRetry = !isReadOnlyChat,
                                         onRetry = { targetMsg ->
@@ -4042,6 +4132,7 @@ fun ChatScreen(
                 Button(
                     onClick = {
                         showStopConfirmDialog = false
+                        answerMotion?.clock?.cancel()
                         viewModel.stopStreaming()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -4740,7 +4831,7 @@ private class FeedIndex {
  * text → shown text). Tool cards, thinking and the rest give nothing (a selection in the reply skips them).
  */
 private fun feedItemPlainText(item: ChatFeedItem, format: (String) -> String): String? = when (item) {
-    is ChatFeedItem.User -> item.message.content.trim().takeIf { it.isNotEmpty() }
+    is ChatFeedItem.User -> item.message.content.takeIf { it.isNotBlank() }
     is ChatFeedItem.StreamingMessage -> ai.antigem.ui.components.MemoryBlocks.strip(item.message.content).takeIf { it.isNotEmpty() }
     is ChatFeedItem.AssistantBlock -> item.block.feedPlainText(format)
     else -> null

@@ -103,7 +103,7 @@ object StepGroups {
             is MarkdownBlock.AgentTool -> {
                 val t = block.toolCall
                 t.status != "PENDING_APPROVAL" && t.status != "AWAITING_CHOICE" &&
-                    t.toolType != ToolType.ASK_CHOICE && t.toolType != ToolType.GENERATE_IMAGE &&
+                    t.images.isEmpty() && t.toolType != ToolType.ASK_CHOICE && t.toolType != ToolType.GENERATE_IMAGE &&
                     t.toolType != ToolType.SYSTEM_NOTIFICATION && t.name != "system_notice" &&
                     !t.output.startsWith("data:image/") && !(t.output.startsWith("file://") && t.output.matches(IMAGE_FILE))
             }
@@ -121,7 +121,11 @@ object StepGroups {
      * [items] from [ChatFeedCache.buildFeedItems] with runs of at least [minSteps] steps folded when [enabled];
      * [expandedKeys]: the opened pills' keys.
      */
-    fun apply(items: List<ChatFeedItem>, enabled: Boolean, minSteps: Int, expandedKeys: Set<String>, messages: List<ChatMessage>): List<ChatFeedItem> {
+    fun apply(
+        items: List<ChatFeedItem>, enabled: Boolean, minSteps: Int,
+        expandedKeys: Set<String>, messages: List<ChatMessage>,
+        collapsedKeys: Set<String> = emptySet(), followActive: Boolean = false
+    ): List<ChatFeedItem> {
         if (!enabled) return items
         val byId by lazy { messages.associateBy { it.id } }
         val out = ArrayList<ChatFeedItem>(items.size)
@@ -149,7 +153,11 @@ object StepGroups {
             val msg = byId[first.messageId]
             // still working: a step runs, or the run is the end of a reply that is still coming in (between two steps)
             val atReplyEnd = next !is ChatFeedItem.AssistantBlock || next.messageId != run.last().messageId
-            val live = run.any { isRunning(it) } || (byId[run.last().messageId]?.isStreaming == true && atReplyEnd)
+            val activeEnd = atReplyEnd && messages.lastOrNull()?.id == run.last().messageId &&
+                (messages.lastOrNull()?.isStreaming == true || followActive)
+            val live = activeEnd || run.any {
+                it.block is MarkdownBlock.AgentTool && isRunning(it) && byId[it.messageId]?.isStreaming == true
+            }
             val key = "steps_${first.key}"
             val now = System.currentTimeMillis()
             val started: Long
@@ -166,7 +174,7 @@ object StepGroups {
                 started = startedAt[key] ?: 0L
                 ended = if (started > 0) endedAt.getOrPut(key) { now } else 0L
             }
-            val open = key in expandedKeys
+            val open = key in expandedKeys || (activeEnd && key !in collapsedKeys)
             out.add(ChatFeedItem.StepGroup(first.key, run, open, live, started, ended))
             if (open) out.addAll(run)
         }
@@ -294,7 +302,7 @@ object ChatFeedCache {
                         ))
                     }
                 }
-                if (msg.content.isNotEmpty()) {
+                if (msg.content.isNotBlank()) {
                     msgItems.add(ChatFeedItem.AssistantFooter(msg))
                 }
             }
@@ -456,7 +464,7 @@ object ChatFeedCache {
                     if (msg.content.isBlank()) {
                         "<!-- thought:streaming$durTag -->\n${msg.thoughtText}"
                     } else {
-                        "<!-- thought:streaming$durTag -->\n${msg.thoughtText}\n<!-- /thought -->\n${msg.content}"
+                        "<!-- thought$durTag -->\n${msg.thoughtText}\n<!-- /thought -->\n${msg.content}"
                     }
                 } else {
                     msg.content
@@ -594,7 +602,9 @@ class FeedInput(
 class FeedSnapshot(
     val convKey: String,
     val messages: List<ChatMessage>,
-    val rows: List<ChatFeedItem>
+    val rows: List<ChatFeedItem>,
+    /** The window actually parsed, which can lag behind the requested one. */
+    val rowTopId: String? = null
 ) {
     companion object {
         fun build(input: FeedInput): FeedSnapshot {
@@ -604,7 +614,8 @@ class FeedSnapshot(
                 input.convKey,
                 input.messages,
                 // the date and model dividers are always on
-                ChatFeedCache.buildFeedItems(input.messages, input.selectedModelId, dividers = true, modelName = input.modelName, voiceCalls = input.voiceCalls, fromId = input.rowTopId, olderAbove = input.olderOnServer)
+                ChatFeedCache.buildFeedItems(input.messages, input.selectedModelId, dividers = true, modelName = input.modelName, voiceCalls = input.voiceCalls, fromId = input.rowTopId, olderAbove = input.olderOnServer),
+                input.rowTopId
             )
             if (ChatPerf.on) ChatPerf.rows(input.convKey, input.messages.size, snapshot.rows.size, ChatPerf.parses.get() - p, System.nanoTime() - t)
             return snapshot

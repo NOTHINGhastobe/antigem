@@ -54,7 +54,7 @@ fun ChoiceQuestionnaireCard(
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .blockMargin(4.dp),
             shape = RoundedCornerShape(12.dp),
             color = ai.antigem.theme.AppColors.card,
             border = BorderStroke(1.dp, ai.antigem.theme.AppColors.border)
@@ -104,8 +104,8 @@ fun ChoiceQuestionnaireCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+            .blockMargin(6.dp),
+        shape = RoundedCornerShape(12.dp),
         color = ai.antigem.theme.AppColors.card,
         border = BorderStroke(
             1.2.dp,
@@ -742,7 +742,7 @@ private fun QuestionPanelStatusRow(toolCall: ToolCall, questionnaire: ChoiceQues
         else -> L.components.choiceQuestionnaireCard.questionDismissed to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
     }
     Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = modifier.fillMaxWidth().blockMargin(4.dp),
         shape = RoundedCornerShape(12.dp),
         color = tint.copy(alpha = 0.06f),
         border = BorderStroke(1.dp, tint.copy(alpha = 0.3f))

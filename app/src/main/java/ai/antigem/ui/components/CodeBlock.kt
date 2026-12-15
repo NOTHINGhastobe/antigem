@@ -63,6 +63,10 @@ import ai.antigem.theme.*
 import kotlinx.coroutines.delay
 import java.util.regex.Pattern
 import ai.antigem.i18n.L
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * Checks whether a code block is runnable / previewable as an interactive Web/HTML/SVG Artifact.
@@ -220,8 +224,13 @@ fun CodeBlock(
     var isExpanded by remember(codeKey) {
         mutableStateOf(CodeBlockExpansionCache.isExpanded(codeKey, default = false))
     }
+    val work = LocalWorkContext.current
+    val revealBlock = LocalRevealBlock.current
     val toggleExpand = {
         val next = !isExpanded
+        if (next) work?.onExpand?.invoke()
+        // Expanding a preview is a manual request for the whole block.
+        revealBlock?.let { it.clock.finishPart(it.key(0L)) }
         isExpanded = next
         CodeBlockExpansionCache.setExpanded(codeKey, next)
     }
@@ -229,6 +238,8 @@ fun CodeBlock(
     // a very long block is highlighted off the main thread (shown plain for a moment) so it never stalls scrolling
     val ink = ThemeManager.colors
     val codeStyle = LocalChatType.current?.code
+    val panel = messageInk()
+    val background = MaterialTheme.colorScheme.surfaceContainer
     var cachedCode by remember(code, language, ink) {
         mutableStateOf(
             CodeBlockCache.getIfPresent(code, language, ink)
@@ -258,7 +269,7 @@ fun CodeBlock(
 
     LaunchedEffect(isCopied) {
         if (isCopied) {
-            delay(2500)
+            delay(1_400)
             isCopied = false
         }
     }
@@ -268,17 +279,19 @@ fun CodeBlock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(CodeBlockBgDark)
-            .border(1.dp, AppColors.border, RoundedCornerShape(12.dp))
+            .blockMargin(6.dp)
+            .then(if (panel != null) Modifier.messagePanel(background, panel.border)
+                else Modifier.clip(RoundedCornerShape(12.dp)).background(CodeBlockBgDark)
+                    .border(1.dp, AppColors.border, RoundedCornerShape(12.dp)))
     ) {
         // Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CodeBlockBgDark.copy(alpha = 0.95f))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .heightIn(min = 34.dp)
+                .background(panel?.codeHeader ?: CodeBlockBgDark.copy(alpha = 0.95f))
+                .then(if (panel == null) Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    else Modifier.padding(start = 14.dp, end = 4.dp)),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Language Badge + Line count
@@ -286,29 +299,29 @@ fun CodeBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 // TalkBack: "kotlin code, 12 lines" as a heading (not "K-O-T-L-I-N, bullet, 12 lines")
-                modifier = Modifier.clearAndSetSemantics {
+                modifier = Modifier.weight(1f).clearAndSetSemantics {
                     val lines = L.components.toolOutput.lineCount(lineCount)
                     contentDescription = if (language.isBlank()) "${L.common.code}, $lines" else L.components.a11y.codeBlockLabel(language, lines)
                     heading()
                 }
             ) {
                 Text(
-                    text = language.ifEmpty { "code" }.uppercase(),
+                    text = if (panel == null) language.ifEmpty { "code" }.uppercase() else language.ifBlank { L.common.code },
                     fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ClaudeTerracotta,
-                    letterSpacing = 0.5.sp
+                    fontFamily = if (panel != null && language.isNotBlank()) ChatMono else null,
+                    fontWeight = FontWeight.Medium,
+                    color = panel?.secondary ?: ClaudeTerracotta,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (lineCount > 1) {
                     Text(
-                        text = "•  $lineCount lines",
+                        text = "· " + L.components.toolOutput.lineCount(lineCount),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontSize = 10.5.sp,
                         color = AppColors.codeText.copy(alpha = 0.5f)
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.weight(1f))
 
             // Code / Preview switch, when previewable
             if (isPreviewable) {
@@ -379,9 +392,16 @@ fun CodeBlock(
                         Toast.makeText(context, L.components.codeBlock.codeCopiedToClipboard, Toast.LENGTH_SHORT).show()
                     }
                 },
-                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
+                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)
             ) {
-                if (isCopied) {
+                if (panel != null) {
+                    Icon(
+                        painter = rememberSymbolPainter(if (isCopied) MiuixIcons.Symbol.Ok else MiuixIcons.Symbol.Copy),
+                        contentDescription = if (isCopied) L.common.copied else L.components.codeBlock.copyCode,
+                        modifier = Modifier.size(14.dp),
+                        tint = if (isCopied) panel.primary else panel.secondary
+                    )
+                } else if (isCopied) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = L.common.copied,
@@ -414,7 +434,7 @@ fun CodeBlock(
             }
         }
 
-        HorizontalDivider(thickness = 0.7.dp, color = AppColors.border)
+        HorizontalDivider(thickness = .5.dp, color = panel?.border ?: AppColors.border)
 
         // Body Content
         if (selectedTab == 1 && isPreviewable) {
@@ -460,17 +480,19 @@ fun CodeBlock(
             Box(modifier = Modifier.fillMaxWidth()) {
                 val inFeed = isInFeedSelection()
                 val codeFeed = rememberFeedText(0L)
+                val reveal = rememberAnswerReveal(displayText, 0L)
                 val codeText: @Composable () -> Unit = {
                     Text(
                         text = displayText,
-                        color = ink.codeText,
+                        color = panel?.base ?: ink.codeText,
                         style = codeStyle ?: androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 19.sp),
                         softWrap = false,
-                        onTextLayout = { codeFeed?.onTextLayout?.invoke(it) },
+                        onTextLayout = { codeFeed?.onTextLayout?.invoke(it); reveal?.layout(it) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(horizontalScroll)
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .padding(horizontal = 14.dp, vertical = if (panel == null) 12.dp else 11.dp)
+                            .then(reveal?.modifier ?: Modifier)
                             .then(codeFeed?.modifier ?: Modifier)
                     )
                 }
@@ -495,7 +517,7 @@ fun CodeBlock(
                         // TalkBack: "Expanded" / "Collapsed"
                         .semantics { stateDescription = if (isExpanded) L.components.a11y.expanded else L.components.a11y.collapsed }
                         .clickable(role = Role.Button) { toggleExpand() },
-                    color = CodeBlockBgDark.copy(alpha = 0.7f)
+                    color = panel?.codeHeader ?: CodeBlockBgDark.copy(alpha = 0.7f)
                 ) {
                     Row(
                         modifier = Modifier
@@ -700,7 +722,7 @@ fun CodeBlock(
                             ) {
                                 Text(
                                     text = cachedCode.fullText,
-                                    color = ink.codeText,
+                                    color = panel?.base ?: ink.codeText,
                                     style = codeStyle ?: androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, lineHeight = 20.sp),
                                     softWrap = false
                                 )

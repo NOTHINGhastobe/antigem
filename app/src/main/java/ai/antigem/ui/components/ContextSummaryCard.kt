@@ -64,12 +64,14 @@ fun ActiveContextSummaryCard(
     val context = LocalContext.current
 
     val isDark = MaterialTheme.colorScheme.background.red < 0.5f
-    val bgColor = if (isDark) ClaudeThinkingDark else ClaudeThinkingLight
+    val work = LocalWorkContext.current
+    val bgColor = if (work != null) MaterialTheme.colorScheme.surfaceContainer
+        else if (isDark) ClaudeThinkingDark else ClaudeThinkingLight
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .then(if (ai.antigem.theme.LocalChatType.current == null) Modifier.padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.25f)),
         colors = CardDefaults.cardColors(containerColor = bgColor)
@@ -80,7 +82,10 @@ fun ActiveContextSummaryCard(
                     .fillMaxWidth()
                     // TalkBack: "Expanded" / "Collapsed"
                     .semantics { stateDescription = if (isExpanded) L.components.a11y.expanded else L.components.a11y.collapsed }
-                    .clickable(onClickLabel = if (isExpanded) L.common.collapse else L.common.expand) { isExpanded = !isExpanded }
+                    .clickable(onClickLabel = if (isExpanded) L.common.collapse else L.common.expand) {
+                        if (!isExpanded) work?.onExpand?.invoke()
+                        isExpanded = !isExpanded
+                    }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -143,7 +148,7 @@ fun ActiveContextSummaryCard(
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                 ) {
                     Icon(
-                        imageVector = if (copied) Icons.Default.Check else Icons.Outlined.ContentCopy,
+                        imageVector = if (copied) ChatActionIcons.Check else ChatActionIcons.Copy,
                         contentDescription = L.common.copy,
                         tint = if (copied) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         modifier = Modifier.size(15.dp)
@@ -186,8 +191,8 @@ fun ActiveContextSummaryCard(
 
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = expandVertically(),
-                exit = shrinkVertically()
+                enter = WorkEnter,
+                exit = WorkExit
             ) {
                 Column(
                     modifier = Modifier
@@ -242,7 +247,7 @@ fun ContextSummarizeAlertBanner(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .then(if (ai.antigem.theme.LocalChatType.current == null) Modifier.padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
         border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.4f))
@@ -356,7 +361,7 @@ fun LiveSummarizingCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .then(if (ai.antigem.theme.LocalChatType.current == null) Modifier.padding(horizontal = 16.dp, vertical = 6.dp) else Modifier),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
         border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.5f))

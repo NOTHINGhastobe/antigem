@@ -164,10 +164,10 @@ fun MessageReadAloudControls(
             modifier = modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
         ) {
             Icon(
-                imageVector = Icons.Outlined.PlayArrow,
+                imageVector = ChatActionIcons.Volume,
                 contentDescription = L.components.readAloud.readAloud,
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     } else {
@@ -213,7 +213,7 @@ fun MessageReadAloudControls(
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(26.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Stop,
+                        imageVector = ChatActionIcons.Stop,
                         contentDescription = L.common.stop,
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                         modifier = Modifier.size(16.dp)

@@ -204,7 +204,7 @@ fun ChatVideoPlayer(source: String, caption: String, modifier: Modifier = Modifi
     val title = caption.ifBlank { c.name }
     val inFullscreen = FullscreenVideo.current?.controller === c
 
-    Column(modifier = modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.fillMaxWidth().blockMargin(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
                 .heightIn(max = 420.dp)
@@ -240,8 +240,8 @@ fun ChatVideoPlayer(source: String, caption: String, modifier: Modifier = Modifi
             Text(
                 text = caption,
                 fontSize = 11.5.sp,
-                fontStyle = FontStyle.Italic,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                fontStyle = if (messageInk() == null) FontStyle.Italic else FontStyle.Normal,
+                color = messageInk()?.secondary ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center
             )
         }
