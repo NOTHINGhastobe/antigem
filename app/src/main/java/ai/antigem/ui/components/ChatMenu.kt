@@ -38,7 +38,7 @@ internal fun ChatDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = modifier.widthIn(min = 210.dp, max = 300.dp).chatGlass(shape, ChatSurface.FLOATING),
+        modifier = modifier.widthIn(min = 210.dp, max = 300.dp).chatGlass(shape, ChatSurface.MENU),
         shape = shape,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,

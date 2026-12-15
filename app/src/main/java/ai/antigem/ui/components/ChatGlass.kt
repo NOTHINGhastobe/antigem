@@ -61,7 +61,7 @@ internal fun ChatPickerSheet(
     )
 }
 
-internal enum class ChatSurface { SELECTOR, COMPOSER, FLOATING }
+internal enum class ChatSurface { SELECTOR, COMPOSER, FLOATING, MENU }
 
 /**
  * Only the theme surface and its backdrop supply color. Keep the reflection close to the rim,
@@ -81,6 +81,8 @@ internal fun Modifier.chatGlass(shape: Shape, kind: ChatSurface = ChatSurface.SE
     val wallpaper = hasThemeWallpaper()
     val composer = kind == ChatSurface.COMPOSER
     val fill = base.copy(alpha = when {
+        // Keep the glass rim and reflection, but never blend chat text into menu labels.
+        kind == ChatSurface.MENU -> 1f
         !liquid -> .96f
         // These controls can cover code or selected text while the user moves them.
         kind == ChatSurface.FLOATING -> .94f

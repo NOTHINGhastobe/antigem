@@ -2638,15 +2638,8 @@
       "one": "{count} tab",
       "other": "{count} tabs"
     },
-    "components.projectPickerBottom.selectWorkspace": "Select Workspace",
-    "components.projectPickerBottom.generalNoWorkspace": "General (No Workspace)",
-    "components.projectPickerBottom.chatWithoutAttachingToADirectory": "Chat without attaching to a directory",
-    "components.projectPickerBottom.useGitRepository": "Use Git Repository...",
-    "components.projectPickerBottom.browseOrOpenOtherFolder": "Browse or Open Other Folder...",
-    "components.projectPickerBottom.availableWorkspaces": {
-      "one": "{count} available workspace",
-      "other": "{count} available workspaces"
-    },
+    "components.projectPickerBottom.noWorkspace": "No workspace",
+    "components.projectPickerBottom.cloneRepo": "Clone repo",
     "queue.subtitle": "Automatic or manual delivery of follow-up messages",
     "queue.enable": "Enable message queue",
     "queue.full": "Queue limit reached. Send or remove a message, or reduce the attachment size. Your draft is still here.",
