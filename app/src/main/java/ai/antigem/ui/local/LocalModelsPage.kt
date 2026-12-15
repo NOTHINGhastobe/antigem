@@ -1,5 +1,6 @@
 package ai.antigem.ui.local
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -331,7 +331,7 @@ private fun ModelRow(
             Text(L.local.modelsPage.context, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
             Spacer(Modifier.width(4.dp))
             TextButton(onClick = { contextMenu = true }) { Text(L.local.modelsPage.sizeTokens(kTokens(md.context)), fontSize = 12.sp) }
-            DropdownMenu(expanded = contextMenu, onDismissRequest = { contextMenu = false }) {
+            AppDropdownMenu(expanded = contextMenu, onDismissRequest = { contextMenu = false }) {
                 contextOptions(md.max_context).forEach { c ->
                     DropdownMenuItem(text = { Text(L.local.modelsPage.sizeTokens(kTokens(c))) }, onClick = { contextMenu = false; if (c != md.context) onContext(c) })
                 }

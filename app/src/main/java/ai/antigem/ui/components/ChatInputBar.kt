@@ -660,15 +660,14 @@ fun ChatInputBar(
         )
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface
-    ) {
+    // ChatFrame owns the edge-to-edge fade. Keep these margins transparent
+    // and leave room outside the capsule for the glass shadow.
+    Box(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
-                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp)
         ) {
             if (messageQueue != null && appQueue != null) {
                 AppQueueCard(messageQueue, appQueue, queueEnabled)
@@ -680,7 +679,7 @@ fun ChatInputBar(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            val lens = RoundedCornerShape(26.dp)
+            val lens = RoundedCornerShape(24.dp)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1259,11 +1258,8 @@ fun ChatInputBar(
                         }
                     }
 
-                    // 3. Bottom Action Row: [+] [Model Chip] ... [Voice / Send / Stop Button]
-                    // A single action strip. Give the model all remaining width and drop
-                    // its decorative sparkle first on narrow phones or with large text.
-                    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
-                    val buttonSize = if (narrow && !talkBackOn) 40.dp else 48.dp
+                    // Attachments and agent controls stay beside the model in a single row.
+                    val buttonSize = if (talkBackOn) 48.dp else 40.dp
                     val actionColor = lerp(AppColors.onBackground, AppColors.primary, .19f)
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp).padding(bottom = 4.dp)
@@ -1271,6 +1267,7 @@ fun ChatInputBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AttachButton(buttonSize, onAttachClick)
+                        AgentControlsButton(buttonSize)
                         val choices = LocalComposerChoices.current
                         Surface(
                             onClick = modelClick(quickModelChoices, onOpenModelSelector),
@@ -1279,40 +1276,7 @@ fun ChatInputBar(
                             shape = RoundedCornerShape(14.dp),
                             color = Color.Transparent
                         ) {
-                            Row(Modifier.padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (!narrow && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.12f) {
-                                    Icon(Icons.Outlined.AutoAwesome, null, tint = familyColor, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                }
-                                Text(
-                                    text = selectedModel.displayName,
-                                    style = ChatType.effort,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                val left = quota?.pillRemaining
-                                val pctText = quota?.pillText
-                                if (left != null && pctText != null) {
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        if (quota.pillIsWeekly) "7d $pctText" else pctText,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = lerp(ai.antigem.ui.models.quotaLeftColor(left), AppColors.onBackground, .22f),
-                                        maxLines = 1,
-                                        modifier = Modifier.clearAndSetSemantics {
-                                            contentDescription = if (quota.pillIsWeekly) L.components.a11y.quotaLeftWeekly(pctText)
-                                                else L.components.a11y.quotaLeft(pctText)
-                                        }
-                                    )
-                                }
-                                Spacer(Modifier.width(3.dp))
-                                Icon(Icons.Default.KeyboardArrowDown, L.components.chatInputBar.switchModel,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                            }
+                            ComposerModelLabel(selectedModel.displayName, quota, familyColor)
                         }
 
                         // Live voice call with the agent (Antigravity voice mode); also while the agent works
@@ -1481,6 +1445,55 @@ fun ChatInputBar(
         }
     }
 }
+}
+
+/** Use the space actually left by controls, voice and queue actions, including in a floating window. */
+@Composable
+private fun ComposerModelLabel(name: String, quota: ModelQuota?, familyColor: Color) {
+    val left = quota?.pillRemaining
+    val pct = quota?.pillText
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 3.dp), contentAlignment = Alignment.CenterStart) {
+        val stacked = left != null && pct != null && maxWidth < with(density) { 154.sp.toDp() }
+        val showIcon = maxWidth >= with(density) { 190.sp.toDp() }
+        @Composable
+        fun QuotaLabel() {
+            if (quota != null && left != null && pct != null) {
+                Text(
+                    if (quota.pillIsWeekly) "7d $pct" else pct,
+                    fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = lerp(ai.antigem.ui.models.quotaLeftColor(left), AppColors.onBackground, .22f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = if (quota.pillIsWeekly) L.components.a11y.quotaLeftWeekly(pct)
+                            else L.components.a11y.quotaLeft(pct)
+                    }
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showIcon) {
+                Icon(Icons.Outlined.AutoAwesome, null, tint = familyColor, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+            }
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(
+                    name, style = ChatType.effort, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                if (stacked) QuotaLabel()
+            }
+            if (!stacked && pct != null) {
+                Spacer(Modifier.width(5.dp))
+                QuotaLabel()
+            }
+            Spacer(Modifier.width(3.dp))
+            Icon(
+                Icons.Default.KeyboardArrowDown, L.components.chatInputBar.switchModel,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp)
+            )
+        }
+    }
 }
 
 enum class AudioRecordMode { VOICE_NOTE, TRANSCRIBE, LIVE_DICTATION }

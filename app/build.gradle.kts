@@ -285,10 +285,7 @@ kotlin {
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
-  implementation(libs.miuix.ui)
-  implementation(libs.miuix.glass)
-  implementation(libs.miuix.blur)
-  implementation(libs.miuix.material)
+  implementation(libs.bundles.eta.chat)
   androidTestImplementation(composeBom)
 
   // Core Android dependencies

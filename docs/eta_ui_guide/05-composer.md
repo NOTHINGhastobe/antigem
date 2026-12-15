@@ -10,7 +10,7 @@ Compare [AgentChatInputBar](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559
 
 1. Replace the opaque full-width footer paint with Eta’s vertical fade. From the top to the bottom, use transparent at 0%, chat surface at 86% opacity at 26%, 98% opacity at 55% and fully opaque at 100%. Let the glass input sample the underlying chat directly, before drawing the gradient. A solid band across the top of this area is a defect.
 2. Center the footer in the same 820 dp maximum column as the feed. Use 14 dp horizontal and top padding, 10 dp bottom padding, plus the safe bottom allowance. Follow Eta’s floating inset calculation for curved corners. Consume keyboard and navigation overlap once in the [chat frame](03-chat-frame.md). Recompute when a queue, expanded editor or transcription banner changes height.
-3. Keep currently applicable controls stacked above the editor. Retain new-chat agent selection, agent-specific permissions, thinking and context strips, Teams and Jarvis actions, cloud project controls, call pill, account notices and read-only states. Apply a consistent compact visual treatment. Omit the space for absent rows. Avoid duplicating thinking controls in the strip and input.
+3. Keep the agent sliders button beside **+**. Binary toggles stay on the main menu. Tapping mode, permissions, approvals or effort replaces the menu with a label-only list at the same anchor. Mark the selection and offer Back. Keep disabled reasons, confirmation dialogs and detailed views for actions such as context and local model configuration. Keep new-chat agent selection, Teams and Jarvis actions, cloud project controls, call pill, account notices and read-only states above the editor as applicable. Omit space for absent rows.
 4. Place the [queue](../../app/src/main/java/ai/antigem/ui/components/QueuedMessagesCard.kt) directly above the capsule. Use the same alignment as the capsule, a small gap and a short expansion from the bottom. Keep send-now and delete tied to the queued item ID. Bound tall lists so they scroll independently before the editor becomes unusable.
 
 ## 2. Reproduce Eta’s input surface
@@ -38,11 +38,12 @@ Compare [AgentChatInputBar](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559
 
 | Press | Presentation | AntiGem behavior to preserve |
 | --- | --- | --- |
+| Compact new-chat agent picker | Centered dropdown anchored to the selected agent | Status, selection, hold and slide, Teams, Jarvis and the optional full badge row |
 | Plus | Anchored transform popup for short choices, sheet for a long list | Use the existing [attachment picker](../../app/src/main/java/ai/antigem/ui/components/AttachmentSelectorBottomSheet.kt), supported sources, permissions and workspace |
 | Model with up to eight simple options | Glass popup from the model label, maximum 300 dp wide and 380 dp tall | Checked choice, disabled reasons, provider identity, quota and variant selection |
 | More than eight models, or complex tiers and quotas | Searchable glass sheet, target 68% of window height before adjusting for the keyboard | [Model groups and search](../../app/src/main/java/ai/antigem/ui/models/ModelSelectorBottomSheet.kt), provider filters, usage, weekly labels and reset times |
 | Thinking with exactly Off and one other choice | Toggle directly with one light tick | Existing supported values and persistence |
-| More effort choices | Transform the active chip into the list, mark the current value | [Thinking options](../../app/src/main/java/ai/antigem/ui/models/ThinkingSelectorBottomSheet.kt), descriptions and agent limits |
+| More effort choices | Replace the sliders menu with the choice list and a Back arrow | Current selection, agent limits and disabled reasons |
 | Voice, dictation or call | Keep distinct actions with clear recording state | Only modes supported by the active agent, including text transcription |
 
 Count actual available model choices, not group titles. Keep richer selectors even for short lists when flattening them would drop functionality. Scroll the sheet to place the selected entry about two rows below the top. Use window bounds and the measured keyboard edge before opening the popup. Move the current unconditional keyboard hide out of the compact picker path. Restore the editor on dismissal if it was focused.

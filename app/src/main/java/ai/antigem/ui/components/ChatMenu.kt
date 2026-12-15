@@ -73,10 +73,12 @@ internal fun ChatMenuRow(
     icon: ImageVector? = null,
     danger: Boolean = false,
     active: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
+        !enabled -> colors.onSurface.copy(alpha = .45f)
         danger -> colors.error
         active -> colors.primary
         else -> null
@@ -87,7 +89,7 @@ internal fun ChatMenuRow(
     Row(
         Modifier.fillMaxWidth().bringIntoViewRequester(requester)
             .semantics { if (active) selected = true }
-            .clickable(role = Role.Button) {
+            .clickable(enabled = enabled, role = Role.Button) {
                 if (entry == null || (entry.shown && !entry.accepted)) {
                     entry?.accepted = true
                     onClick()

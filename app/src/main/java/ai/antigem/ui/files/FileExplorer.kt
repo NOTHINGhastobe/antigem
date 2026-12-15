@@ -1,5 +1,6 @@
 package ai.antigem.ui.files
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.theme.pageWallpaper
 import ai.antigem.theme.chatPartBackground
 import ai.antigem.data.clipboard.SafeClipboard
@@ -695,7 +696,7 @@ fun FileExplorer(
                             }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(14.dp)) {
+                                AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, shape = RoundedCornerShape(14.dp)) {
                                     DropdownMenuItem(text = { Text(L.files.fileExplorer.newFolder) }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) }, onClick = { menuOpen = false; newIsDir = true })
                                     DropdownMenuItem(text = { Text(L.files.fileExplorer.newFile) }, leadingIcon = { Icon(Icons.Outlined.NoteAdd, null) }, onClick = { menuOpen = false; newIsDir = false })
                                     HorizontalDivider()
@@ -1373,7 +1374,7 @@ private fun SelectionBar(
         IconButton(onClick = onDelete) { Icon(Icons.Outlined.Delete, contentDescription = L.common.delete, tint = MaterialTheme.colorScheme.error) }
         Box {
             IconButton(onClick = { onMenu(true) }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }, shape = RoundedCornerShape(14.dp), content = menu)
+            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }, shape = RoundedCornerShape(14.dp), content = menu)
         }
     }
 }
@@ -1599,7 +1600,7 @@ private fun FolderTabs(
             IconButton(onClick = { if (showSides) addMenu = true else onAdd(ExplorerSide.BRIDGE) }) {
                 Icon(Icons.Outlined.Add, contentDescription = L.common.newTab)
             }
-            DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }, shape = RoundedCornerShape(14.dp)) {
+            AppDropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }, shape = RoundedCornerShape(14.dp)) {
                 DropdownMenuItem(text = { Text(L.files.fileExplorer.newTabOnBridgename(bridgeName)) }, leadingIcon = { Icon(Icons.Outlined.Computer, null) },
                     onClick = { addMenu = false; onAdd(ExplorerSide.BRIDGE) })
                 DropdownMenuItem(text = { Text(L.files.fileExplorer.newTabOnThisPhone) }, leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, null) },

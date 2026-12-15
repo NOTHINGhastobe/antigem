@@ -1,5 +1,6 @@
 package ai.antigem.ui.browser
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import ai.antigem.ui.components.showFilePickerUnavailable
 import ai.antigem.ui.components.tryLaunchFilePicker
 import android.Manifest
@@ -1153,7 +1154,7 @@ private fun BrowserMenuSheet(
     val groupColor = ai.antigem.theme.AppColors.fill
     val dividerColor = ai.antigem.theme.AppColors.border.copy(alpha = 0.5f)
 
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,

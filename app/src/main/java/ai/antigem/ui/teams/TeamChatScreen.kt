@@ -1,5 +1,7 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -50,9 +52,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.AddComment
+import ai.antigem.ui.components.NewChatButton
+import ai.antigem.ui.components.ChatDrawerButton
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -69,14 +71,12 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -218,13 +218,7 @@ private fun TeamChatHost(
                     },
                 navigationIcon = {
                     if (onOpenDrawer != null) {
-                        IconButton(onClick = onOpenDrawer) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = L.drawer.chatHistoryDrawer.sessions,
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                            )
-                        }
+                        ChatDrawerButton(L.drawer.chatHistoryDrawer.sessions, onOpenDrawer)
                     } else if (onBack != null) {
                         IconButton(onClick = onBack) {
                             Icon(
@@ -293,16 +287,7 @@ private fun TeamChatHost(
                         }
                     }
 
-                    if (onNewChat != null) {
-                        IconButton(onClick = onNewChat, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                imageVector = Icons.Outlined.AddComment,
-                                contentDescription = L.chat.screen.newChat,
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    if (onNewChat != null) NewChatButton(onClick = onNewChat)
 
                     Box {
                         IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
@@ -313,7 +298,7 @@ private fun TeamChatHost(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = menu,
                             onDismissRequest = { menu = false },
                             shape = RoundedCornerShape(14.dp),
@@ -409,7 +394,7 @@ private fun MembersControlSheet(chatId: String, vm: ChatViewModel?, onDismiss: (
     val members = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -1391,7 +1376,7 @@ private fun TellWrongDialog(name: String, onDismiss: () -> Unit, onSend: (String
 
 @Composable
 private fun LineMenu(open: Boolean, l: ChatLine, onDismiss: () -> Unit, onReply: () -> Unit, onTellWrong: () -> Unit, context: android.content.Context) {
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(12.dp)) {
+    AppDropdownMenu(expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(12.dp)) {
         TeamCore.member(l.speaker)?.let { m ->
             val g = ai.antigem.data.teams.growth.Growth
             if (l.reactions != "up") DropdownMenuItem(text = { Text(L.teams.teamChat.good) }, onClick = { onDismiss(); g.react(l.seq, "up") })

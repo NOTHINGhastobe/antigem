@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import ai.antigem.AppViewMode
 import ai.antigem.theme.ClaudeTerracotta
+import top.yukonga.miuix.kmp.glass.glassPress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -620,7 +621,8 @@ fun FloatingSwitcherWidget(
         ) {
             // The pill's and panel's dp follow the chosen size (see density above)
             CompositionLocalProvider(LocalDensity provides density) {
-                val pillShape = RoundedCornerShape(24.dp)
+                val backdrop = LocalNavigationGlass.current?.backdrop
+                val pillShape = if (isExpanded) RoundedCornerShape(24.dp) else CircleShape
                 if (edgeHandleStyle) {
                     // Mode 2(b): slim vertical tab tucked flush to the right screen edge.
                     val hs = edgeHandleScale.coerceIn(0.7f, 2f)
@@ -644,7 +646,7 @@ fun FloatingSwitcherWidget(
                                     .a11yMinTouchTarget(talkBackOn, a11yTarget)
                                     .width(24.dp * hs)
                                     .height(48.dp * hs)
-                                    .chatGlass(edgeShape, ChatSurface.FLOATING)
+                                    .navigationPillGlass(edgeShape, backdrop)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -713,7 +715,7 @@ fun FloatingSwitcherWidget(
                             horizontalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             Surface(
-                                modifier = Modifier.chatGlass(pillShape, ChatSurface.FLOATING),
+                                modifier = Modifier.navigationPillGlass(pillShape, backdrop),
                                 shape = pillShape,
                                 color = Color.Transparent,
                                 contentColor = MaterialTheme.colorScheme.onSurface
@@ -774,7 +776,8 @@ fun FloatingSwitcherWidget(
                 } else {
                     // The glass owns the outline and shadow in both collapsed and expanded states.
                     Surface(
-                        modifier = Modifier.chatGlass(pillShape, ChatSurface.FLOATING),
+                        modifier = Modifier.glassPress(pillInteractionSource, enabled = !isExpanded)
+                            .navigationPillGlass(pillShape, backdrop),
                         shape = pillShape,
                         color = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurface
@@ -788,7 +791,6 @@ fun FloatingSwitcherWidget(
                                 modifier = Modifier
                                     .a11yMinTouchTarget(talkBackOn, a11yTarget)
                                     .clip(pillShape)
-                                    .indication(pillInteractionSource, ripple())
                                     // TalkBack: one button with the icon's name (unmerged, the name sat on the icon, read
                                     // as an image, and the action on a nameless node around it)
                                     .semantics(mergeDescendants = true) {
@@ -808,8 +810,8 @@ fun FloatingSwitcherWidget(
                                 Icon(
                                     imageVector = pillIcon,
                                     contentDescription = if (tapOpensOverview) L.components.floatingSwitcherWidget.openPageOverview else L.components.floatingSwitcherWidget.expandSwitcher,
-                                    tint = ClaudeTerracotta,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(22.dp)
                                 )
                                 if (positionLocked) {
                                     Box(

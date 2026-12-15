@@ -287,7 +287,7 @@ fun ContextSummarizeAlertBanner(
                         Text(L.components.contextSummaryCard.notNow, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = showPostponeMenu,
                         onDismissRequest = { showPostponeMenu = false }
                     ) {

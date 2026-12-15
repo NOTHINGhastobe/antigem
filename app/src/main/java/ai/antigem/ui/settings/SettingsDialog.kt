@@ -1,5 +1,10 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.chatSymbolVector
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.NewMessage
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.More
 import ai.antigem.theme.chatPartBackground
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -373,7 +378,7 @@ fun SettingsDialog(
     onSetFloatingSwitcherItems: (List<String>) -> Unit = {},
     onSetFloatingSwitcherAutoCollapseSec: (Int) -> Unit = {},
     onResetFloatingSwitcherPosition: () -> Unit = {},
-    chatHeaderItems: List<String> = listOf("newchat"),
+    chatHeaderItems: List<String> = listOf("more"),
     onSetChatHeaderItems: (List<String>) -> Unit = {},
     commandAutoExecutionPolicy: String = "CASCADE_COMMANDS_AUTO_EXECUTION_EAGER",
     commandSandboxEnabled: Boolean = false,
@@ -3527,7 +3532,7 @@ private fun JumpButtonSettingsDialog(
                                 }
                                 Surface(
                                     modifier = previewAlign
-                                        .size(38.dp)
+                                        .size(40.dp)
                                         .graphicsLayer { alpha = previewAlpha },
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp).copy(alpha = config.defaultOpacity),
@@ -3535,10 +3540,10 @@ private fun JumpButtonSettingsDialog(
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                         Icon(
-                                            imageVector = Icons.Default.ArrowDownward,
+                                            imageVector = chatSymbolVector(MiuixIcons.Symbol.ArrowDown),
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -3818,14 +3823,14 @@ private fun ChatHeaderIconsCard(
                     else -> itemId
                 }
                 val itemIcon = when (itemId) {
-                    "newchat" -> Icons.Outlined.AddComment
+                    "newchat" -> chatSymbolVector(MiuixIcons.Symbol.NewMessage)
                     "ide" -> Icons.Outlined.Code
                     "terminal" -> Icons.Outlined.Terminal
                     "browser" -> Icons.Outlined.Language
                     "notes" -> Icons.Outlined.EditNote
                     "files" -> Icons.Outlined.FolderOpen
                     "run" -> Icons.Outlined.PlayCircle
-                    "more" -> Icons.Default.MoreVert
+                    "more" -> chatSymbolVector(MiuixIcons.Symbol.More)
                     else -> Icons.Outlined.AddComment
                 }
 

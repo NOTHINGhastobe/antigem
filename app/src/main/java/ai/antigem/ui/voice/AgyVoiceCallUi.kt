@@ -1,5 +1,6 @@
 package ai.antigem.ui.voice
 
+import ai.antigem.ui.components.AppDropdownMenu
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -58,7 +59,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -441,7 +441,7 @@ private fun AudioOutputControl(st: AgyVoiceCall.State) {
             if (speakerToggle) selectOutput(if (speakerOn) AudioOutput.EARPIECE else AudioOutput.SPEAKER)
             else showOutputs = true
         }
-        DropdownMenu(
+        AppDropdownMenu(
             expanded = showOutputs && st.inCall,
             onDismissRequest = { showOutputs = false },
             containerColor = Color(0xFF1C1D24),

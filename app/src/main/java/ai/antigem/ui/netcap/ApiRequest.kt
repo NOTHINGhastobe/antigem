@@ -1,5 +1,6 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.ui.components.rememberFilePickerLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -160,7 +161,7 @@ internal fun ApiRequestScreen(id: String?, parent: String?, prefill: JSONObject?
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, L.common.more, tint = AppColors.onBackground) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(L.netcap.api.rename) }, leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
                         onClick = { menu = false; askName = true })
                     if (itemId != null) DropdownMenuItem(text = { Text(L.netcap.api.duplicate) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = {
@@ -282,7 +283,7 @@ private fun UrlBar(d: ApiDraft) {
                 Modifier.clip(RoundedCornerShape(10.dp)).background(methodColor(d.method).copy(alpha = 0.15f)).clickable { open = true }
                     .padding(horizontal = 12.dp, vertical = 11.dp)
             ) { Text(d.method.ifEmpty { "GET" }, color = methodColor(d.method), fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 listOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").forEach { m ->
                     DropdownMenuItem(text = { Text(m, fontFamily = Mono, color = methodColor(m)) }, onClick = { d.method = m; open = false })
                 }

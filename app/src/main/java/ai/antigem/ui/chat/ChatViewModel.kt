@@ -701,6 +701,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startPersistentStream(conversationId: String) = agyBackend.startPersistentStream(conversationId)
     fun deleteConversation(id: String) {
+        savedFiles.remove(id)?.let { draft ->
+            draft.deleted = true
+            draft.items.value.forEach(::discardAttachment)
+        }
         messageQueue.forget(queueKey(agentOf(id), id))
         when (agentOf(id)) {
             AgentKind.CLAUDE -> claudeBackend.deleteConversation(id)
@@ -774,7 +778,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             store.newChatDraftId.compareAndSet(currentConversation.value?.id, null)
         }
         val destination = currentConversation.value?.let { queueKey(it.agent, it.id) }
-        val pending = uploadJobs.values.toList()
+        val pending = _attachments.value.mapNotNull { uploadJobs[it.id] }
         if (pending.isEmpty() && !_isUploadingAttachment.value) {
             return sendNow(content)
         }
@@ -1450,6 +1454,45 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     /** True while picked images are being prepared (shrunk); sending waits for it. */
     val isUploadingAttachment: StateFlow<Boolean> = _isUploadingAttachment.asStateFlow()
 
+    // Backends keep using store.attachments for the visible composer. Each
+    // picker and copy captures its draft before suspending, so a late result
+    // still updates that draft after New chat or a trip through history.
+    private inner class DraftFiles {
+        private val saved = MutableStateFlow<List<ChatAttachment>>(emptyList())
+        val items get() = if (this === activeFiles) _attachments else saved
+        var pending = 0
+        var cloud = false
+        var deleted = false
+
+        fun preparing(delta: Int) {
+            pending += delta
+            if (this === activeFiles) _isUploadingAttachment.value = pending > 0
+        }
+    }
+
+    private var activeFiles = DraftFiles()
+    private var activeFilesKey: String? = null
+    private val savedFiles = mutableMapOf<String, DraftFiles>()
+
+    internal fun switchDraftFiles(from: String, to: String, carry: Boolean) {
+        if (activeFilesKey == to) return
+        if (!carry) {
+            val previous = activeFiles
+            val files = _attachments.value
+            val next = savedFiles.remove(to) ?: DraftFiles()
+            val restored = next.items.value
+            next.items.value = emptyList()
+            activeFiles = next
+            if (files.isNotEmpty() || previous.pending > 0) {
+                previous.items.value = files
+                savedFiles[from] = previous
+            }
+            _attachments.value = restored
+            _isUploadingAttachment.value = activeFiles.pending > 0
+        }
+        activeFilesKey = to
+    }
+
     /** Files being copied to the bridge machine: attachment id → 0..1, shown on their chips. Sending waits for them. */
     private val _attachmentProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val attachmentProgress: StateFlow<Map<String, Float>> = _attachmentProgress.asStateFlow()
@@ -1464,14 +1507,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun addAttachmentsFromUris(uris: List<android.net.Uri>, context: android.content.Context) {
         if (uris.isEmpty()) return
         val appContext = context.applicationContext
+        val draft = activeFiles
+        draft.cloud = currentConversation.value?.isCloud == true
         viewModelScope.launch {
-            _isUploadingAttachment.value = true
+            draft.preparing(1)
             try {
                 for (uri in uris) {
-                    addFromUri(uri, appContext)
+                    draft.addFromUri(uri, appContext)
                 }
             } finally {
-                _isUploadingAttachment.value = false
+                draft.preparing(-1)
             }
         }
     }
@@ -1486,15 +1531,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * True (with a toast) for a file an Antigravity cloud chat can't take: the hub sends it files up to
      * [ai.antigem.data.agent.agy.AgyCloud.MAX_FILE_BYTES]. Always false in other chats, and when the size is unknown.
      */
-    private fun tooLargeForCloud(fileName: String, size: Long): Boolean {
-        if (size <= ai.antigem.data.agent.agy.AgyCloud.MAX_FILE_BYTES || currentConversation.value?.isCloud != true) return false
+    private fun DraftFiles.tooLargeForCloud(fileName: String, size: Long): Boolean {
+        if (size <= ai.antigem.data.agent.agy.AgyCloud.MAX_FILE_BYTES || !cloud) return false
         ai.antigem.ui.components.AppToastHelper.showToast(
             L.chat.viewModel.filenameIsTooLargeCloudAgents(fileName), ai.antigem.ui.components.ChatToastType.ERROR
         )
         return true
     }
 
-    private suspend fun addFromUri(uri: android.net.Uri, context: android.content.Context) {
+    private suspend fun DraftFiles.addFromUri(uri: android.net.Uri, context: android.content.Context) {
         var fileName = "attachment_${System.currentTimeMillis()}"
         try {
             val contentResolver = context.contentResolver
@@ -1517,8 +1562,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
             if (mimeType.startsWith("image/")) {
                 val shrunk = withContext(Dispatchers.IO) { ai.antigem.data.files.ImageShrinker.fromUri(context, uri, mimeType, fileSize) }
+                if (deleted) return
                 if (shrunk != null) {
-                    _attachments.value = _attachments.value + ChatAttachment(
+                    items.value = items.value + ChatAttachment(
                         id = newAttachmentId(),
                         name = ai.antigem.data.files.ImageShrinker.nameFor(fileName, shrunk),
                         path = "",
@@ -1532,7 +1578,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // an image Android cannot decode (e.g. TIFF) goes to the agent as a file
             }
-            if (tooLargeForCloud(fileName, fileSize)) return
+            if (deleted || tooLargeForCloud(fileName, fileSize)) return
             startCopy(uri, context, fileName, fileSize, mimeType)
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
@@ -1545,11 +1591,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Streams a picked file to [AttachedFiles.UPLOADS_DIR] on the bridge machine; its chip shows the progress. */
-    private fun startCopy(uri: android.net.Uri, context: android.content.Context, fileName: String, fileSize: Long, mimeType: String) {
+    private fun DraftFiles.startCopy(uri: android.net.Uri, context: android.content.Context, fileName: String, fileSize: Long, mimeType: String) {
         val id = newAttachmentId()
         val folder = "${ai.antigem.data.files.AttachedFiles.UPLOADS_DIR}/${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val safeName = fileName.replace('/', '_').replace('\u0000', '_').trim().ifBlank { "attachment" }.take(200)
-        _attachments.value = _attachments.value + ChatAttachment(
+        items.value = items.value + ChatAttachment(
             id = id,
             name = fileName,
             path = "",
@@ -1580,9 +1626,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             val path = result.path
             if (result.ok && !path.isNullOrBlank()) {
                 val size = if (fileSize > 0) fileSize else sentTotal
-                _attachments.update { list -> list.map { if (it.id == id) it.copy(path = path, size = size) else it } }
+                items.update { list -> list.map { if (it.id == id) it.copy(path = path, size = size) else it } }
             } else if (isActive) {
-                _attachments.update { list -> list.filter { it.id != id } }
+                items.update { list -> list.filter { it.id != id } }
                 uploadFolders.remove(id)?.let { ai.antigem.data.files.FileExplorerApi.delete(listOf(it)) }
                 ai.antigem.ui.components.AppToastHelper.showToast(
                     L.chat.viewModel.couldNotCopyFilenameToThe(fileName, result.error ?: L.chat.viewModel.unknownError),
@@ -1604,11 +1650,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun addExplorerFiles(entries: List<ai.antigem.data.files.ExplorerEntry>) {
         val files = entries.filter { !it.isDir }
         if (files.isEmpty()) return
+        val draft = activeFiles
+        draft.cloud = currentConversation.value?.isCloud == true
         viewModelScope.launch {
-            _isUploadingAttachment.value = true
+            draft.preparing(1)
             try {
                 for (e in files) {
-                    if (_attachments.value.any { it.reference && it.path == e.path }) continue
+                    if (draft.items.value.any { it.reference && it.path == e.path }) continue
                     val mime = ai.antigem.data.files.AttachedFiles.mimeOf(e.name)
                     var att = ChatAttachment(
                         id = newAttachmentId(),
@@ -1632,11 +1680,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     // (an image goes to a cloud chat as its shrunk copy, any size)
-                    if (att.base64.isNullOrBlank() && tooLargeForCloud(e.name, e.size)) continue
-                    _attachments.value = _attachments.value + att
+                    if (att.base64.isNullOrBlank() && draft.tooLargeForCloud(e.name, e.size)) continue
+                    if (!draft.deleted) draft.items.value = draft.items.value + att
                 }
             } finally {
-                _isUploadingAttachment.value = false
+                draft.preparing(-1)
             }
         }
     }

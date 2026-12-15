@@ -1,5 +1,6 @@
 package ai.antigem.ui.notes
 
+import ai.antigem.ui.components.AppDropdownMenu
 import android.content.Context
 import android.net.Uri
 import android.text.format.DateUtils
@@ -260,7 +261,7 @@ private fun NotesList(
                         IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, contentDescription = L.common.search) }
                         Box {
                             IconButton(onClick = { showMoreMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            AppDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                                 DropdownMenuItem(
                                     text = { Text(L.notes.screen.exportNotes) },
                                     leadingIcon = { Icon(Icons.Outlined.FileUpload, null) },
@@ -331,7 +332,7 @@ private fun NotesList(
                 FloatingActionButton(onClick = { showNewMenu = true }, containerColor = ClaudeTerracotta, contentColor = MaterialTheme.colorScheme.onPrimary) {
                     Icon(Icons.Outlined.Add, contentDescription = L.notes.screen.new)
                 }
-                DropdownMenu(expanded = showNewMenu, onDismissRequest = { showNewMenu = false }) {
+                AppDropdownMenu(expanded = showNewMenu, onDismissRequest = { showNewMenu = false }) {
                     DropdownMenuItem(
                         text = { Text(L.notes.screen.note) },
                         leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
@@ -495,7 +496,7 @@ private fun NoteEditor(note: Note, onBack: () -> Unit, onDelete: () -> Unit) {
                 }
                 Box {
                     IconButton(onClick = { showMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    AppDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         if (note.kind == NoteKind.TODO) {
                             DropdownMenuItem(
                                 text = { Text(L.notes.screen.checkAll) },

@@ -452,7 +452,7 @@ private fun VideoOverlay(
                 val menu: @Composable () -> Unit = {
                     Box {
                         ControlIcon(Icons.Filled.MoreVert, L.common.more) { menuOpen = true; poke() }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text(L.components.videoPlayerUi.playbackSpeedSpeedlabel(speedLabel(c.speed))) },
                                 leadingIcon = { Icon(Icons.Filled.Speed, null) },
@@ -484,7 +484,7 @@ private fun VideoOverlay(
                                 onClick = { menuOpen = false; c.openElsewhere() }
                             )
                         }
-                        DropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
+                        AppDropdownMenu(expanded = speedMenuOpen, onDismissRequest = { speedMenuOpen = false }) {
                             PLAYBACK_SPEEDS.forEach { s ->
                                 DropdownMenuItem(
                                     text = { Text(speedLabel(s), fontWeight = if (s == c.speed) FontWeight.Bold else FontWeight.Normal) },

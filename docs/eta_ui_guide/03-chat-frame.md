@@ -44,7 +44,7 @@ The diagram shows the default hierarchy. The project chevron only appears when i
 | Slot | Dimensions and behavior |
 | --- | --- |
 | Frame | Safe top inset, then a 60 dp row. Horizontal padding 12 dp plus applicable side cutouts. Progressive band from [Phase 2](02-glass-and-interactions.md). |
-| Start | 44 dp glass circle, 28 dp Sidebar symbol. Use Back in a nested conversation. |
+| Start | 44 dp glass circle, 28 dp three-line Menu icon per user preference. Use Back in a nested conversation. |
 | Center | 8 dp side clearance. Title 15.5/19 sp SemiBold, then 1 dp gap and project row 11.5/14 sp. |
 | End | 44 dp circle with 28 dp More symbol. Use Eta’s New Message symbol wherever New chat appears. |
 
@@ -69,7 +69,7 @@ Eta’s phone header puts **New chat first in More**. Its sidebar has a direct N
 - **New chat.** Keep AntiGem’s emblem preference, current agent choice and recent projects. Use Eta’s 620 dp empty-content cap and compact treatment below 420 dp available height. Let introductory art yield to the keyboard, authentication or project actions.
 - **Loading, sign-in, offline and retry.** Retain the correct connection state and action for each agent. Never flash an empty welcome state over restored messages. Place banners inside the measured safe area.
 - **Read-only and floating.** Replace missing composer height with the actual read-only note. Measure against the window, including narrow split-screen and landscape cutouts.
-- **Return to latest.** For the default button use a 40 dp glass circle, 18 dp arrow and 8 dp clearance above the measured footer. Animate opacity in/out over 160/100 ms and scale from 0.84 to 1 over 180/120 ms. Preserve user jump preferences and [prompt navigation](../../app/src/main/java/ai/antigem/ui/chat/PromptNavigator.kt).
+- **Return to latest.** Tap to jump instantly to the bottom, even from the oldest message. For the default button use a 40 dp glass circle, 18 dp arrow and 8 dp clearance above the measured footer. Animate button opacity in/out over 160/100 ms and scale from 0.84 to 1 over 180/120 ms. Preserve user jump preferences and [prompt navigation](../../app/src/main/java/ai/antigem/ui/chat/PromptNavigator.kt).
 
 **Exit check.** Scroll from the first row to the last under both bars. Open a project, status, More and history, then navigate into and back from a subagent. Test the keyboard while reading old messages and while following a stream. Neither first nor last row should require a drag to read at rest.
 

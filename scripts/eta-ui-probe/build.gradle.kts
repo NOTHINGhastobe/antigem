@@ -31,7 +31,5 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    for (module in listOf("ui", "icons-symbol", "material", "glass", "blur")) {
-        implementation("top.yukonga.miuix.kmp:miuix-$module-android:0.9.5-rc06")
-    }
+    implementation(libs.bundles.eta.chat)
 }

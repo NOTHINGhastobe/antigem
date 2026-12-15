@@ -4,7 +4,6 @@ import ai.antigem.domain.model.AiModel
 import ai.antigem.i18n.L
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.theme.ChatType
-import ai.antigem.ui.claude.ControlChip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -13,8 +12,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
@@ -35,7 +32,9 @@ private fun canFitChoices(): () -> Boolean {
     }
 }
 
-internal class ComposerChoices(val model: ChatAnchor, val attach: ChatAnchor) {
+internal class ComposerChoices(val model: ChatAnchor, val attach: ChatAnchor, val controls: ChatAnchor) {
+    var controlsOpen by mutableStateOf(false)
+    var controlsButton by mutableStateOf<ControlsButtonState?>(null)
     var modelOpen by mutableStateOf(false)
     var attachOpen by mutableStateOf(false)
 }
@@ -46,7 +45,9 @@ internal val LocalComposerChoices = compositionLocalOf<ComposerChoices?> { null 
 internal fun ProvideComposerChoices(agent: AgentKind, content: @Composable () -> Unit) {
     val model = rememberChatAnchor(agent)
     val attach = rememberChatAnchor(agent)
-    CompositionLocalProvider(LocalComposerChoices provides remember(model, attach) { ComposerChoices(model, attach) }, content = content)
+    val controls = rememberChatAnchor(agent)
+    val choices = remember(model, attach, controls) { ComposerChoices(model, attach, controls) }
+    CompositionLocalProvider(LocalComposerChoices provides choices, content = content)
 }
 
 @Composable
@@ -119,52 +120,6 @@ internal fun modelClick(quickChoices: Boolean, openSheet: () -> Unit): () -> Uni
     return {
         feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
         if (choices != null && quickChoices && fits()) choices.modelOpen = true else openSheet()
-    }
-}
-
-/** Keep each agent's detailed sheet (descriptions, warnings, active model and provider rules). */
-@Composable
-internal fun <T> EffortControl(
-    text: String,
-    icon: ImageVector,
-    color: Color,
-    highlighted: Boolean,
-    options: List<T>,
-    selected: T,
-    label: (T) -> String,
-    select: (T) -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    val anchor = rememberChatAnchor()
-    var open by remember(anchor) { mutableStateOf(false) }
-    val feedback = LocalHapticFeedback.current
-    val fits = canFitChoices()
-    ControlChip(
-        text, modifier.chatAnchor(anchor, 14.dp), icon, color, highlighted,
-        onClick = {
-            feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-            if (enabled && options.size in 1..8 && fits()) open = true else onClick()
-        }
-    )
-    ChatDropdownMenu(
-        anchor, open, { open = false },
-        visual = { Text(text, style = ChatType.effort, color = color, maxLines = 1) }
-    ) {
-        if (!enabled) Text(L.models.modelSelectorBottom.waitForReply, modifier = Modifier.padding(16.dp))
-        else options.forEach { option ->
-            ChatMenuRow(label(option), active = option == selected) {
-                open = false
-                select(option)
-                feedback.performHapticFeedback(HapticFeedbackType.Confirm)
-            }
-        }
-        ChatMenuDivider()
-        ChatMenuRow(L.common.options, Icons.Default.MoreHoriz) {
-            open = false
-            onClick()
-        }
     }
 }
 

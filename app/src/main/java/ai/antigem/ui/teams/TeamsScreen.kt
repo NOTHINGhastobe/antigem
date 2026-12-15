@@ -1,5 +1,6 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -237,7 +237,7 @@ private fun TeamsHome(
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.screen.more) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(L.teams.screen.routines) }, onClick = { menu = false; onRoutines() })
                         DropdownMenuItem(text = { Text(L.teams.screen.importATeam) }, onClick = { menu = false; importer.launch(arrayOf("*/*")) })
                         if (members.isNotEmpty()) DropdownMenuItem(text = { Text(L.teams.screen.exportEveryone) }, onClick = { menu = false; exportAll = true })
@@ -272,7 +272,7 @@ private fun TeamsHome(
         var newGroup by remember { mutableStateOf(false) }
         var newTask by remember { mutableStateOf(false) }
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) {
-            DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
+            AppDropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
                 DropdownMenuItem(text = { Text(L.teams.screen.newMember) }, onClick = { newMenu = false; onNewMember() })
                 DropdownMenuItem(text = { Text(L.teams.screen.fromATemplate) }, onClick = { newMenu = false; onPlan(null) })
                 if (members.isNotEmpty()) {

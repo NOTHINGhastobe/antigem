@@ -25,6 +25,8 @@ AntiGem baseline `b57fddc7`. The [previous design guide](../ui_design.md) descri
 
 **Release boundary.** These phases are internal milestones. Finishing the chat pass does not trigger a public release. Wait for the remaining app surfaces and final theme cleanup.
 
+**Dependencies through Phase 7.** The app and probe share `libs.bundles.eta.chat` from [the catalog](../../gradle/libs.versions.toml). Use its Miuix UI, core, symbols, squircle, material, blur and glass APIs for the remaining surfaces and AndroidX Navigation Event for pane Back handling. Keep AntiGem’s existing Markdown, math, media, navigation and test infrastructure. The remaining phases need no planned Gradle edits. Group any newly discovered requirements before changing the classpath.
+
 ## AI workflow and phone testing
 
 **Start every session by reading [PROGRESS.md](PROGRESS.md).** If it is missing, create it from the phase list below. Resume the first unfinished phase. If it is awaiting a phone test, check for the user’s response before doing more work.

@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
@@ -432,7 +433,7 @@ internal fun ServersSubScreen(
 
     if (showProfileMenu) {
         val list = remember(profileTick) { authPrefs.listProfiles(true) + authPrefs.listProfiles(false) }
-        androidx.compose.material3.ModalBottomSheet(
+        AppModalBottomSheet(
             onDismissRequest = { showProfileMenu = false },
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.background,

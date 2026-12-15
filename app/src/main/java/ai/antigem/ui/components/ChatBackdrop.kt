@@ -1,8 +1,10 @@
 package ai.antigem.ui.components
 
+import ai.antigem.AppViewMode
 import ai.antigem.theme.ModernUi
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -27,11 +29,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.blur.*
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.*
 
 /** Each window owns the finished scene. Each scrolling pane owns a separate page. */
-internal val LocalChatEdges = staticCompositionLocalOf<ChatEdges> { error("A chat window must own the bar measurements") }
 internal val LocalChatLive = compositionLocalOf { false }
 internal val LocalChatPage = compositionLocalOf<ChatBackdrop?> { null }
 internal val LocalChatScene = compositionLocalOf<ChatBackdrop?> { null }
@@ -73,6 +75,49 @@ private fun rememberPane(surface: Color, page: ChatBackdrop? = null): ChatBackdr
     return remember(layer, surface, page) { ChatBackdrop(layer, surface, slots) }
 }
 
+/** The two floating navigation controls live above the pages. Share the
+ * visible pane's source, never a capture containing either floating control. */
+internal class NavigationGlass(val mode: AppViewMode, val page: ChatBackdrop?) {
+    var chat by mutableStateOf<ChatBackdrop?>(null)
+    var history by mutableStateOf<ChatBackdrop?>(null)
+    val backdrop get() = if (mode == AppViewMode.CHAT) chat?.let { history ?: it } else page
+}
+
+internal val LocalNavigationGlass = compositionLocalOf<NavigationGlass?> { null }
+
+@Composable
+internal fun rememberNavigationGlass(mode: AppViewMode, overview: Boolean): NavigationGlass? {
+    if (overview || mode == AppViewMode.PRIVATE_SPACE ||
+        !ModernUi.effects || !ModernUi.effectsAvailable(LocalView.current)) return null
+    // Chat and history already record their content. Native editors, terminals
+    // and WebViews use a themed backing rather than sampling a different layer.
+    val page = when (mode) {
+        AppViewMode.CHAT, AppViewMode.IDE, AppViewMode.TERMINAL, AppViewMode.BROWSER -> null
+        else -> key(mode) { rememberPane(MaterialTheme.colorScheme.surface) }
+    }
+    return remember(mode, page) { NavigationGlass(mode, page) }
+}
+
+// Button material adapted from Mangi-11/Eta 0fbbd4b, ConversationPaneChrome.kt.
+// Keep the original gesture owner for drag, double-tap and position locking.
+@Composable
+internal fun Modifier.navigationPillGlass(shape: CornerBasedShape, page: ChatBackdrop?): Modifier {
+    if (page == null) {
+        val colors = MaterialTheme.colorScheme
+        return background(colors.surfaceContainer, shape)
+            .border(.5.dp, colors.outline.copy(alpha = .5f), shape)
+    }
+    val lens = remember(shape) {
+        GlassShape(shape.topStart, shape.topEnd, shape.bottomEnd, shape.bottomStart, smoothing = 0f)
+    }
+    return glassPanel(
+        backdrop = page, shape = lens, style = GlassDefaults.style(isAppInDarkTheme()),
+        material = GlassTopAppBarDefaults.buttonMaterial(),
+        stroke = GlassTopAppBarDefaults.buttonStroke(),
+        shadow = GlassShadows.Regular, shading = false
+    )
+}
+
 @Composable
 internal fun Modifier.nativeChatContent(): Modifier {
     val pane = LocalChatPage.current ?: return this
@@ -97,6 +142,13 @@ internal fun ChatWindow(
     val surface = MaterialTheme.colorScheme.surface
     LaunchedEffect(visible) { if (!visible) overlays.menu?.dismiss() }
     val page = if (live && pageVisible) key(conversation) { rememberPane(surface) } else null
+    val navigation = LocalNavigationGlass.current
+    if (navigation?.mode == AppViewMode.CHAT && page != null) {
+        DisposableEffect(navigation, page) {
+            navigation.chat = page
+            onDispose { if (navigation.chat === page) navigation.chat = null }
+        }
+    }
     // Unlike an arbitrary draw observer, these consumers have an explicit lifetime. Hold the
     // scene for a short handoff between panels, with no timer while idle or effects are off.
     val demand = overlays.menu != null || overlays.sheets > 0
@@ -109,7 +161,6 @@ internal fun ChatWindow(
         if (demand || retained) rememberPane(surface, page) else null
     } else null
     CompositionLocalProvider(
-        LocalChatEdges provides remember { ChatEdges() },
         LocalChatOverlays provides overlays,
         LocalChatLive provides live,
         LocalChatKey provides conversation,
@@ -131,12 +182,19 @@ internal fun ChatWindow(
 @Composable
 internal fun HistoryPage(
     visible: Boolean,
-    state: LazyListState,
     content: @Composable ColumnScope.(ChatEdges) -> Unit
 ) {
     val surface = MaterialTheme.colorScheme.surfaceVariant
-    val scrollable by remember(state) { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
-    val page = if (visible && scrollable && LocalChatLive.current) rememberPane(surface) else null
+    // The New Message circle also needs a page on a short history. Its edge
+    // bands remain dormant when the whole list fits.
+    val page = if (visible && LocalChatLive.current) rememberPane(surface) else null
+    val navigation = LocalNavigationGlass.current
+    if (navigation?.mode == AppViewMode.CHAT && page != null) {
+        DisposableEffect(navigation, page) {
+            navigation.history = page
+            onDispose { if (navigation.history === page) navigation.history = null }
+        }
+    }
     val edges = remember { ChatEdges() }
     CompositionLocalProvider(LocalChatPage provides page) {
         Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, bottom = 6.dp)) {
@@ -153,7 +211,8 @@ internal fun HistoryBar(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(if (bottom) edges.measureBottom() else edges.measureTop().zIndex(1f)) {
-        ChatBand(state, history = true, bottom = bottom)
+        val scrollable by remember(state) { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
+        if (scrollable) ChatBand(state, history = true, bottom = bottom)
         // Include the safe area in the measured header so the first row clears the controls
         // at rest and scrolled rows can pass behind the system icons.
         val inset = if (bottom) Modifier else Modifier
@@ -164,10 +223,24 @@ internal fun HistoryBar(
 }
 
 @Composable
-internal fun ChatHeaderBand(state: LazyListState, content: @Composable () -> Unit) {
-    Box(LocalChatEdges.current.measureTop()) {
-        ChatBand(state)
-        Box(Modifier.barBacking(MaterialTheme.colorScheme.surface)) { content() }
+internal fun ChatHeaderBand(state: LazyListState, content: @Composable (Backdrop?) -> Unit) {
+    // Eta HomeTopBar samples the already softened band for the buttons. Its own
+    // underlay comes from the page, never from the controls or the popup scene.
+    val page = LocalChatPage.current
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val band = if (page == null) null else key(page) {
+        rememberLayerBackdrop(onDrawUnderlay = {
+            with(page) {
+                drawBackdrop(this@rememberLayerBackdrop, coordinates?.takeIf { it.isAttached })
+            }
+        })
+    }
+    val capture = if (band == null) Modifier else Modifier
+        .onGloballyPositioned { coordinates = it }
+        .layerBackdrop(band)
+    Box {
+        ChatBand(state, capture = capture)
+        content(band)
     }
 }
 
@@ -175,7 +248,7 @@ internal fun ChatHeaderBand(state: LazyListState, content: @Composable () -> Uni
 private fun Modifier.barBacking(color: Color) =
     if (LocalChatPage.current != null) this else background(color.copy(alpha = .82f))
 
-private fun Modifier.capturePage(page: ChatBackdrop?): Modifier =
+internal fun Modifier.capturePage(page: ChatBackdrop?): Modifier =
     if (page == null) this else clipToBounds().layerBackdrop(page.source)
 
 /** Keep the feed's parent (selection, jump button and autocomplete) in the unobscured area.
@@ -196,15 +269,6 @@ internal class ChatEdges {
             PaddingValues(top = top.toDp() + extraTop, bottom = bottom.toDp() + extraBottom)
         }
 
-    // A new chat has no LazyColumn to record. Extend the canvas behind the controls,
-    // then inset the welcome content so it keeps its original size and position.
-    @Composable
-    fun emptyPageModifier(): Modifier {
-        val canvas = Modifier.fillMaxSize()
-        if (LocalChatPage.current == null) return canvas
-        return canvas.then(listModifier()).padding(padding())
-    }
-
     @Composable
     fun listModifier(): Modifier {
         val page = LocalChatPage.current
@@ -218,10 +282,16 @@ internal class ChatEdges {
 }
 
 @Composable
-private fun BoxScope.ChatBand(state: LazyListState, history: Boolean = false, bottom: Boolean = false) {
+private fun BoxScope.ChatBand(
+    state: LazyListState,
+    history: Boolean = false,
+    bottom: Boolean = false,
+    capture: Modifier = Modifier
+) {
     val surface = if (history) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
     val page = LocalChatPage.current
-    val gradient = remember(surface, bottom, page != null) {
+    val gradient = remember(surface, bottom, page != null, history) {
+        if (!history && page == null) return@remember GlassTopAppBarDefaults.bandBrush(surface)
         val stops = if (page != null) listOf(
             0f to .50f, .25f to .44f, .50f to .32f, .75f to .16f, .90f to .05f, 1f to 0f
         ) else List(17) { index ->
@@ -235,13 +305,13 @@ private fun BoxScope.ChatBand(state: LazyListState, history: Boolean = false, bo
     val effect = if (page == null) Modifier else {
         val tint = remember(surface) { listOf(BlendColorEntry(surface.copy(alpha = .20f))) }
         Modifier.progressiveTextureBlur(
-            backdrop = page, shape = RectangleShape, blurRadius = 32f,
+            backdrop = page, shape = RectangleShape, blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
             gradient = (if (bottom) ProgressiveBlur.Bottom else ProgressiveBlur.Top).copy(curve = .25f),
             colors = BlurDefaults.blurColors(blendColors = tint)
         )
     }
     Spacer(Modifier.matchParentSize().layout { measurable, constraints ->
-        val extra = 20.dp.roundToPx()
+        val extra = (if (page == null && !history) GlassTopAppBarDefaults.BandOverhang else 20.dp).roundToPx()
         val band = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra))
         layout(band.width, constraints.maxHeight) { band.place(0, if (bottom) -extra else 0) }
     }.graphicsLayer {
@@ -259,7 +329,7 @@ private fun BoxScope.ChatBand(state: LazyListState, history: Boolean = false, bo
             state.firstVisibleItemIndex > 0 -> 1f
             else -> (state.firstVisibleItemScrollOffset / 24.dp.toPx()).coerceIn(0f, 1f)
         }
-    }.then(effect).background(gradient))
+    }.then(capture).then(effect).background(gradient))
 }
 
 @Composable

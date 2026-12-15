@@ -79,18 +79,18 @@ fun AgentKind.accent(): Color = when (this) {
     AgentKind.DSH -> DshAccent
 }
 
-/** The chip row stays next to the input. Only a fresh chat adds a picker above it. */
+/** Only a fresh chat shows the picker. Agent menus take no space in this column. */
 @Composable
 internal fun ColumnScope.AgentControls(
     picker: (@Composable () -> Unit)?,
-    chips: @Composable () -> Unit
+    controls: @Composable () -> Unit
 ) {
     if (picker != null) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             picker()
         }
     }
-    chips()
+    controls()
 }
 
 /**

@@ -1354,12 +1354,12 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { it[FLOATING_SWITCHER_ITEMS] = raw }
     }
 
-    /** Shortcut icons in the chat's top bar, in order ("newchat", "ide", "terminal", "browser", "notes", "files"); may be empty. */
+    /** Only an absent preference gets the default More button. Keep saved order, including an empty list. */
     val chatHeaderItems: Flow<List<String>> = context.dataStore.data
-        .map { parseChatHeaderItems(it[CHAT_HEADER_ITEMS] ?: syncPrefs.getString("chat_header_items", "newchat") ?: "newchat") }
+        .map { prefs -> prefs[CHAT_HEADER_ITEMS]?.let(::parseChatHeaderItems) ?: getChatHeaderItemsSync() }
 
     fun getChatHeaderItemsSync(): List<String> =
-        parseChatHeaderItems(syncPrefs.getString("chat_header_items", "newchat") ?: "newchat")
+        parseChatHeaderItems(syncPrefs.getString("chat_header_items", null) ?: "more")
 
     private fun parseChatHeaderItems(raw: String): List<String> =
         raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()

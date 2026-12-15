@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -202,7 +203,7 @@ private fun GroupCard(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, L.common.more) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(L.settings.reaGroups.editTools) }, onClick = { menu = false; onOpen() })
                     DropdownMenuItem(text = { Text(L.settings.reaGroups.renameDescribe) }, onClick = { menu = false; onDialog(GroupDialog.Edit(g)) })
                     if (g.builtin && state.defaultGroups.any { it.id == g.id }) {
@@ -227,7 +228,7 @@ private fun UngroupedRow(name: String, state: ReaManager.State) {
             }
             Box {
                 TextButton(enabled = state.groups.isNotEmpty(), onClick = { menu = true }) { Text(L.settings.reaGroups.addTo, fontSize = 12.sp) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     state.groups.forEach { g ->
                         DropdownMenuItem(text = { Text(g.name) }, onClick = { menu = false; ReaManager.toggleTool(g.id, name) })
                     }

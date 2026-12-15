@@ -1,5 +1,7 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.ui.components.AppModalBottomSheet
 import ai.antigem.data.clipboard.SafeClipboard
 import android.content.ClipboardManager
 import android.content.Context
@@ -359,7 +361,7 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text(L.settings.language.importLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    DropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
+                    AppDropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(L.settings.language.importFromFile) },
                             leadingIcon = { Icon(Icons.Outlined.FileOpen, null) },
@@ -642,7 +644,7 @@ private fun LanguageRow(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, L.settings.language.more) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (!english) DropdownMenuItem(
                         text = { Text(L.settings.language.aboutLanguage) },
                         leadingIcon = { Icon(Icons.Outlined.Info, null) },
@@ -918,7 +920,7 @@ private fun LanguageDetailsSheet(
     val percent = if (total <= 0) 0 else (translated * 100L / total).toInt().coerceIn(0, 100)
     val complete = total > 0 && translated >= total
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState(), overscrollEffect = null)
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
@@ -1301,7 +1303,7 @@ private fun LanguageInfoDialog(
                             Text(from?.let { L.settings.language.copyOf(it.label) } ?: L.settings.language.startEmpty,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         }
-                        DropdownMenu(expanded = fromMenu, onDismissRequest = { fromMenu = false }) {
+                        AppDropdownMenu(expanded = fromMenu, onDismissRequest = { fromMenu = false }) {
                             DropdownMenuItem(text = { Text(L.settings.language.startEmpty) }, onClick = { from = null; fromMenu = false })
                             languages.filter { it.id != LanguageManager.ENGLISH }.forEach { l ->
                                 DropdownMenuItem(text = { Text(L.settings.language.copyOf(l.label)) }, onClick = {
@@ -1555,7 +1557,7 @@ fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
                             label = { Text(area ?: L.settings.languageTexts.allParts, fontSize = 12.sp, maxLines = 1) },
                             leadingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) }
                         )
-                        DropdownMenu(expanded = areaMenu, onDismissRequest = { areaMenu = false }) {
+                        AppDropdownMenu(expanded = areaMenu, onDismissRequest = { areaMenu = false }) {
                             DropdownMenuItem(text = { Text(L.settings.languageTexts.allParts) }, onClick = { area = null; areaMenu = false })
                             areas.forEach { (a, n) ->
                                 DropdownMenuItem(text = { Text("$a  ·  $n") }, onClick = { area = a; areaMenu = false; base = lang })

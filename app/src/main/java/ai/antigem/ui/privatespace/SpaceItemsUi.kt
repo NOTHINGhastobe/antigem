@@ -1,5 +1,6 @@
 package ai.antigem.ui.privatespace
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.theme.chatPartBackground
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -318,7 +319,7 @@ private fun SpaceList(
                     FloatingActionButton(onClick = { showNewMenu = true }, containerColor = ClaudeTerracotta, contentColor = Color.White) {
                         Icon(Icons.Outlined.Add, contentDescription = L.privateSpace.list.add)
                     }
-                    DropdownMenu(expanded = showNewMenu, onDismissRequest = { showNewMenu = false }) {
+                    AppDropdownMenu(expanded = showNewMenu, onDismissRequest = { showNewMenu = false }) {
                         SpaceItemType.entries.forEach { t ->
                             DropdownMenuItem(
                                 text = { Text(typeLabel(t)) },
@@ -450,7 +451,7 @@ private fun ItemViewer(id: String, onBack: () -> Unit, onEdit: (SpaceItemType) -
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.common.more) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     if (item.inTrash) {
                         DropdownMenuItem(
                             text = { Text(L.privateSpace.item.restore) },

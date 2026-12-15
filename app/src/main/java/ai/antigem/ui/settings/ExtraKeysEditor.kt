@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.data.clipboard.SafeClipboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,7 +119,7 @@ fun ExtraKeysEditorDialog(onDismiss: () -> Unit) {
                     Text(L.settings.extraKeys.extraKeysAndShortcuts, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Box {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, L.settings.extraKeys.moreOptions) }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text(L.settings.extraKeys.importFromTermux) }, onClick = { menuOpen = false; importing = true })
                             DropdownMenuItem(text = { Text(L.settings.extraKeys.copyAsTermuxSettings) }, onClick = {
                                 menuOpen = false
@@ -161,7 +161,7 @@ fun ExtraKeysEditorDialog(onDismiss: () -> Unit) {
                             }
                             Box {
                                 IconButton(onClick = { rowMenu = true }) { Icon(Icons.Filled.MoreVert, L.settings.extraKeys.rowNumber(r + 1)) }
-                                DropdownMenu(expanded = rowMenu, onDismissRequest = { rowMenu = false }) {
+                                AppDropdownMenu(expanded = rowMenu, onDismissRequest = { rowMenu = false }) {
                                     if (r > 0) DropdownMenuItem(text = { Text(L.settings.extraKeys.moveUp) }, onClick = {
                                         rowMenu = false
                                         saveRows(rows.toMutableList().apply { add(r - 1, removeAt(r)) })

@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import ai.antigem.ui.components.ChatPickerSheet
 import ai.antigem.ui.models.ModelSearch
@@ -10,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,7 +91,6 @@ import ai.antigem.domain.model.ChatMessage
 import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
-import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.components.DshAccent
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
@@ -210,139 +209,64 @@ fun DshControlsStrip(backend: DshChatBackend) {
     val approvalMode by backend.approvalMode.collectAsState()
     val todos by backend.todos.collectAsState()
     val context by backend.contextInfo.collectAsState()
-    var modeSheet by remember { mutableStateOf(false) }
-    var approvalsSheet by remember { mutableStateOf(false) }
-    var effortSheet by remember { mutableStateOf(false) }
     var contextSheet by remember { mutableStateOf(false) }
-    var todoSheet by remember { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
-    // 4dp like the other agents' rows: the input area keeps its height when switching agents
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Code / Plan: a picker, so the chip always says which one is on
-            ControlChip(
-                text = if (plan) L.dsh.chatUi.plan else L.dsh.chatUi.code,
-                icon = if (plan) Icons.Outlined.Lightbulb else Icons.Outlined.Code,
-                color = if (plan) ai.antigem.theme.AppColors.accentTeal else DshAccent,
-                highlighted = plan,
-                onClick = { modeSheet = true }
-            )
-            ControlChip(
-                text = dshApprovalLabel(approvalMode),
-                icon = dshApprovalIcon(approvalMode),
-                color = if (approvalMode == DshApprovals.FULL) dshApprovalColor(approvalMode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                highlighted = approvalMode == DshApprovals.FULL,
-                onClick = { approvalsSheet = true }
-            )
-            if (efforts.isNotEmpty()) ai.antigem.ui.components.EffortControl(
-                text = L.dsh.chatUi.reasoningDsheffortlabel(dshEffortLabel(effort)),
-                icon = Icons.Outlined.Psychology,
-                color = DshAccent,
-                highlighted = effort == "high" || effort == "xhigh" || effort == "max",
-                options = listOf("") + efforts, selected = effort,
-                label = ::dshEffortLabel, select = { backend.selectEffort(it) },
-                onClick = { effortSheet = true }
-            )
-            val used = context.tokens
-            val window = context.window
-            if (used > 0 || window > 0) {
-                val share = if (window > 0 && used > 0) (used * 100 / window).toInt() else -1
-                ControlChip(
-                    text = when {
-                        share >= 0 -> "Context ${share}%"
-                        used > 0 -> L.dsh.chatUi.contextTokens(tokens(used))
-                        else -> L.dsh.chatUi.context
-                    },
-                    icon = Icons.Outlined.DataUsage,
-                    color = if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                    highlighted = share >= 80,
-                    onClick = { contextSheet = true }
-                )
-            }
-            if (todos.isNotEmpty()) {
-                val done = todos.count { it.second == "completed" }
-                ControlChip(
-                    text = L.dsh.chatUi.toDosDoneTodoscount(done, todos.size),
-                    icon = Icons.Outlined.Checklist,
-                    color = if (done == todos.size) ai.antigem.theme.AppColors.success else DshAccent,
-                    onClick = { todoSheet = true }
-                )
-            }
-            ControlChip(
-                text = L.dsh.chatUi.browser,
-                icon = Icons.Outlined.Language,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                onClick = { browserDialog = true }
-            )
-            ai.antigem.ui.chat.PromptsChip()
+    val modeName = if (plan) L.dsh.chatUi.plan else L.dsh.chatUi.code
+    AgentControlMenu(
+        AgentKind.DSH,
+        indicator = when {
+            approvalMode == DshApprovals.FULL -> dshApprovalColor(approvalMode)
+            plan -> ai.antigem.theme.AppColors.accentTeal
+            else -> null
+        },
+        status = "$modeName, ${dshApprovalLabel(approvalMode)}"
+    ) {
+        Choice(
+            L.dsh.chatUi.mode, if (plan) Icons.Outlined.Lightbulb else Icons.Outlined.Code, modeName,
+            if (plan) ai.antigem.theme.AppColors.accentTeal else DshAccent,
+            options = listOf(false, true), selected = plan,
+            label = { if (it) L.dsh.chatUi.plan else L.dsh.chatUi.code }
+        ) { if (it != plan) backend.setPlanMode(it) }
+        Choice(
+            L.dsh.chatUi.approvals, dshApprovalIcon(approvalMode), dshApprovalLabel(approvalMode), dshApprovalColor(approvalMode),
+            options = DshApprovals.MODES, selected = approvalMode, label = ::dshApprovalLabel,
+            select = { backend.setApprovalMode(it) }
+        )
+        if (efforts.isNotEmpty()) Choice(
+            L.dsh.chatUi.reasoning, Icons.Outlined.Psychology, dshEffortLabel(effort), DshAccent,
+            options = listOf("") + efforts, selected = effort, label = ::dshEffortLabel, select = { backend.selectEffort(it) }
+        )
+        val used = context.tokens
+        val window = context.window
+        if (used > 0 || window > 0) {
+            val share = if (window > 0 && used > 0) (used * 100 / window).toInt() else -1
+            Action(
+                L.dsh.chatUi.context, Icons.Outlined.DataUsage,
+                if (share >= 0) "$share%" else tokens(used),
+                if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
+            ) { contextSheet = true }
         }
-    }
-    if (effortSheet) {
-        val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.reasoning, L.dsh.chatUi.howLongTheModelThinksBefore, { effortSheet = false }, agent = AgentKind.DSH) {
-            (listOf("") + efforts).forEach { e ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = dshEffortLabel(e),
-                    description = when (e) {
-                        "" -> L.dsh.chatUi.theModelsOwnDefault
-                        "off", "minimal", "low" -> L.dsh.chatUi.fastAnswersForSimpleTasks
-                        "medium" -> L.dsh.chatUi.balancedTheUsualChoice
-                        "high" -> L.dsh.chatUi.thinksLongerOnHardProblemsMore
-                        else -> L.dsh.chatUi.longestThinkingUsesTheMostTokens
-                    },
-                    color = DshAccent,
-                    selected = e == effort,
-                    icon = Icons.Outlined.Psychology,
-                    onClick = {
-                        backend.selectEffort(e)
-                        confirmChoice()
-                        effortSheet = false
+        if (todos.isNotEmpty()) {
+            val done = todos.count { it.second == "completed" }
+            Section(
+                L.dsh.chatUi.toDos, Icons.Outlined.Checklist, "$done / ${todos.size}",
+                if (done == todos.size) ai.antigem.theme.AppColors.success else DshAccent
+            ) {
+                todos.forEach { (text, status) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 18.dp), verticalAlignment = Alignment.Top) {
+                        Text(when (status) { "completed" -> "☑"; "in_progress" -> "◐"; else -> "☐" }, fontSize = 15.sp, color = DshAccent)
+                        Spacer(Modifier.width(8.dp))
+                        Text(text, fontSize = 13.5.sp, lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (status == "completed") 0.55f else 0.9f))
                     }
-                )
+                }
             }
-            SheetNote(L.dsh.chatUi.appliesToTheChatsNextMessage)
         }
+        Action(L.dsh.chatUi.browser, Icons.Outlined.Language) { browserDialog = true }
     }
     if (contextSheet) {
         val streaming by backend.isStreaming.collectAsState()
         DshContextDialog(context, canCompact = !streaming, onCompact = { backend.compact() }) { contextSheet = false }
-    }
-    if (modeSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.mode, L.dsh.chatUi.howItWorksOnThisChat, { modeSheet = false }, agent = AgentKind.DSH) {
-            ai.antigem.ui.claude.PickerOption(
-                title = L.dsh.chatUi.code, description = L.dsh.chatUi.codeDescription, color = DshAccent, selected = !plan,
-                icon = Icons.Outlined.Code, onClick = { if (plan) backend.setPlanMode(false); modeSheet = false }
-            )
-            ai.antigem.ui.claude.PickerOption(
-                title = L.dsh.chatUi.plan, description = L.dsh.chatUi.planDescription, color = ai.antigem.theme.AppColors.accentTeal,
-                selected = plan, icon = Icons.Outlined.Lightbulb, onClick = { if (!plan) backend.setPlanMode(true); modeSheet = false }
-            )
-            SheetNote(L.dsh.chatUi.planNote)
-        }
-    }
-    if (approvalsSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.approvals, L.dsh.chatUi.whatItAsksBefore, { approvalsSheet = false }, agent = AgentKind.DSH) {
-            DshApprovals.MODES.forEach { m ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = dshApprovalLabel(m), description = dshApprovalDescription(m), color = dshApprovalColor(m),
-                    selected = m == approvalMode, icon = dshApprovalIcon(m),
-                    onClick = { backend.setApprovalMode(m); approvalsSheet = false }
-                )
-            }
-            SheetNote(L.dsh.chatUi.approvalsNote)
-        }
-    }
-    if (todoSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.toDos, L.dsh.chatUi.theListTheAgentKeepsWhile, { todoSheet = false }, agent = AgentKind.DSH) {
-            todos.forEach { (text, status) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 4.dp), verticalAlignment = Alignment.Top) {
-                    Text(when (status) { "completed" -> "☑"; "in_progress" -> "◐"; else -> "☐" }, fontSize = 15.sp, color = DshAccent)
-                    Spacer(Modifier.width(8.dp))
-                    Text(text, fontSize = 13.5.sp, lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (status == "completed") 0.55f else 0.9f))
-                }
-            }
-        }
     }
     if (browserDialog) {
         DshBrowserDialog(backend, backend.currentConversation.value?.id) { browserDialog = false }
@@ -401,15 +325,6 @@ fun DshContextDialog(info: DshTranscript.ContextInfo, canCompact: Boolean, onCom
         confirmButton = { if (canCompact && info.tokens > 0) TextButton(onClick = { confirm = true }) { Text(L.chat.agyChatControls.compactNow) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }
     )
-}
-
-@Composable
-private fun SheetNote(text: String) {
-    Row(Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
-        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-    }
 }
 
 /**

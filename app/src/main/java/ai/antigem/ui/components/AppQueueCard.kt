@@ -74,7 +74,7 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
                     IconButton({ menu = true }, button) {
                         Icon(Icons.Rounded.MoreVert, L.queue.options, Modifier.size(18.dp))
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text(L.queue.clear) },
                             onClick = { menu = false; clear = true }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
                     }

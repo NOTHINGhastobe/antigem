@@ -1,5 +1,6 @@
 package ai.antigem.ui.ide
 
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -553,7 +554,7 @@ fun IdeScreen(
                                     )
                                 }
 
-                                DropdownMenu(
+                                AppDropdownMenu(
                                     expanded = showMoreOptionsMenu,
                                     onDismissRequest = { showMoreOptionsMenu = false }
                                 ) {
@@ -799,7 +800,7 @@ fun IdeScreen(
                                 }
                             }
 
-                            DropdownMenu(
+                            AppDropdownMenu(
                                 expanded = showRunMenu,
                                 onDismissRequest = { showRunMenu = false },
                                 modifier = Modifier.widthIn(min = 250.dp)

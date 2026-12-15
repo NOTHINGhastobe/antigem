@@ -5,6 +5,10 @@ import ai.antigem.theme.ModernUi
 import ai.antigem.ui.components.ChatAnchor
 import ai.antigem.ui.components.rememberChatAnchor
 import ai.antigem.ui.components.chatAnchor
+import ai.antigem.ui.components.NewChatButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import ai.antigem.ui.components.HistoryBar
 import ai.antigem.ui.components.HistoryPage
 import ai.antigem.ui.components.ChatContextMenu
@@ -86,6 +90,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -698,7 +703,7 @@ fun ChatHistoryDrawer(
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp
     ) {
-        HistoryPage(isOpen, listState) { edges ->
+        HistoryPage(isOpen) { edges ->
             HistoryBar(edges, listState) {
             SessionHeader(
                 searching = isSearchActive || searchQuery.isNotBlank(),
@@ -1550,7 +1555,7 @@ private fun SessionHeader(
 
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp)) {
         // Keep grouping reachable even in a small floating window or at large font sizes.
-        val groupShortcut = maxWidth >= slot * 4 + with(LocalDensity.current) { 110.sp.toDp() }
+        val groupShortcut = maxWidth >= slot * 3 + 48.dp + with(LocalDensity.current) { 110.sp.toDp() }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = L.drawer.chatHistoryDrawer.sessions,
@@ -1562,7 +1567,9 @@ private fun SessionHeader(
             )
             Action(Icons.Default.Search, L.common.search, active = searching, onClick = onSearch)
             if (groupShortcut) Action(groupIcon, groupLabel, active = grouped, onClick = onToggleGrouping)
-            Action(Icons.Outlined.AddComment, L.chat.screen.newChat, onClick = onNewChat)
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                NewChatButton(onClick = onNewChat)
+            }
             Box {
                 val anchor = rememberChatAnchor()
                 Action(Icons.Default.MoreVert, L.common.options, active = archived || (!groupShortcut && grouped),
@@ -2200,10 +2207,8 @@ private fun ChatMenuGroups(groups: List<List<ChatAction>>) {
 }
 
 /**
- * The chat header's ⋮ menu (Settings → Appearance → Chat Header Icons → Chat menu): the same actions as a long press on
- * the chat in the sidebar, as a dropdown under the button (place it inside the button's Box). [conv] null (a new chat
- * with no message yet) shows nothing. Keep it composed while the button is shown: its rename and delete dialogs stay up
- * after the dropdown closes, and share / export run on its scope.
+ * Global actions also work in an empty chat. Keep this composed after dismissal
+ * for the confirmation dialogs and the lifetime of share and export jobs.
  */
 @Composable
 internal fun ChatHeaderActionsMenu(
@@ -2211,6 +2216,8 @@ internal fun ChatHeaderActionsMenu(
     conv: Conversation?,
     expanded: Boolean,
     onDismiss: () -> Unit,
+    singleAction: Boolean,
+    globalActions: @Composable () -> Unit,
     claudeActions: ClaudeDrawerActions?,
     onForkConversation: (String) -> Unit,
     onDeleteConversation: (String) -> Unit
@@ -2225,47 +2232,67 @@ internal fun ChatHeaderActionsMenu(
     deleteTarget?.let { target ->
         DeleteChatDialog(target, onDismiss = { deleteTarget = null }, onDelete = onDeleteConversation)
     }
-    if (conv == null) return
-    // like the sidebar: only top-level chats can be pinned
-    val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
-    val isPinned = topLevel && conv.id in pinnedIds
+    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val halfWindow = with(LocalDensity.current) { windowHeight.toDp() / 2 }
     ChatDropdownMenu(
         anchor = anchor,
-        visual = { Icon(Icons.Default.MoreVert, null, Modifier.size(19.dp)) },
+        maxWidth = with(LocalDensity.current) {
+            val base = if (singleAction) 176.dp else 248.dp
+            (base * fontScale.coerceAtLeast(1f)).coerceAtMost(304.dp)
+        },
+        maxHeight = maxOf(720.dp, halfWindow),
+        visual = { Icon(rememberSymbolPainter(MiuixIcons.Symbol.More), null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurface) },
         expanded = expanded,
         onDismissRequest = onDismiss
     ) {
-        val groups = chatActionGroups(
-            conv = conv,
-            scope = scope,
-            isPinned = isPinned,
-            onTogglePin = if (topLevel) {
-                { ai.antigem.data.preferences.PinnedChats.setPinned(conv.id, !isPinned) }
-            } else null,
-            claudeActions = claudeActions,
-            onForkConversation = onForkConversation,
-            onRequestDelete = { deleteTarget = it },
-            onRename = { renameTarget = conv },
-            onClose = onDismiss
-        )
-        val title = (if (topLevel) null else conv.subagentRole?.takeIf { it.isNotBlank() }) ?: conv.title
-        if (title.isNotBlank()) {
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .semantics { heading() }
-            )
+        // Both popup paths add 8 dp above and below the content. Leave
+        // another 8 dp at each safe edge, including the keyboard edge.
+        val minimum = if (conv == null) 0.dp else with(LocalDensity.current) {
+            val bottom = windowHeight - WindowInsets.safeDrawing.getBottom(this)
+            val available = (bottom - anchor.bounds.top).toDp() - 16.dp
+            (minOf(halfWindow, available) - 16.dp).coerceAtLeast(0.dp)
         }
-        if (title.isNotBlank()) ChatMenuDivider()
-        ChatMenuGroups(groups)
-        // Teams: hand this chat to a member
-        ai.antigem.ui.teams.TeamChatMenuItems(conv = conv, onClose = onDismiss)
+        // Miuix probes only the first eight direct children, including
+        // dividers. One Column reports the height of every action group.
+        Column(Modifier.fillMaxWidth().heightIn(min = minimum)) {
+            globalActions()
+            if (conv != null) {
+                ChatMenuDivider()
+                val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
+                val isPinned = topLevel && conv.id in pinnedIds
+                val groups = chatActionGroups(
+                    conv = conv,
+                    scope = scope,
+                    isPinned = isPinned,
+                    onTogglePin = if (topLevel) {
+                        { ai.antigem.data.preferences.PinnedChats.setPinned(conv.id, !isPinned) }
+                    } else null,
+                    claudeActions = claudeActions,
+                    onForkConversation = onForkConversation,
+                    onRequestDelete = { deleteTarget = it },
+                    onRename = { renameTarget = conv },
+                    onClose = onDismiss
+                )
+                val title = (if (topLevel) null else conv.subagentRole?.takeIf { it.isNotBlank() }) ?: conv.title
+                if (title.isNotBlank()) {
+                    Text(
+                        text = title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .semantics { heading() }
+                    )
+                }
+                if (title.isNotBlank()) ChatMenuDivider()
+                ChatMenuGroups(groups)
+                // Teams: hand this chat to a member
+                ai.antigem.ui.teams.TeamChatMenuItems(conv = conv, onClose = onDismiss)
+            }
+        }
     }
 }
 

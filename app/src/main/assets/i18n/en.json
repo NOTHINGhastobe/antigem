@@ -6110,7 +6110,7 @@
     "settings.modern.art": "New chat artwork",
     "settings.modern.artHint": "Show the diamond and waves in new chats.",
     "settings.dialog.chatHeaderIcons": "Chat Header Icons",
-    "settings.dialog.shortcutButtonsInTheChatsTop": "Shortcut buttons in the chat's top bar, next to the project name. Turn any on or off (all off is fine) and set their order, left to right.",
+    "settings.dialog.shortcutButtonsInTheChatsTop": "Choose and order the buttons beside the chat title. More appears when New chat is hidden or the shortcuts need extra space.",
     "settings.dialog.modelContextProtocolMcp": "Model Context Protocol (MCP)",
     "settings.dialog.globalConfigGeminiConfigMcpConfig": "Global config: ~/.gemini/config/mcp_config.json",
     "settings.dialog.configureLocalProcessStdioOrRemote": "Configure local process (Stdio) or remote (SSE) MCP servers. Discovered tools are dynamically available to all models during chat turns.",

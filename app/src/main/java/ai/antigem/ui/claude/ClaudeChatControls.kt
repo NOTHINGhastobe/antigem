@@ -1,15 +1,13 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import ai.antigem.ui.components.ChatPickerSheet
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,7 +69,6 @@ import ai.antigem.data.agent.claude.ClaudeAccountManager
 import ai.antigem.data.agent.claude.ClaudeChatBackend
 import ai.antigem.data.agent.claude.contextLabel
 import ai.antigem.data.agent.claude.thinkingLabel
-import ai.antigem.data.agent.claude.ClaudePreferences
 import ai.antigem.data.agent.claude.ClaudeQuotaGroups
 import ai.antigem.theme.QuotaAmber
 import ai.antigem.theme.QuotaGreen
@@ -109,14 +106,12 @@ private fun compactTokens(n: Long): String = when {
 }
 
 /**
- * Claude chat controls shown above the input: permission mode, effort, thinking, and the live indicators
+ * Claude composer controls: permission mode, effort, thinking, and the live indicators
  * (prompt-cache timer, context window, plan usage).
  */
 @Composable
 fun ClaudeControlsStrip(
     backend: ClaudeChatBackend,
-    prefs: ClaudePreferences,
-    modifier: Modifier = Modifier,
     /** Subagents this chat started (and theirs), newest first: the agents chip, shown once there is one. */
     subagents: List<ai.antigem.domain.model.Conversation> = emptyList(),
     /** Opens a subagent's chat (Back returns here). */
@@ -140,8 +135,6 @@ fun ClaudeControlsStrip(
     // a custom provider's model has none of Claude's model options
     val custom = ClaudeChatBackend.providerOf(selectedModel).isNotEmpty()
     val info = if (custom) null else modelInfos.find { it.value == selectedModel } ?: modelInfos.firstOrNull()
-    var modeMenu by remember { mutableStateOf(false) }
-    var effortMenu by remember { mutableStateOf(false) }
     var showContext by remember { mutableStateOf(false) }
     var showCache by remember { mutableStateOf(false) }
 
@@ -154,105 +147,68 @@ fun ClaudeControlsStrip(
         }
     }
 
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val running = subagents.count { it.isRunning }
+    AgentControlMenu(
+        AgentKind.CLAUDE,
+        indicator = when {
+            mode != "default" -> permissionModeColor(mode)
+            running > 0 -> ai.antigem.theme.AppColors.success
+            !thinking -> ClaudeAccent
+            else -> null
+        },
+        status = listOfNotNull(
+            permissionModeLabel(mode),
+            if (running > 0) L.claude.chatControls.runningRunning(running) else null,
+            if (!thinking) L.claude.chatControls.noThinking else null
+        ).joinToString()
     ) {
-        // permission mode
-        ControlChip(
-            text = permissionModeLabel(mode),
-            icon = permissionModeIcon(mode),
-            color = permissionModeColor(mode),
-            highlighted = mode != "default",
-            onClick = { modeMenu = true }
+        val autoSupported = !custom && info?.supportsAutoMode != false
+        val modes = ClaudeChatBackend.PERMISSION_MODES.filter { (id, _) -> id != "auto" || autoSupported }
+        Choice(
+            L.common.permissions, permissionModeIcon(mode), permissionModeLabel(mode), permissionModeColor(mode),
+            options = modes.map { it.first }, selected = mode,
+            label = { id -> modes.first { it.first == id }.second }, select = backend::setPermissionMode
         )
-
-        // effort
         val levels = info?.supportedEffortLevels.orEmpty()
         if (levels.isNotEmpty()) {
-            ai.antigem.ui.components.EffortControl(
-                // "Default" shows the level the process really runs when the CLI reported it
-                text = "Effort · ${effortLabel(effort)}" + if (effort == null && appliedEffort != null) " (${effortLabel(appliedEffort)})" else "",
-                icon = Icons.Outlined.Speed,
-                color = if (effort != null) ClaudeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                highlighted = effort != null,
+            val applied = if (effort == null && appliedEffort != null) " (${effortLabel(appliedEffort)})" else ""
+            Choice(
+                L.claude.chatControls.effort, Icons.Outlined.Speed, effortLabel(effort) + applied, ClaudeAccent,
                 options = listOf<String?>(null) + levels, selected = effort,
-                label = ::effortLabel, select = { backend.setEffort(it) },
-                onClick = { effortMenu = true }
+                label = ::effortLabel, select = { backend.setEffort(it) }
             )
         }
-
-        // this chat's subagents: how many are working now; tap for the list
-        if (subagents.isNotEmpty()) SubagentsChip(subagents, onOpenSubagent)
-
-        // thinking
-        val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
-        ControlChip(
-            text = if (thinking) L.common.thinking else L.claude.chatControls.noThinking,
-            icon = Icons.Outlined.Lightbulb,
-            color = if (thinking) ClaudeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            highlighted = thinking,
-            onClick = {
-                backend.setThinking(!thinking)
-                feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        Toggle(L.common.thinking, Icons.Outlined.Lightbulb, thinking) { backend.setThinking(it) }
+        if (subagents.isNotEmpty()) {
+            Section(
+                L.claude.chatControls.subagents, Icons.AutoMirrored.Filled.CallSplit,
+                "$running / ${subagents.size}",
+                if (running > 0) ai.antigem.theme.AppColors.success else MaterialTheme.colorScheme.onSurfaceVariant
+            ) {
+                SubagentsMenuHeader(subagents.size, running)
+                subagentTree(subagents).forEach { row ->
+                    SubagentTreeRow(row) { choose { onOpenSubagent(row.conv.id) } }
+                }
             }
-        )
-
-        // prompt cache
+        }
         cache?.let { c ->
             val left = c.anchorMs + c.ttlMs - now
             val warm = !c.compacted && c.ttlMs > 0 && left > 0
-            ControlChip(
-                text = if (warm) L.claude.chatControls.cacheValueM(((left + 59_999) / 60_000)) else L.claude.chatControls.cacheCold,
-                icon = Icons.Outlined.Timer,
-                color = if (warm) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                onClick = { showCache = true }
-            )
+            Action(
+                L.claude.chatControls.promptCache, Icons.Outlined.Timer,
+                if (warm) L.claude.chatControls.cacheValueM((left + 59_999) / 60_000) else L.claude.chatControls.cacheCold,
+                if (warm) QuotaGreen else MaterialTheme.colorScheme.onSurfaceVariant
+            ) { showCache = true }
         }
-
-
-        // context window
         context?.let { ctx ->
             val pct = ctx.percentage
-            ControlChip(
-                text = "Context ${pct.toInt()}%",
-                icon = Icons.Outlined.DataUsage,
-                color = usageColor(pct / 100.0),
-                onClick = { showContext = true }
-            )
+            Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${pct.toInt()}%", usageColor(pct / 100.0)) {
+                showContext = true
+            }
         }
-
-        // plan usage (live), only for Claude's own models
         limits["five_hour"]?.takeIf { !custom }?.let { w ->
-            ControlChip(text = "5h ${(w.utilization * 100).toInt()}%", icon = Icons.Outlined.Bolt, color = usageColor(w.utilization))
+            Action(L.claude.chatControls.usage, Icons.Outlined.Bolt, "5h · ${(w.utilization * 100).toInt()}%", usageColor(w.utilization))
         }
-
-        // the user's prompts (last: rarely used): tap for the list, long press for the arrows
-        ai.antigem.ui.chat.PromptsChip()
-    }
-
-    if (modeMenu) {
-        val autoSupported = !custom && info?.supportsAutoMode != false
-        ClaudePermissionModeSheet(
-            current = mode,
-            modes = ClaudeChatBackend.PERMISSION_MODES.filter { (value, _) -> value != "auto" || autoSupported },
-            note = if (autoSupported) {
-                L.claude.chatControls.autoAsksOnlyForRiskyActions
-            } else {
-                L.claude.chatControls.thisModelHasNoAutoMode
-            },
-            onSelect = { backend.setPermissionMode(it) },
-            onDismiss = { modeMenu = false }
-        )
-    }
-    if (effortMenu) {
-        ClaudeEffortSheet(
-            levels = info?.supportedEffortLevels.orEmpty(),
-            current = effort,
-            onSelect = { backend.setEffort(it) },
-            onDismiss = { effortMenu = false }
-        )
     }
 
     if (showContext) ClaudeContextDialog(backend) { showContext = false }
@@ -798,52 +754,6 @@ fun ReadOnlySubagentNote(agentType: String?, modifier: Modifier = Modifier) {
     }
 }
 
-
-/**
- * "2 agents" with a green dot while some of this chat's subagents work, "0 agents" with a white dot when none does.
- * Tapping lists them all; picking one opens its (read-only) chat.
- */
-@Composable
-private fun SubagentsChip(subagents: List<ai.antigem.domain.model.Conversation>, onOpen: (String) -> Unit) {
-    val running = subagents.count { it.isRunning }
-    val green = ai.antigem.theme.AppColors.success
-    val color = if (running > 0) green else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).clip(RoundedCornerShape(14.dp)).clickable { open = true },
-            shape = RoundedCornerShape(14.dp),
-            color = if (running > 0) green.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
-            border = BorderStroke(1.dp, if (running > 0) green.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-        ) {
-            Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (running > 0) green else Color.White)
-                        .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f), androidx.compose.foundation.shape.CircleShape)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(if (running == 1) "1 agent" else L.claude.chatControls.runningAgents(running), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
-            }
-        }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            modifier = Modifier.widthIn(min = 270.dp, max = 340.dp)
-        ) {
-            SubagentsMenuHeader(subagents.size, running)
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            Spacer(Modifier.height(4.dp))
-            subagentTree(subagents).forEach { row ->
-                SubagentTreeRow(row) { open = false; onOpen(row.conv.id) }
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-    }
-}
 
 /** One row of the subagents tree: the subagent, how deep it is, and how many it started itself. */
 private data class SubagentTreeItem(val conv: ai.antigem.domain.model.Conversation, val depth: Int, val children: Int)

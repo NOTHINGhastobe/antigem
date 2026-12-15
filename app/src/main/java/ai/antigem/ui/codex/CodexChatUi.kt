@@ -1,5 +1,6 @@
 package ai.antigem.ui.codex
 
+import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import ai.antigem.ui.components.ChatPickerSheet
 import ai.antigem.ui.models.ModelSearch
@@ -7,7 +8,6 @@ import ai.antigem.ui.models.NoModelMatches
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -73,7 +72,6 @@ import ai.antigem.domain.model.ChatMessage
 import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
-import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.components.CodexAccent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -215,86 +213,32 @@ fun CodexControlsStrip(backend: CodexChatBackend) {
     val plan by backend.planMode.collectAsState()
     val lastPlan by backend.lastPlan.collectAsState()
     val running by backend.isStreaming.collectAsState()
-    var effortSheet by remember { mutableStateOf(false) }
-    var modeSheet by remember { mutableStateOf(false) }
-    // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (plan && lastPlan != null && !running) ControlChip(
-                text = L.codex.chatUi.implementPlan,
-                icon = Icons.Outlined.PlayArrow,
-                color = ai.antigem.theme.AppColors.success,
-                highlighted = true,
-                onClick = { backend.implementPlan() }
-            )
-            ControlChip(
-                text = if (plan) L.codex.chatUi.planMode else L.codex.chatUi.plan,
-                icon = Icons.Outlined.Lightbulb,
-                color = ai.antigem.theme.AppColors.accentTeal,
-                highlighted = plan,
-                onClick = { backend.setPlanMode(!plan) }
-            )
-            if (efforts.isNotEmpty()) ai.antigem.ui.components.EffortControl(
-                text = L.codex.chatUi.reasoningCodexeffortlabel(codexEffortLabel(effort)),
-                icon = Icons.Outlined.Psychology,
-                color = CodexAccent,
-                highlighted = effort == "high" || effort == "xhigh" || effort == "max" || effort == "ultra",
-                options = efforts, selected = effort,
-                label = ::codexEffortLabel, select = { backend.selectEffort(it) },
-                onClick = { effortSheet = true }
-            )
-            ControlChip(
-                text = codexModeLabel(mode),
-                icon = codexModeIcon(mode),
-                highlighted = mode == CodexPreferences.MODE_FULL,
-                color = if (mode == CodexPreferences.MODE_FULL) codexModeColor(mode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                onClick = { modeSheet = true }
-            )
-            ai.antigem.ui.chat.PromptsChip()
-        }
-    }
-    if (effortSheet) {
-        val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
-        ai.antigem.ui.claude.ClaudePickerSheet(L.common.reasoning, L.codex.chatUi.howLongCodexThinksBeforeAnswering, { effortSheet = false }, agent = AgentKind.CODEX) {
-            efforts.forEach { e ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = codexEffortLabel(e),
-                    description = when (e) {
-                        "low", "minimal", "none" -> L.codex.chatUi.fastAnswersForSimpleTasks
-                        "medium" -> L.codex.chatUi.balancedTheUsualChoice
-                        "high" -> L.codex.chatUi.thinksLongerOnHardProblemsUses
-                        else -> L.codex.chatUi.longestThinkingUsesTheMostOf
-                    },
-                    color = CodexAccent,
-                    selected = e == effort,
-                    icon = Icons.Outlined.Psychology,
-                    onClick = {
-                        backend.selectEffort(e)
-                        confirmChoice()
-                        effortSheet = false
-                    }
-                )
+    AgentControlMenu(
+        AgentKind.CODEX,
+        indicator = when {
+            mode == CodexPreferences.MODE_FULL -> codexModeColor(mode)
+            plan -> ai.antigem.theme.AppColors.accentTeal
+            else -> null
+        },
+        status = if (plan) "${L.codex.chatUi.planMode}, ${codexModeLabel(mode)}" else codexModeLabel(mode)
+    ) {
+        Toggle(L.codex.chatUi.planMode, Icons.Outlined.Lightbulb, plan) { backend.setPlanMode(it) }
+        if (plan && lastPlan != null && !running) {
+            Action(L.codex.chatUi.implementPlan, Icons.Outlined.PlayArrow, tint = ai.antigem.theme.AppColors.success) {
+                backend.implementPlan()
             }
-            SheetNote(L.codex.chatUi.appliesToTheNextMessageAnd)
         }
+        Choice(
+            L.common.approvals, codexModeIcon(mode), codexModeLabel(mode), codexModeColor(mode),
+            options = CodexPreferences.MODES, selected = mode, label = ::codexModeLabel,
+            select = { backend.setPermissionMode(it) }
+        )
+        if (efforts.isNotEmpty()) Choice(
+            L.common.reasoning, Icons.Outlined.Psychology, codexEffortLabel(effort), CodexAccent,
+            options = efforts, selected = effort, label = ::codexEffortLabel, select = { backend.selectEffort(it) }
+        )
     }
-    // a model of another provider was picked in this chat: asked here (the strip is on screen with every Codex chat)
     CodexProviderSwitchDialog(backend)
-    if (modeSheet) {
-        ai.antigem.ui.claude.ClaudePickerSheet(L.common.approvals, L.codex.chatUi.whatCodexAsksBeforeDoing, { modeSheet = false }, agent = AgentKind.CODEX) {
-            CodexPreferences.MODES.forEach { m ->
-                ai.antigem.ui.claude.PickerOption(
-                    title = codexModeLabel(m),
-                    description = codexModeDescription(m),
-                    color = codexModeColor(m),
-                    selected = m == mode,
-                    icon = codexModeIcon(m),
-                    onClick = { backend.setPermissionMode(m); modeSheet = false }
-                )
-            }
-            SheetNote(L.codex.chatUi.appliesToTheNextMessageOf)
-        }
-    }
 }
 
 /**
@@ -341,15 +285,6 @@ fun CodexProviderSwitchDialog(backend: CodexChatBackend) {
             }
         }
     )
-}
-
-@Composable
-private fun SheetNote(text: String) {
-    Row(Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Top) {
-        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(text, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-    }
 }
 
 /** Codex's plan limits as quota meters ("5h ▬▬▭ 72% · 2h 4m"): the primary window, then the secondary one. */

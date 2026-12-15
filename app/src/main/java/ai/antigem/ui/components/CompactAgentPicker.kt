@@ -10,13 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +30,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private class AgentChoice(
+    val id: String,
     val name: String,
     val active: Boolean,
     val logo: @Composable (Int) -> Unit,
@@ -49,7 +48,6 @@ private class AgentChoice(
     val pick: () -> Unit
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CompactAgentPicker(
     selected: AgentKind,
@@ -65,27 +63,38 @@ internal fun CompactAgentPicker(
     val choices = buildList {
         agents.forEach { agent ->
             add(AgentChoice(
-                agent.label(), selected == agent && !teamsSelected,
+                agent.name, agent.label(), selected == agent && !teamsSelected,
                 { AgentLogo(agent, Modifier.size(it.dp)) },
                 statusLabels[agent], statusColors[agent]
             ) { onSelect(agent) })
         }
         if (onNewJarvisChat != null) {
-            add(AgentChoice(L.common.jarvis, false, { JarvisBotIcon(it.dp, Cyan) }, pick = onNewJarvisChat))
+            add(AgentChoice("jarvis", L.common.jarvis, false, { JarvisBotIcon(it.dp, Cyan) }, pick = onNewJarvisChat))
         }
         if (onOpenTeams != null) {
-            add(AgentChoice(L.common.teams, teamsSelected, { TeamsEmblemIcon(it.dp, TeamsAccent) }, pick = onOpenTeams))
+            add(AgentChoice("teams", L.common.teams, teamsSelected, { TeamsEmblemIcon(it.dp, TeamsAccent) }, pick = onOpenTeams))
         }
     }
     val current = choices.firstOrNull { it.active } ?: choices.firstOrNull() ?: return
-    var open by remember { mutableStateOf(false) }
+    val canSwitch = choices.size > 1
+    val anchor = rememberChatAnchor()
+    var open by remember(anchor, canSwitch) { mutableStateOf(false) }
+    var pendingId by remember(anchor, canSwitch) { mutableStateOf<String?>(null) }
+    val pending = choices.firstOrNull { it.id == pendingId }
+    // Switching agents replaces the draft and its anchor. Both glass and solid
+    // menus release the anchor after their exit transition has finished.
+    if (pendingId != null && !anchor.handingOff) {
+        LaunchedEffect(anchor, pendingId) {
+            pendingId = null
+            pending?.pick?.invoke()
+        }
+    }
     val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val latest by rememberUpdatedState(choices)
     var railWidth by remember { mutableIntStateOf(0) }
     var dragging by remember(agents, choices.size) { mutableStateOf(false) }
     var hover by remember { mutableIntStateOf(-1) }
-    val canSwitch = choices.size > 1
     val slide = if (!canSwitch || LocalTalkBackOn.current) Modifier else {
         Modifier.pointerInput(agents, choices.size, rtl) {
             detectDragGesturesAfterLongPress(
@@ -116,18 +125,22 @@ internal fun CompactAgentPicker(
             .onSizeChanged { railWidth = it.width },
         contentAlignment = Alignment.Center
     ) {
-        val label = L.chat.screen.chooseAgent
-        Row(
+        val trigger = if (canSwitch) {
+            Modifier.chatAnchor(anchor, 19.dp)
+                .clickable(role = Role.Button, onClickLabel = L.chat.screen.chooseAgent) {
+                    if (!dragging && !open && pendingId == null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        open = true
+                    }
+                }
+        } else Modifier
+        Box(
             Modifier.alpha(if (dragging) 0f else 1f).then(slide)
-                .then(if (canSwitch) Modifier.clickable(role = Role.Button, onClickLabel = label) { if (!dragging) open = true } else Modifier)
                 .heightIn(min = 48.dp).padding(vertical = 6.dp)
-                .chatGlass(CircleShape).padding(horizontal = 13.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .then(trigger).chatGlass(CircleShape),
+            contentAlignment = Alignment.Center
         ) {
-            current.logo(19)
-            Text(current.name, Modifier.weight(1f, fill = false), fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-            if (canSwitch) Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            AgentPickerLabel(pending ?: current, canSwitch, Modifier.chatAnchorContent(anchor.takeIf { canSwitch }))
         }
         if (dragging) {
             Row(Modifier.fillMaxWidth().chatGlass(CircleShape).height(46.dp)) {
@@ -142,43 +155,84 @@ internal fun CompactAgentPicker(
             }
         }
     }
-    if (open && canSwitch) {
-        ChatPickerSheet(onDismissRequest = { open = false }) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(L.chat.screen.chooseAgent, Modifier.weight(1f).semantics { heading() },
-                        fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    IconButton(onClick = { open = false }) { Icon(Icons.Default.Close, L.common.close, Modifier.size(19.dp)) }
-                }
-                choices.forEach { choice ->
-                    val color = MaterialTheme.colorScheme.primary
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(if (choice.active) color.copy(alpha = .12f) else Color.Transparent)
-                            .clickable(role = Role.Button) { open = false; choice.pick() }
-                            .semantics { this.selected = choice.active }
-                            .heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        choice.logo(23)
-                        Column(Modifier.weight(1f)) {
-                            Text(choice.name, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            if (!choice.status.isNullOrBlank()) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    choice.dot?.let { Box(Modifier.size(6.dp).background(it, CircleShape)) }
-                                    Text(choice.status, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                        if (choice.active) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = color)
+    // Center the menu on the pill as in Mangi-11/Eta 0fbbd4b, AgentModelPicker.kt.
+    // The host owns scrolling, keyboard clearance and the reverse animation.
+    if (canSwitch) ChatDropdownMenu(
+        anchor = anchor,
+        expanded = open,
+        onDismissRequest = { open = false },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        maxWidth = 280.dp,
+        maxHeight = 520.dp,
+        visual = { AgentPickerLabel(pending ?: current, canSwitch) }
+    ) {
+        val entry = LocalMenuEntry.current
+        // One column lets the glass popup measure all agents and optional shortcuts.
+        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+            choices.forEachIndexed { index, choice ->
+                if (index == agents.size && index > 0) ChatMenuDivider()
+                AgentPickerOption(choice, checked = pending?.let { it.id == choice.id } ?: choice.active) {
+                    if (open && (entry == null || (entry.shown && !entry.accepted))) {
+                        entry?.accepted = true
+                        pendingId = choice.id
+                        open = false
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     }
                 }
-                if (!LocalTalkBackOn.current) Text(
-                    L.chat.screen.slideToChoose, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp, top = 12.dp)
+            }
+            if (!LocalTalkBackOn.current) {
+                Text(
+                    L.chat.screen.slideToChoose, fontSize = 12.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AgentPickerLabel(current: AgentChoice, canSwitch: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        current.logo(19)
+        Text(
+            current.name, Modifier.weight(1f, fill = false), fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface
+        )
+        if (canSwitch) Icon(
+            Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun AgentPickerOption(choice: AgentChoice, checked: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(choice.active) { if (choice.active) requester.bringIntoView() }
+    Row(
+        Modifier.fillMaxWidth().bringIntoViewRequester(requester).clip(RoundedCornerShape(14.dp))
+            .background(if (checked) colors.primary.copy(alpha = .10f) else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { selected = checked }
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        choice.logo(22)
+        Column(Modifier.weight(1f)) {
+            Text(choice.name, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+            if (!choice.status.isNullOrBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    choice.dot?.let { Box(Modifier.size(6.dp).background(it, CircleShape)) }
+                    Text(choice.status, fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+        if (checked) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = colors.primary)
     }
 }

@@ -1,8 +1,10 @@
 package ai.antigem.ui.chat
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import ai.antigem.i18n.L
 import ai.antigem.theme.ClaudeTerracotta
-import androidx.compose.foundation.BorderStroke
+import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.navigationPillGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -30,7 +32,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,8 +51,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -87,8 +87,7 @@ internal object PromptJumpHold {
 }
 
 /**
- * The navigator's state, shared with the Prompts chip in the agents' chip rows ([PromptsChip]: they don't have the
- * chat's list). [PromptNavigator] sets [available] and resets it all when the chat changes or closes.
+ * The navigator's state, shared with the Prompts action in the composer menu. [PromptNavigator] sets [available] and resets it all when the chat changes or closes.
  */
 internal object PromptNav {
     /** The chat on screen has rows: the chip shows only then. */
@@ -103,14 +102,8 @@ internal object PromptNav {
     }
 }
 
-/** Same rule as the chat's own "at bottom": the last row (or the working row after it) is on screen. */
-private fun isAtEnd(list: LazyListState): Boolean {
-    val info = list.layoutInfo
-    val total = info.totalItemsCount
-    if (total <= 1) return true
-    val last = info.lastUncoveredItem() ?: return false
-    return last.index >= total - 2
-}
+// A partly visible last row can still extend underneath the measured footer.
+private fun isAtEnd(list: LazyListState): Boolean = !list.canScrollForward
 
 /** The row positions of the prompts in a chat's rows, worked out again only when the rows are a new list. */
 private class PromptRows {
@@ -188,7 +181,7 @@ private fun olderPromptsNotLoaded(): Boolean {
 
 /**
  * The chat's prompt navigator, for every agent (they all draw prompts as [ChatFeedItem.User] rows): the list of the
- * user's prompts and the previous / next arrows' pill. [PromptsChip] in the agents' chip rows opens them (tap: the
+ * user's prompts and the previous / next arrows' pill. The composer menu opens them (tap: the
  * list, long press: the arrows).
  *
  * Costs nothing until used: the prompts are found only when the sheet opens or the arrows are on screen, from the rows
@@ -270,26 +263,6 @@ fun PromptNavigator(
     }
 }
 
-/**
- * The Prompts chip in the agents' chip rows (last: rarely used, a swipe away): tap for the list of the user's
- * prompts, long press for the previous / next arrows. Shown while the chat has rows ([PromptNavigator] says so).
- */
-@Composable
-fun PromptsChip() {
-    if (!PromptNav.available) return
-    val haptics = LocalHapticFeedback.current
-    ai.antigem.ui.claude.ControlChip(
-        text = L.chat.promptNav.prompts,
-        icon = Icons.Filled.FormatListNumbered,
-        onClick = { PromptNav.listOpen = true },
-        onLongClickLabel = L.chat.promptNav.showArrows,
-        onLongClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            PromptNav.arrowsOn = true
-        }
-    )
-}
-
 @Composable
 private fun PromptArrows(
     listState: LazyListState,
@@ -306,12 +279,10 @@ private fun PromptArrows(
     }
     val p = position
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        modifier = modifier.navigationPillGlass(CircleShape, LocalChatPage.current),
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             ArrowButton(Icons.Filled.KeyboardArrowUp, L.chat.promptNav.previousPrompt, enabled = p.previousRow >= 0) { onJump(p.previousRow) }
@@ -378,7 +349,7 @@ private fun PromptListSheet(
     val olderNotLoaded = remember { olderPromptsNotLoaded() }
     val sheetList = rememberLazyListState(initialFirstVisibleItemIndex = (current - 3).coerceIn(0, maxOf(0, entries.size - 1)))
 
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack(),
         containerColor = MaterialTheme.colorScheme.background,

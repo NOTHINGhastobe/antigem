@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +42,7 @@ internal class ChatOverlays {
         val entry = menu ?: return false
         return when (event.key) {
             Key.Escape -> {
-                if (event.type == KeyEventType.KeyDown && entry.shown) entry.dismiss()
+                if (event.type == KeyEventType.KeyDown && entry.shown) (entry.backToParent ?: entry.dismiss).invoke()
                 true
             }
             Key.DirectionDown, Key.DirectionUp, Key.Tab -> {
@@ -118,6 +117,9 @@ internal class ChatMenuEntry(
     val dismiss: () -> Unit,
     val visual: @Composable () -> Unit,
     val valueRow: Boolean,
+    val maxWidth: Dp,
+    val maxHeight: Dp,
+    val horizontalAlignment: Alignment.Horizontal,
     val content: @Composable ColumnScope.() -> Unit
 ) {
     var shown by mutableStateOf(false)
@@ -125,6 +127,7 @@ internal class ChatMenuEntry(
     var tookFocus = false
     var mounted = false
     var accepted = false
+    var backToParent: (() -> Unit)? = null
 }
 
 internal val LocalMenuEntry = compositionLocalOf<ChatMenuEntry?> { null }
@@ -136,12 +139,15 @@ internal fun ChatDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     valueRow: Boolean = false,
+    maxWidth: Dp = 320.dp,
+    maxHeight: Dp = 480.dp,
+    horizontalAlignment: Alignment.Horizontal = Alignment.End,
     visual: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     val host = LocalChatOverlays.current
     if (host == null) {
-        DropdownMenu(expanded, onDismissRequest, content = content)
+        AppDropdownMenu(expanded, onDismissRequest, modifier = Modifier.sizeIn(maxWidth = maxWidth, maxHeight = maxHeight), content = content)
         return
     }
     val retained = remember(anchor) { mutableStateOf<ChatMenuEntry?>(null) }
@@ -150,8 +156,8 @@ internal fun ChatDropdownMenu(
     val icon by rememberUpdatedState(visual)
     val rows by rememberUpdatedState(content)
     val context by rememberUpdatedState(currentCompositionLocalContext)
-    val entry = remember(anchor) {
-        ChatMenuEntry(anchor, { dismiss() }, { icon() }, valueRow) {
+    val entry = remember(anchor, maxWidth, maxHeight, horizontalAlignment) {
+        ChatMenuEntry(anchor, { dismiss() }, { icon() }, valueRow, maxWidth, maxHeight, horizontalAlignment) {
             CompositionLocalProvider(context) {
                 CompositionLocalProvider(LocalMenuEntry provides host.menu) { rows() }
             }
@@ -191,7 +197,10 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
     if (rect.isEmpty) {
         LaunchedEffect(entry) { if (anchor.bounds.isEmpty) entry.dismiss() }
     } else key(entry) {
-        val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+        // An in-window touch menu leaves the editor focused. D-pad navigation
+        // transfers focus to the panel, so finish IME dismissal first.
+        val input = LocalInputModeManager.current
+        val keyboard = remember(entry) { input.inputMode == InputMode.Keyboard }
         val body: @Composable ColumnScope.() -> Unit = {
             DisposableEffect(entry) {
                 entry.mounted = true
@@ -215,16 +224,17 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
                 }
                 .focusProperties { onExit = { if (entry.shown) cancelFocusChange() } }.focusGroup()
         ) {
-            if (!bounds.isEmpty) {
+            if (overlayReady(dismissIme = keyboard, onDismissRequest = entry.dismiss) && !bounds.isEmpty) {
                 LaunchedEffect(entry) { entry.shown = true }
                 val density = LocalDensity.current
                 val origin = if (entry.valueRow && !anchor.value.isEmpty) anchor.value else rect
                 val space = with(density) { maxOf(bounds.bottom - origin.top, origin.bottom - bounds.top).toDp() }
-                val height = (space - 16.dp).coerceIn(96.dp, 480.dp)
+                val width = with(density) { (bounds.width.toDp() - 16.dp).coerceIn(0.dp, entry.maxWidth) }
+                val height = (space - 16.dp).coerceIn(96.dp, entry.maxHeight)
                 val compact = with(density) { bounds.width.toDp() < 224.dp || space < 144.dp }
                 val glass = if (scene != null && !compact) anchor.glass else null
                 if (scene != null && glass != null) {
-                    val sizing = GlassPopupSizing(320.dp, 320.dp, height, 8.dp)
+                    val sizing = GlassPopupSizing(width, width, height, 8.dp)
                     if (entry.valueRow) {
                         GlassDropdownPopup(
                             show = entry.shown, onDismissRequest = entry.dismiss, anchorBounds = rect,
@@ -235,11 +245,12 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
                         GlassTransformPopup(
                             show = entry.shown, onDismissRequest = entry.dismiss, anchor = glass,
                             backdrop = scene, anchorContent = entry.visual, sizing = sizing,
+                            horizontalAlignment = entry.horizontalAlignment,
                             cornerRadius = 24.dp, content = body
                         )
                     }
                 } else {
-                    SolidMenu(entry, origin, bounds, height, compact, body)
+                    SolidMenu(entry, origin, bounds, width, height, compact, body)
                 }
             }
         }
@@ -251,18 +262,19 @@ private fun BoxScope.SolidMenu(
     entry: ChatMenuEntry,
     origin: Rect,
     bounds: Rect,
+    width: Dp,
     height: Dp,
     compact: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
     BackHandler(entry.shown, entry.dismiss)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val direction = LocalLayoutDirection.current
     val below = bounds.bottom - origin.top >= origin.bottom - bounds.top
-    val pivot = TransformOrigin(if (rtl) 0f else 1f, if (below) 0f else 1f)
+    val pivotX = entry.horizontalAlignment.align(0, 2, direction) / 2f
+    val pivot = TransformOrigin(pivotX, if (below) 0f else 1f)
     val shape = RoundedCornerShape(24.dp)
     val density = LocalDensity.current
-    val width = with(density) { (bounds.width.toDp() - 16.dp).coerceIn(0.dp, 320.dp) }
-    val limit = if (compact) with(density) { (bounds.height.toDp() - 16.dp).coerceAtLeast(0.dp) } else height
+    val limit = if (compact) with(density) { (bounds.height.toDp() - 16.dp).coerceIn(0.dp, entry.maxHeight) } else height
     AnimatedVisibility(
         visible = entry.shown,
         enter = fadeIn(tween(120)) + scaleIn(tween(160), initialScale = .82f, transformOrigin = pivot),
@@ -270,7 +282,8 @@ private fun BoxScope.SolidMenu(
         modifier = Modifier.align(Alignment.TopStart).layout { measurable, constraints ->
             val child = measurable.measure(constraints)
             val margin = 8.dp.roundToPx()
-            val x = if (rtl) bounds.right - origin.left - child.width else origin.right - bounds.left - child.width
+            val x = origin.left - bounds.left +
+                entry.horizontalAlignment.align(child.width, origin.width.roundToInt(), direction)
             val fitsBelow = child.height + margin <= bounds.bottom - origin.top
             val y = when {
                 compact -> bounds.height - child.height - margin
@@ -278,7 +291,7 @@ private fun BoxScope.SolidMenu(
                 else -> origin.bottom - bounds.top - child.height
             }
             layout(constraints.maxWidth, constraints.maxHeight) {
-                child.placeRelative(
+                child.place(
                     x.roundToInt().coerceIn(margin, (bounds.width.toInt() - child.width - margin).coerceAtLeast(margin)),
                     y.roundToInt().coerceIn(margin, (bounds.height.toInt() - child.height - margin).coerceAtLeast(margin))
                 )

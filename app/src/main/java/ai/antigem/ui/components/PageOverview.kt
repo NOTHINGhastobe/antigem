@@ -225,7 +225,8 @@ object PageSnapshots {
 
 /**
  * On a page's root (inside its show/hide layer): records the page's drawing for its picture in the page overview,
- * only while the overview is in use ([enabled]); otherwise it draws as before.
+ * only while the overview is in use ([enabled]). The visible Compose page can
+ * also supply the navigation pills independently of the overview preference.
  */
 @Composable
 fun Modifier.pageSnapshotSource(mode: AppViewMode, enabled: Boolean): Modifier {
@@ -234,8 +235,10 @@ fun Modifier.pageSnapshotSource(mode: AppViewMode, enabled: Boolean): Modifier {
         PageSnapshots.sources[mode] = layer
         onDispose { if (PageSnapshots.sources[mode] === layer) PageSnapshots.sources.remove(mode) }
     }
-    if (!enabled) return this
-    return this.drawWithContent {
+    val navigation = LocalNavigationGlass.current
+    val source = if (navigation?.mode == mode) capturePage(navigation.page) else this
+    if (!enabled) return source
+    return source.drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
     }

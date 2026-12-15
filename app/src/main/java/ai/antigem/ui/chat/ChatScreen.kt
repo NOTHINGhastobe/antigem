@@ -4,17 +4,8 @@ import ai.antigem.theme.ChatType
 import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalBaseScheme
 import ai.antigem.theme.LocalChatScheme
-import ai.antigem.ui.components.chatAnchor
-import ai.antigem.ui.components.chatAnchorContent
-import ai.antigem.ui.components.rememberChatAnchor
-import androidx.compose.foundation.focusable
 import ai.antigem.ui.components.ChatWindow
 import ai.antigem.ui.components.ChatHeaderBand
-import ai.antigem.ui.components.LocalChatEdges
-import ai.antigem.ui.components.ChatSurface
-import ai.antigem.ui.components.chatGlass
-import ai.antigem.ui.components.ChatDropdownMenu
-import ai.antigem.ui.components.ChatMenuRow
 import ai.antigem.ui.components.ChatToast
 import ai.antigem.ui.components.ChatToastType
 import ai.antigem.ui.components.AppToastHelper
@@ -35,7 +26,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,10 +35,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import ai.antigem.ui.components.label
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -66,11 +54,8 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import ai.antigem.data.preferences.AuthPreferences
@@ -197,13 +182,14 @@ private fun FollowTail(
     // the rows themselves, not their count: a reply growing inside its last row makes a new list of the same size,
     // and the end must be pinned again for it
     rows: List<ChatFeedItem>,
+    showWorkingRow: Boolean,
     working: Boolean,
     shouldAutoScroll: () -> Boolean,
     isUserDragging: () -> Boolean
 ) {
     // a jump to a prompt (prompt list / arrows) pauses following until the list is back at its end
     if (rows.isNotEmpty() && working && shouldAutoScroll() && !isUserDragging() && !PromptJumpHold.holds(listState)) {
-        SideEffect { listState.requestScrollToItem(rows.size) }
+        SideEffect { listState.requestScrollToItem(rows.size + if (showWorkingRow) 1 else 0) }
     }
 }
 
@@ -319,79 +305,6 @@ private fun ChatFeedItem.messageIdOrNull(): String? = when (this) {
 internal fun androidx.compose.foundation.lazy.LazyListLayoutInfo.lastUncoveredItem() =
     visibleItemsInfo.lastOrNull { it.offset < viewportEndOffset - afterContentPadding }
 
-/** A jump to the newest message that stays within reach while the reader is away from the end. */
-@Composable
-private fun BoxScope.ChatJumpButton(
-    listState: LazyListState,
-    isAtBottom: () -> Boolean,
-    rowCount: Int,
-    onJump: () -> Unit
-) {
-    val config by ai.antigem.data.preferences.JumpButtonSetting.config.collectAsState()
-    val visible = !isAtBottom() && rowCount > 2
-    val enterOffset = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val bottomGap = config.bottomOffsetDp.dp
-    val sideGap = config.sideOffsetDp.dp
-    val placementModifier = when (config.position) {
-        ai.antigem.data.preferences.JumpButtonPosition.LEFT ->
-            Modifier.align(Alignment.BottomStart).padding(start = sideGap, bottom = bottomGap)
-        ai.antigem.data.preferences.JumpButtonPosition.CENTER ->
-            Modifier.align(Alignment.BottomCenter).padding(bottom = bottomGap)
-        ai.antigem.data.preferences.JumpButtonPosition.RIGHT ->
-            Modifier.align(Alignment.BottomEnd).padding(end = sideGap, bottom = bottomGap)
-    }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(150)) +
-            slideInVertically(tween(150), initialOffsetY = { enterOffset }) +
-            scaleIn(tween(150), initialScale = 0.94f),
-        exit = fadeOut(tween(120)),
-        modifier = placementModifier
-    ) {
-        val isScrolling = listState.isScrollInProgress
-        val talkBackOn = LocalTalkBackOn.current
-        val shouldDimOnIdle = config.idleDelayMs > 0L && config.idleOpacity < 1f
-        var dimmed by remember { mutableStateOf(false) }
-        LaunchedEffect(listState, visible, isScrolling, talkBackOn, config.idleDelayMs, shouldDimOnIdle) {
-            if (!visible) return@LaunchedEffect
-            dimmed = false
-            if (shouldDimOnIdle && !isScrolling && !talkBackOn) {
-                delay(config.idleDelayMs)
-                dimmed = true
-            }
-        }
-        val buttonAlpha by animateFloatAsState(
-            targetValue = if (dimmed) config.idleOpacity else 1f,
-            animationSpec = tween(if (dimmed) 220 else 90),
-            label = "Jump button opacity"
-        )
-        Surface(
-            modifier = Modifier
-                .a11yMinTouchTarget(talkBackOn)
-                .size(38.dp)
-                .graphicsLayer { alpha = buttonAlpha }
-                .chatGlass(CircleShape, ChatSurface.FLOATING, config.defaultOpacity)
-                .clickable(role = Role.Button) { onJump() },
-            shape = CircleShape,
-            color = Color.Transparent
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowDownward,
-                    contentDescription = L.chat.screen.jumpToBottom,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-    }
-}
-
-
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatScreen(
@@ -416,6 +329,7 @@ fun ChatScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var selectingText by remember { mutableStateOf(false) }
     // The sidebar is 82% of the screen width, so turning the phone (e.g. a landscape full-screen video)
     // changes its width; the drawer then moves to whichever position is nearest and can open by itself.
     // Remember where it was before the width changed and put it back once the new layout is in.
@@ -449,7 +363,7 @@ fun ChatScreen(
     val currentConv by viewModel.currentConversation.collectAsState()
     // a Claude Code subagent's transcript: it can only be read
     val isReadOnlyChat = currentConv?.readOnly == true
-    // subagents of the chat on screen (and theirs), newest first: the agents chip of the Claude strip
+    // subagents of the chat on screen (and theirs), newest first: the subagent tree in Claude's controls
     val chatSubagents = remember(conversations, currentConv?.id) {
         val root = currentConv?.id
         if (root == null) emptyList() else {
@@ -666,7 +580,6 @@ fun ChatScreen(
     val isNetworkConnected by viewModel.isNetworkConnectedState.collectAsState()
     val isAnyGenerationOrTaskActive by viewModel.isAnyGenerationOrTaskActive.collectAsState()
     val screenAwakeReasons by viewModel.screenAwakeReasons.collectAsState()
-    var screenAwakeInfoOpen by remember(currentConv?.id) { mutableStateOf(false) }
 
     DisposableEffect(isAnyGenerationOrTaskActive) {
         val window = (context as? Activity)?.window
@@ -687,11 +600,7 @@ fun ChatScreen(
     }
 
     var showModelSelector by remember(currentConv?.id) { mutableStateOf(false) }
-    val openChatModelSelector: () -> Unit = {
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
-        showModelSelector = true
-    }
+    val openChatModelSelector: () -> Unit = { showModelSelector = true }
     var showThinkingSelector by remember { mutableStateOf(false) }
     var showTerminalInspector by remember { mutableStateOf(false) }
     var showLocalTerminalDialog by rememberSaveable { mutableStateOf(false) }
@@ -714,9 +623,9 @@ fun ChatScreen(
     }
     var showAttachmentSelector by remember(currentConv?.id) { mutableStateOf(false) }
     var showAttachFromFiles by remember { mutableStateOf(false) }
-    var showProjectPickerDialog by remember { mutableStateOf(false) }
-    var showGitCloneDialog by remember { mutableStateOf(false) }
-    var showWorkspaceFolderBrowserDialog by remember { mutableStateOf(false) }
+    var showProjectPickerDialog by remember(currentConv?.id) { mutableStateOf(false) }
+    var showGitCloneDialog by remember(currentConv?.id) { mutableStateOf(false) }
+    var showWorkspaceFolderBrowserDialog by remember(currentConv?.id) { mutableStateOf(false) }
     var showStopConfirmDialog by remember { mutableStateOf(false) }
     var isInitialGracePeriod by remember { mutableStateOf(true) }
 
@@ -1161,6 +1070,7 @@ fun ChatScreen(
             } else {
                 activeDraftKey == "new"
             }
+            viewModel.switchDraftFiles(activeDraftKey, draftKey, carry)
             if (carry) {
                 viewModel.clearDraft(activeDraftKey)
             } else {
@@ -1479,22 +1389,9 @@ fun ChatScreen(
         }
     }
 
-    // Determine whether user is scrolled near the bottom (within the last item)
-    val isAtBottomState = remember(listState) {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemsCount
-            if (totalItems <= 1) true
-            else {
-                val lastVisibleItem = layoutInfo.lastUncoveredItem()
-                if (lastVisibleItem == null) false
-                else {
-                    lastVisibleItem.index >= totalItems - 2
-                }
-            }
-        }
-    }
-    val isAtBottom by isAtBottomState
+    // The last row may be visible behind the composer. Only resume at the
+    // actual scroll limit, which includes the list's measured bottom padding.
+    val isAtBottomState = remember(listState) { derivedStateOf { !listState.canScrollForward } }
 
     // The rows' messages as they are right now, for an action that runs on a tap (editing a prompt): read when tapped,
     // so that action is made once and doesn't change on every update
@@ -1512,10 +1409,6 @@ fun ChatScreen(
 
     var shouldAutoScroll by remember(convKey) { mutableStateOf(true) }
     var isUserDragging by remember { mutableStateOf(false) }
-
-    val density = LocalDensity.current
-    val imeInsets = WindowInsets.imeAnimationTarget
-    var isKeyboardAnimating by remember { mutableStateOf(false) }
 
     val focusCoordinator = ai.antigem.ui.components.LocalAppFocusCoordinator.current
     val chatInputFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -1553,33 +1446,10 @@ fun ChatScreen(
         }
     }
 
-    // Synchronized Chat & Keyboard movement:
-    // When keyboard rises, scroll list / empty state up in lockstep with the rising input bar so messages and recent workspaces stay visible.
-    // When keyboard hides, Compose & Android handle layout expansion natively.
-    LaunchedEffect(imeInsets, density, listState, emptyScrollState) {
-        var previousIme = imeInsets.getBottom(density)
-
-        snapshotFlow { imeInsets.getBottom(density) }
-            .collect { currentIme ->
-                val delta = currentIme - previousIme
-                if (delta > 0) {
-                    isKeyboardAnimating = true
-                    if (feedItems.isNotEmpty()) {
-                        // Messages list: scroll up
-                        listState.scrollBy(delta.toFloat())
-                    } else {
-                        // Empty state in new chat: scroll up so recent workspaces remain visible
-                        emptyScrollState.scrollBy(delta.toFloat())
-                    }
-                }
-                if (currentIme == 0) {
-                    isKeyboardAnimating = false
-                    if (feedItems.isEmpty()) {
-                        emptyScrollState.scrollTo(0)
-                    }
-                }
-                previousIme = currentIme
-            }
+    // ChatFrame follows the end only when the unobscured viewport shrinks
+    // under a reader already at the end. Never scroll a second time for IME.
+    LaunchedEffect(inputExpanded) {
+        if (inputExpanded) onBottomAreaTopChanged(null)
     }
 
     // TalkBack scrolls the list without a drag; read live by the observer below (TalkBack can be turned on or off while it runs)
@@ -1593,7 +1463,7 @@ fun ChatScreen(
         snapshotFlow {
             Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }.collect { (isScrolling, currentIndex, currentOffset) ->
-            if (isScrolling && !isKeyboardAnimating) {
+            if (isScrolling) {
                 val newDir = if (currentIndex < prevIdx || (currentIndex == prevIdx && currentOffset < prevOff)) {
                     ScrollDirection.UP
                 } else if (currentIndex > prevIdx || (currentIndex == prevIdx && currentOffset > prevOff)) {
@@ -1718,22 +1588,23 @@ fun ChatScreen(
         }
     }
 
-    // Applied in the same layout pass as the new content (not a frame later), so the end of the chat (the working
-    // row) never drops below the screen while the reply grows: the output grows above it
-    FollowTail(
-        listState = listState,
-        rows = feedItems,
-        working = isRunningOrStreaming || tailFinishing || tailCatchUp,
-        shouldAutoScroll = { shouldAutoScroll },
-        isUserDragging = { isUserDragging }
-    )
-
     // The Claude Code-style working row: under the reply for as long as the agent works, but not while it waits for
     // the user (an approval or a question)
     val waitingForUser = (isClaudeChat && claudePending.isNotEmpty()) || (isOpenCodeChat && openCodePending.isNotEmpty()) || (isCodexChat && codexPending.isNotEmpty()) ||
         (isDshChat && dshPending.isNotEmpty()) ||
         lastToolCalls.any { it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE" }
     val showWorkingRow = (isRunningOrStreaming || holdingTail) && !waitingForUser && !footerShown
+
+    // Applied in the same layout pass as the new content (not a frame later), so the end of the chat (the working
+    // row) never drops below the screen while the reply grows: the output grows above it
+    FollowTail(
+        listState = listState,
+        rows = feedItems,
+        showWorkingRow = showWorkingRow,
+        working = isRunningOrStreaming || tailFinishing || tailCatchUp,
+        shouldAutoScroll = { shouldAutoScroll },
+        isUserDragging = { isUserDragging }
+    )
 
     val currentModel = if (isClaudeChat) {
         claudeModelList.find { it.id == selectedModelId } ?: AiModel(
@@ -2015,6 +1886,97 @@ fun ChatScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val newChat: () -> Unit = {
+        ai.antigem.ui.teams.TeamsNav.closeMainChat()
+        conversationBackStack.clear()
+        // A second New chat must not overwrite an unsent shared draft.
+        val keepDraft = activeDraftKey == "new" && (inputState.text.isNotEmpty() || attachments.isNotEmpty() || isUploadingAttachment)
+        viewModel.startNewChat(useSharedDraft = !keepDraft)
+        if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) scope.launch { drawerState.close() }
+    }
+    val listedConversation = remember(currentConv?.id, conversations, jarvisConversations) {
+        conversations.firstOrNull { it.id == currentConv?.id } ?: jarvisConversations.firstOrNull { it.id == currentConv?.id }
+    }
+    val canChooseProject = newChatEmpty && currentConv?.isEmptyDraft(messages, handoff) != false && !isReadOnlyChat && !isLoadingConversation &&
+        !isRunningOrStreaming && voiceCallItems.isEmpty() && (listedConversation == null || currentConv?.id == newChatDraftId)
+    val header: @Composable () -> Unit = {
+        if (!inputExpanded) ChatHeaderBand(listState) { backdrop ->
+            val chat = currentConv
+            val displayedChatTitle = listOfNotNull(listedConversation?.title, chat?.title)
+                .firstOrNull { it.isNotBlank() && it != "New Chat" && it != "Conversation" }
+                ?: chat?.title?.takeIf { it.isNotBlank() } ?: L.chat.screen.antigravityChat
+            val displayedProjectName = when {
+                chat?.isCloud == true -> "☁ " + (cloudProjects.firstOrNull { it.id == chat.cloudProjectId }?.name
+                    ?: ai.antigem.data.agent.agy.AgyCloud.projectName(chat.cloudProjectId) ?: L.chat.screen.cloud)
+                chat != null && chat.workspaceUri.isNotBlank() -> ai.antigem.data.remote.HostFileUri.name(chat.workspaceUri).ifBlank { L.common.workspace }
+                canChooseProject -> L.chat.screen.selectProject
+                else -> L.chat.screen.outside
+            }
+            val showStatus = isLocalToolsInstalled || AuthPreferences.currentRemoteMode ||
+                LocalEnvironmentManager.isInstalled(context) || systemConnectionState.status != ai.antigem.data.remote.SystemStatus.OFFLINE
+            val shortcuts = chatHeaderItems.filter { id ->
+                when (id) {
+                    "newchat", "ide", "terminal", "browser", "more" -> true
+                    "notes" -> onNavigateToNotes != null
+                    "files" -> onNavigateToFiles != null
+                    "run" -> !isInFloatingWindow
+                    else -> false
+                }
+            }
+            ChatHeader(
+                title = displayedChatTitle, project = displayedProjectName, canChooseProject = canChooseProject,
+                pinTarget = chat?.takeIf { !newChatEmpty && !it.readOnly && !isInFloatingWindow },
+                menuTarget = (listedConversation ?: chat)?.takeIf {
+                    !newChatEmpty && it.id.isNotBlank() && ai.antigem.ui.drawer.conversationHasActions(it)
+                },
+                agents = agentEntries, showStatus = showStatus,
+                awakeReasons = screenAwakeReasons.takeIf { isAnyGenerationOrTaskActive },
+                shortcuts = shortcuts, floating = isInFloatingWindow, telemetry = isDevModeEnabled,
+                drawerOpen = drawerState.isOpen, showMenuTip = !isInFloatingWindow && !showSettingsDialog,
+                onBack = navigateBackConversation.takeIf { conversationBackStack.isNotEmpty() },
+                onHistory = {
+                    FirstSetup.dismissMenuTip()
+                    scope.launch { drawerState.open() }
+                },
+                onProject = { showProjectPickerDialog = true },
+                onLogs = { showLocalServerOutputDialog = true },
+                onNewChat = newChat,
+                onShortcut = { id ->
+                    when (id) {
+                        "ide" -> onNavigateToIde()
+                        "browser" -> onNavigateToBrowser()
+                        "notes" -> onNavigateToNotes?.invoke()
+                        "files" -> onNavigateToFiles?.invoke()
+                        "run" -> ai.antigem.data.run.RunPanel.show()
+                        "telemetry" -> showChatTelemetryDialog = true
+                        "minimize" -> onMinimizeWindow()
+                        "fullscreen" -> onOpenFullScreen()
+                        "terminal" -> when {
+                            useSshTerminal || AuthPreferences.currentRemoteMode || (isLocalToolsInstalled && isLocalToolsEnabled) ->
+                                onNavigateToTerminal()
+                            isLocalToolsInstalled -> {
+                                viewModel.setLocalToolsEnabled(true)
+                                onNavigateToTerminal()
+                            }
+                            else -> showLocalToolsInstallDialog = true
+                        }
+                    }
+                },
+                drawerActions = chatDrawerActions,
+                onFork = { id ->
+                    conversationBackStack.clear()
+                    viewModel.forkConversation(id)
+                },
+                onDelete = { id ->
+                    FeedWindow.forget(id)
+                    conversationBackStack.removeAll { it.equals(id, ignoreCase = true) }
+                    viewModel.deleteConversation(id)
+                },
+                backdrop = backdrop
+            )
+        }
+    }
+
     // Keep the drawer's captures out of the chat content lambda so its DEX constructor fits in an invoke instruction.
     val drawerContent: @Composable () -> Unit = {
         val teamMembers by ai.antigem.data.teams.TeamCore.members.collectAsState()
@@ -2085,12 +2047,7 @@ fun ChatScreen(
                 viewModel.selectConversation(id)
                 scope.launch { drawerState.close() }
             },
-            onNewChat = {
-                ai.antigem.ui.teams.TeamsNav.closeMainChat()
-                conversationBackStack.clear()
-                viewModel.startNewChat()
-                scope.launch { drawerState.close() }
-            },
+            onNewChat = newChat,
             onDeleteConversation = { id ->
                 FeedWindow.forget(id)
                 conversationBackStack.removeAll { it.equals(id, ignoreCase = true) }
@@ -2137,6 +2094,439 @@ fun ChatScreen(
 
     // Define this outside the window providers. Otherwise their generated DEX constructors
     // capture the entire feed and composer in addition to settings and all the overlays.
+    // Keep the editor in a single composition and its captures separate from the feed.
+    val chatFooter: @Composable ColumnScope.() -> Unit = {
+        // Active Read Aloud Mini-Bar (Pause / Stop / Speed for both full replies and selected text)
+        ai.antigem.ui.components.ChatReadAloudBar(visible = !inputExpanded)
+
+        // Dynamic Bridge / Project / Model Initialization Banner
+        AnimatedVisibility(
+            visible = isAgyChat && !bridgeStatusMessage.isNullOrBlank() && !inputExpanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 3.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.35f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 2.dp,
+                        color = ClaudeTerracotta
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = bridgeStatusMessage ?: "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+            }
+        }
+
+        // Disconnection / Reconnecting Inline Banner (Compact, non-intrusive with Reconnect action)
+        AnimatedVisibility(
+            visible = isAgyChat && (isServerOnline == false || isReconnecting) && messages.isNotEmpty() && !inputExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 3.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = if (isReconnecting) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, if (isReconnecting) MaterialTheme.colorScheme.outline.copy(alpha = 0.2f) else MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        if (isReconnecting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isReconnecting) L.chat.screen.connectingToAntigravity else L.chat.screen.antigravityDisconnected,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isReconnecting) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
+                    if (!isReconnecting) {
+                        TextButton(
+                            onClick = { viewModel.retryConnections() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = L.common.reconnect,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Agent prompts docked above the input (both agents): permission requests, then questions
+        val dshPendingNow = viewModel.dshBackend.pendingApprovals.collectAsState().value
+        val dshOnScreen = ai.antigem.ui.dsh.isDshChatOnScreen()
+        val approvalItems = remember(pendingApprovals, claudePending, openCodePending, codexPending, isClaudeChat, isOpenCodeChat, isCodexChat, dshPendingNow, dshOnScreen) {
+            if (dshOnScreen) {
+                ai.antigem.ui.dsh.dshApprovalItems(dshPendingNow, viewModel.dshBackend, messages)
+            } else if (isCodexChat) {
+                ai.antigem.ui.codex.codexApprovalItems(codexPending, viewModel.codexBackend, messages)
+            } else if (isOpenCodeChat) {
+                ai.antigem.ui.opencode.openCodeApprovalItems(openCodePending, viewModel.openCodeBackend)
+            } else if (isClaudeChat) {
+                ai.antigem.ui.claude.claudeApprovalItems(claudePending, viewModel.claudeBackend)
+            } else {
+                ai.antigem.ui.agents.agyApprovalItems(
+                    pendingApprovals,
+                    onApprove = { toolCall, msgId, scope -> viewModel.approveAndExecuteTerminalTool(toolCall, msgId, scope) },
+                    onReject = { toolCall, msgId, reason -> viewModel.rejectTerminalTool(toolCall, msgId, reason) }
+                )
+            }
+        }
+        // keep the last requests on screen while the panel animates away
+        val lastApprovalItems = remember { arrayOf(emptyList<ai.antigem.ui.agents.ApprovalItem>()) }
+        SideEffect { if (approvalItems.isNotEmpty()) lastApprovalItems[0] = approvalItems }
+        AnimatedVisibility(
+            visible = approvalItems.isNotEmpty(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            ai.antigem.ui.agents.AgentApprovalPanel(
+                items = approvalItems.ifEmpty { lastApprovalItems[0] },
+                onAllowAll = if (dshOnScreen) {
+                    { dshPendingNow.forEach { viewModel.dshBackend.approve(it.key) } }
+                } else if (isCodexChat) {
+                    { codexPending.forEach { viewModel.codexBackend.approve(it.key) } }
+                } else if (isOpenCodeChat) {
+                    { openCodePending.forEach { viewModel.openCodeBackend.replyPermission(it.id, "once") } }
+                } else if (isClaudeChat) {
+                    { claudePending.filter { it.toolName != "ExitPlanMode" }.forEach { viewModel.claudeBackend.approveToolAlways(it.toolUseId, -1) } }
+                } else {
+                    { viewModel.approveAllPendingTools(pendingApprovals) }
+                },
+                onDenyAll = if (dshOnScreen) {
+                    { dshPendingNow.forEach { viewModel.dshBackend.deny(it.key) } }
+                } else if (isCodexChat) {
+                    { codexPending.forEach { viewModel.codexBackend.deny(it.key) } }
+                } else if (isOpenCodeChat) {
+                    { openCodePending.forEach { viewModel.openCodeBackend.replyPermission(it.id, "reject") } }
+                } else if (isClaudeChat) {
+                    { claudePending.forEach { viewModel.claudeBackend.rejectToolById(it.toolUseId, null) } }
+                } else {
+                    { viewModel.rejectAllPendingTools(pendingApprovals) }
+                }
+            )
+        }
+
+        val pendingQuestion = remember(messages, isClaudeChat, isOpenCodeChat, isCodexChat) {
+            ai.antigem.ui.agents.findPendingQuestion(
+                currentConv?.agent ?: ai.antigem.domain.model.AgentKind.AGY,
+                messages
+            )
+        }
+        if (talkBackOn) {
+            ChatTalkBackAnnouncer(
+                chatKey = currentConv?.id,
+                running = isActivelyRunning,
+                compacting = (isClaudeChat && claudeCompacting) || (isAgyChat && agyCompacting),
+                needsApproval = approvalItems.isNotEmpty(),
+                hasQuestion = pendingQuestion != null,
+                error = conversationError
+            )
+        }
+        AnimatedVisibility(
+            visible = pendingQuestion != null && approvalItems.isEmpty(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            pendingQuestion?.let { q ->
+                ai.antigem.ui.agents.AgentQuestionPanel(
+                    question = q,
+                    onSubmit = { responses, summary -> viewModel.submitUserChoices(q.toolCall, q.messageId, responses, summary) },
+                    onSkip = { responses -> viewModel.skipUserChoices(q.toolCall, q.messageId, responses) },
+                    onCancel = { viewModel.cancelUserChoices(q.toolCall, q.messageId) }
+                )
+            }
+        }
+
+        // Notices yield their space to the expanded editor. The sliders button stays available.
+        if (!inputExpanded) {
+            // Transient notices stay above the picker so the controls below it do not move.
+            if (isClaudeChat) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = claudeStartup != null,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    ai.antigem.ui.claude.ClaudeStartupNotice(claudeStartup ?: "")
+                }
+                if (messages.isNotEmpty() && !serverRestarting) {
+                    ai.antigem.ui.claude.ClaudeStatusBanner(
+                        state = claudeChatState,
+                        onSignIn = { showClaudeLogin = true },
+                        onSetup = openClaudeSetup,
+                        onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) },
+                        onRetry = { viewModel.claudeAccount.refreshStatus() }
+                    )
+                }
+            } else {
+                AgentControlNotice(viewModel, currentConv?.agent ?: AgentKind.AGY)
+            }
+        }
+
+        val showAgentPicker = !inputExpanded && isFreshNewChat && newChatEmpty && voiceCallItems.isEmpty() && !isReadOnlyChat
+        AgentControls(picker = if (showAgentPicker) newChatAgentPicker else null) {
+            if (isClaudeChat && !isReadOnlyChat) {
+                ai.antigem.ui.claude.ClaudeControlsStrip(
+                    viewModel.claudeBackend,
+                    subagents = chatSubagents,
+                    // like a conversation:// link: Back returns to this chat
+                    onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
+                )
+            }
+            if (isOpenCodeChat) {
+                ai.antigem.ui.opencode.OpenCodeControlsStrip(viewModel.openCodeBackend)
+            }
+            if (isCodexChat) {
+                ai.antigem.ui.codex.CodexControlsStrip(viewModel.codexBackend)
+            }
+            if (ai.antigem.ui.local.isLocalChatOnScreen()) {
+                ai.antigem.ui.local.LocalControlsStripOnScreen()
+            }
+            if (ai.antigem.ui.dsh.isDshChatOnScreen()) {
+                ai.antigem.ui.dsh.DshControlsStripOnScreen()
+            }
+            // Antigravity chat: permission preset, thinking level, context window
+            if (isAgyChat && !isReadOnlyChat) {
+                AgyControlsStrip(
+                    viewModel = viewModel,
+                    isCloud = currentConv?.isCloud == true,
+                    hubOnline = systemConnectionState.isHubOnline,
+                    onOpenPermissionSettings = {
+                        requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
+                        showSettingsDialog = true
+                    },
+                    onCompact = agyCompact
+                )
+            }
+        }
+
+        if (!inputExpanded) {
+            // a Teams member's chat: who it is (tap opens the member's page)
+            if (!isInFloatingWindow) {
+                ai.antigem.ui.teams.TeamMemberStrip(vm = viewModel, chatId = currentConv?.id)
+                ai.antigem.ui.teams.TeamChatMenuDialogs(viewModel)
+            }
+
+            // Jarvis chat: its command strip (mission, teams' tasks, voice replies, autopilot)
+            if (jarvisEnabled && currentConv != null && (isJarvisTextChat || jarvisConversations.any { it.id == currentConv?.id })) {
+                val jarvisToolsMissing = remember(messages) {
+                    messages.lastOrNull { it.role == ai.antigem.domain.model.MessageRole.ASSISTANT }?.content
+                        ?.contains(ai.antigem.data.jarvis.JarvisSkill.MCP_MISSING) == true
+                }
+                ai.antigem.ui.jarvis.JarvisCommandStrip(chatId = currentConv!!.id, onOpenChat = openJarvisLinkedChat, toolsMissing = jarvisToolsMissing)
+            }
+
+            // a minimized Antigravity voice call
+            ai.antigem.ui.voice.AgyVoiceCallPill(
+                agentWorking = isActivelyRunning && currentConv?.id == voiceCall.conversationId
+            )
+
+            // an Antigravity cloud chat: its project, web preview, run a command, the chat on the web
+            if (isAgyChat && currentConv?.isCloud == true) {
+                ai.antigem.ui.cloud.CloudChatStrip(
+                    projectName = cloudProjects.firstOrNull { it.id == currentConv?.cloudProjectId }?.name,
+                    onProject = { showCloudProjects = true },
+                    onPreview = {
+                        if (messages.isEmpty()) ai.antigem.ui.components.AppToastHelper.showToast(
+                            L.chat.screen.sendTheCloudAgentAMessage, ai.antigem.ui.components.ChatToastType.INFO
+                        ) else showCloudPreview = true
+                    },
+                    onRunCommand = { showCloudRunCommand = true }
+                )
+            }
+        }
+
+        // a subagent's chat can only be read: a note instead of the input
+        if (isReadOnlyChat) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ai.antigem.ui.components.AgentControlsButton(48.dp)
+                ai.antigem.ui.claude.ReadOnlySubagentNote(currentConv?.subagentTypeName, Modifier.weight(1f))
+            }
+        }
+
+        if (!isReadOnlyChat) ChatInputBar(
+            agent = currentConv?.agent ?: newChatAgent,
+            isOnline = if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
+                else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
+                else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.OFFLINE && codexState != ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED && codexState != ai.antigem.data.agent.codex.CodexState.DISABLED && codexState != ai.antigem.data.agent.codex.CodexState.OUTDATED
+                else if (isOpenCodeChat) !openCodeState.isBlocking else if (isClaudeChat) !claudeState.isBlocking else systemConnectionState.canSend,
+            isAuth = when {
+                needsApiModel || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isOpenCodeChat -> true
+                isCodexChat -> codexState != CodexState.SIGNED_OUT
+                isClaudeChat -> !claudeChatState.needsSignIn
+                else -> systemConnectionState.isAuth
+            },
+            needsApiModel = needsApiModel,
+            offlineMessage = if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
+            else if (ai.antigem.ui.dsh.isDshChatOnScreen()) when (ai.antigem.ui.dsh.dshStateOnScreen()) {
+                ai.antigem.data.agent.dsh.DshState.NOT_INSTALLED -> L.chat.screen.dshIsNotInstalledOnThe
+                ai.antigem.data.agent.dsh.DshState.DISABLED, ai.antigem.data.agent.dsh.DshState.OUTDATED -> L.chat.screen.restartTheServerToUseDsh
+                else -> L.chat.screen.theServerIsOfflineStartIt
+            }
+            else if (isCodexChat) when (codexState) {
+                ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED -> L.chat.screen.codexIsNotInstalledOnThe
+                ai.antigem.data.agent.codex.CodexState.DISABLED, ai.antigem.data.agent.codex.CodexState.OUTDATED -> L.chat.screen.restartTheServerToUseCodex
+                else -> L.chat.screen.theServerIsOfflineStartIt
+            } else if (isOpenCodeChat) when (openCodeState) {
+                ai.antigem.data.agent.opencode.OpenCodeState.NOT_INSTALLED -> L.chat.screen.opencodeIsNotInstalledOnThe
+                ai.antigem.data.agent.opencode.OpenCodeState.DISABLED, ai.antigem.data.agent.opencode.OpenCodeState.OUTDATED -> L.chat.screen.restartTheServerToUseOpencode
+                else -> L.chat.screen.theServerIsOfflineStartIt
+            } else if (isClaudeChat) when (claudeState) {
+                ai.antigem.data.agent.claude.ClaudeStatus.NOT_INSTALLED -> L.chat.screen.claudeCodeIsNotInstalledSet
+                ai.antigem.data.agent.claude.ClaudeStatus.BRIDGE_OUTDATED -> L.chat.screen.restartTheLocalServerToUse
+                else -> L.chat.screen.theLocalServerIsOfflineStart
+            } else if (agyNotInstalled) L.chat.screen.antigravityAgyIsNotInstalledInstall
+            else L.chat.screen.serverIsOfflineStartTheServer,
+            // an Antigravity model the hub groups by thinking level: the pill names the model, its Thinking chip the level
+            selectedModel = if (isAgyChat && currentModel.groupKey.isNotBlank() && currentModel.baseName.isNotBlank() &&
+                enabledModels.count { it.groupKey == currentModel.groupKey } > 1
+            ) currentModel.copy(displayName = currentModel.baseName) else currentModel,
+            quota = currentQuota,
+            thinkingPreference = thinkingPref,
+            textFieldState = inputState,
+            onPasteUris = ::attachPastedUris,
+            onOpenModelSelector = openChatModelSelector,
+            quickModelChoices = quickModels.isNotEmpty() && !isActivelyRunning,
+            onOpenThinkingSelector = { showThinkingSelector = true },
+            isStreaming = isActivelyRunning,
+            isBackgroundActive = isBackgroundActive,
+            onSendMessage = { text ->
+                // dsh's "/model", "/settings"…: the app's screens
+                if (attachments.isEmpty() && ai.antigem.ui.dsh.runDshAppCommand(text, openChatModelSelector)) {
+                    viewModel.clearDraft(activeDraftKey)
+                    inputState.clearText()
+                    inputExpanded = false
+                    return@ChatInputBar
+                }
+                val appCmd = if (isClaudeChat && attachments.isEmpty()) viewModel.claudeBackend.appCommand(text) else null
+                val codexCmd = if (isCodexChat && attachments.isEmpty()) viewModel.codexBackend.appCommand(text) else null
+                if (codexCmd != null) {
+                    handleCodexCommand(codexCmd)
+                    viewModel.clearDraft(activeDraftKey)
+                    inputState.clearText()
+                    inputExpanded = false
+                    return@ChatInputBar
+                }
+                if (needsApiModel && appCmd == null) {
+                    openChatModelSelector()
+                    return@ChatInputBar
+                }
+                // Antigravity's /context is the app's dialog (the hub has no such command)
+                if (isAgyChat && attachments.isEmpty() && text.trim().equals("/${ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT}", ignoreCase = true) &&
+                    !ai.antigem.data.remote.SlashCommandsCache.isHubCommand(ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT)) {
+                    showAgyContext = true
+                    viewModel.clearDraft(activeDraftKey)
+                    inputState.clearText()
+                    inputExpanded = false
+                    return@ChatInputBar
+                }
+                val unreadable = if (isClaudeChat) attachments.filter { a ->
+                    a.isAudio || a.mimeType?.startsWith("audio/") == true || a.mimeType?.startsWith("video/") == true
+                } else emptyList()
+                if (unreadable.isNotEmpty()) {
+                    // Claude models cannot read audio or video: say so instead of sending a file it would reject
+                    ai.antigem.ui.components.AppToastHelper.showToast(
+                        L.chat.screen.claudeCantReadAudioOrVideo,
+                        ai.antigem.ui.components.ChatToastType.ERROR
+                    )
+                    inputState.clearText()
+                    return@ChatInputBar
+                }
+                if (appCmd != null) {
+                    handleClaudeCommand(appCmd)
+                } else {
+                    if (!viewModel.sendMessage(text)) return@ChatInputBar
+                    userSentMessageTrigger++
+                }
+                viewModel.clearDraft(activeDraftKey)
+                inputState.clearText()
+                inputExpanded = false
+            },
+            onStopStreaming = { showStopConfirmDialog = true },
+            attachments = attachments,
+            isUploadingAttachment = isUploadingAttachment,
+            attachmentProgress = attachmentProgress.filterKeys { id -> attachments.any { it.id == id } },
+            onRemoveAttachment = { viewModel.removeAttachment(it) },
+            onAddAttachment = { viewModel.addAttachment(it) },
+            onAttachClick = { showAttachmentSelector = true },
+            isTranscribingAudio = isTranscribingAudio,
+            speechManager = if (isClaudeChat) viewModel.claudeVoice else if (isCodexChat || isOpenCodeChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) viewModel.codexVoice else viewModel.speechManager,
+            // Claude, Codex, dsh and the on-device chat cannot take audio: a voice note becomes text
+            voiceNotesAsText = isClaudeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen(),
+            // dictation everywhere (the phone or Claude turns speech into text); voice notes (audio the model
+            // hears) only for Antigravity: Claude, Codex, OpenCode and the on-device chat take no audio
+            voiceEnabled = true,
+            voiceNotesEnabled = isAgyChat,
+            cascadeId = activeConversationKey,
+            focusRequester = chatInputFocusRequester,
+            messageQueue = viewModel.messageQueue,
+            queuedMessages = queuedMessages,
+            onSendQueuedNow = { viewModel.sendQueuedNow(it) },
+            onDeleteQueued = { viewModel.deleteQueued(it) },
+            onStartVoiceCall = if (isAgyChat) onStartVoiceCall else null,
+            voiceCallActive = voiceCall.active,
+            expanded = inputExpanded,
+            onExpandedChange = { inputExpanded = it },
+            modifier = if (inputExpanded) Modifier.weight(1f) else Modifier
+        )
+    }
+
     val chatContent: @Composable (String?) -> Unit = { activeTeamChatId ->
         ai.antigem.ui.agents.BridgeVersionDialog()
         if (pendingLoginUrl != null) {
@@ -2308,1610 +2698,763 @@ fun ChatScreen(
                 chatId = activeTeamChatId,
                 isVisible = !drawerState.isOpen,
                 onOpenDrawer = { scope.launch { drawerState.open() } },
-                onNewChat = {
-                    ai.antigem.ui.teams.TeamsNav.closeMainChat()
-                    conversationBackStack.clear()
-                    viewModel.startNewChat()
-                },
+                onNewChat = newChat,
                 onChatDeleted = { ai.antigem.ui.teams.TeamsNav.closeMainChat() }
             )
-        } else Scaffold(
-            snackbarHost = {},
-            topBar = topBar@{
-                // no bar while the text box is expanded: the box reaches the top of the screen
-                if (inputExpanded) return@topBar
-                ChatHeaderBand(listState) {
-                TopAppBar(
-                    expandedHeight = 52.dp,
-                    title = {
-                        val displayedChatTitle = remember(currentConv?.title, conversations, currentConv?.id) {
-                            val fromList = conversations.firstOrNull { it.id == currentConv?.id }
-                            val listTitle = fromList?.title?.takeIf {
-                                it.isNotBlank() && it != "New Chat" && it != "Conversation"
-                            }
-                            val activeTitle = currentConv?.title?.takeIf {
-                                it.isNotBlank() && it != "New Chat" && it != "Conversation"
-                            }
-                            listTitle ?: activeTitle ?: currentConv?.title?.takeIf { it.isNotBlank() } ?: L.chat.screen.antigravityChat
-                        }
+        } else ChatFrame(
+            expanded = inputExpanded,
+            listState = listState,
+            header = header,
+            footer = chatFooter
+        ) { edges ->
+            val sysStatus = systemConnectionState.status
+            val isServerInitializing = sysStatus == ai.antigem.data.remote.SystemStatus.STARTING || sysStatus == ai.antigem.data.remote.SystemStatus.ACQUIRING_CSRF || (sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE && isInitialGracePeriod)
+            val isServerStopped = sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE && !isInitialGracePeriod
+            val needsSkippedBootstrap = sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE &&
+                FirstSetup.linux == FirstSetup.Linux.SKIPPED && !AuthPreferences.isRemoteEndpoint() &&
+                remember(context, isLocalToolsInstalled, showLocalToolsInstallDialog) {
+                    !LocalEnvironmentManager.isInstalled(context)
+                }
+            // Jarvis' chats are not in `conversations` (they are hidden and listed apart, under Jarvis), but they are
+            // existing chats too: while one loads, show the loading skeleton like for any other chat
+            val isExistingConversation = listedConversation != null && currentConv?.id != newChatDraftId
+            // agy missing: the hub's "agy is not installed" error is also this chat's error, and an existing chat
+            // never finishes loading. Both step aside for the empty view's "not installed" card with Install.
+            val agyMissingHere = isAgyChat && agyNotInstalled
+            val isExistingChat = (messages.isEmpty() && (isExistingConversation || !isFreshNewChat) && isLoadingConversation && !agyMissingHere) ||
+                // the messages are here but their rows are still being built (a big chat just opened)
+                feedNotReady
+            Log.d("CHAT_OPEN_DEBUG", "🖥️ [ChatScreen Render] convId=${currentConv?.id}, title='${currentConv?.title}', isLoading=$isLoadingConversation, isExisting=$isExistingChat, msgCount=${messages.size}, error=$conversationError, isServerStopped=$isServerStopped")
 
-                        val isChatStarted = messages.isNotEmpty()
-                        val displayedProjectName = remember(currentConv?.workspaceUri, isChatStarted, currentConv?.cloudProjectId, cloudProjects) {
-                            val convUri = currentConv?.workspaceUri
-                            if (currentConv?.isCloud == true) {
-                                // an Antigravity cloud chat: its cloud project
-                                "☁ " + (ai.antigem.data.agent.agy.AgyCloud.projectName(currentConv?.cloudProjectId) ?: L.chat.screen.cloud)
-                            } else if (!convUri.isNullOrBlank()) {
-                                ai.antigem.data.remote.HostFileUri.name(convUri).ifBlank { L.common.workspace }
-                            } else {
-                                if (isChatStarted) L.chat.screen.outside else L.chat.screen.selectProject
-                            }
-                        }
-                        val showStatusDot = isLocalToolsInstalled || AuthPreferences.currentRemoteMode ||
-                            ai.antigem.data.local.LocalEnvironmentManager.isInstalled(context) ||
-                            systemConnectionState.status != ai.antigem.data.remote.SystemStatus.OFFLINE
-                        var statusMenuOpen by remember { mutableStateOf(false) }
-
-                        // title on the left; "◐ project" and the new-chat button on the right. Title and project shorten
-                        // with "…" and keep a gap between them and from the screen edge, so nothing runs into anything.
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // long-press the title: this chat on the home screen (an icon, or a widget)
-                            val titleAnchor = rememberChatAnchor()
-                            var titleMenuOpen by remember(titleAnchor) { mutableStateOf(false) }
-                            // same rule as the long-press below: TalkBack offers it as its long-press action
-                            val titleConv = currentConv
-                            val canPinTitle = titleConv != null && isChatStarted && !titleConv.readOnly && !isInFloatingWindow
-                            Box(Modifier.weight(1f)) {
-                            // the real title fades in when the chat gets one (instead of jumping from "New Chat")
-                            Crossfade(
-                                targetState = displayedChatTitle,
-                                animationSpec = tween(250),
-                                label = "chat_title",
-                                modifier = Modifier.chatAnchor(titleAnchor).focusable(canPinTitle).pointerInput(currentConv?.id, isChatStarted) {
-                                    detectTapGestures(onLongPress = {
-                                        val conv = currentConv
-                                        if (conv != null && isChatStarted && !conv.readOnly && !isInFloatingWindow) titleMenuOpen = true
-                                    })
-                                }.semantics(mergeDescendants = true) {
-                                    heading()
-                                    if (canPinTitle) onLongClick(label = L.common.addToHomeScreen) { titleMenuOpen = true; true }
+            if (isAgyChat && (needsSkippedBootstrap || isServerStopped) && messages.isEmpty()) {
+                BoxWithConstraints(
+                    modifier = edges.emptyPageModifier()
+                ) {
+                    val minHeight = maxHeight
+                    val compact = minHeight < 420.dp
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .widthIn(max = 620.dp).fillMaxWidth()
+                            .verticalScroll(emptyScrollState)
+                            .heightIn(min = minHeight)
+                            .padding(horizontal = 24.dp, vertical = if (compact) 12.dp else 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (needsSkippedBootstrap) {
+                            val supportsBootstrap = !LocalEnvironmentManager.isUnsupported32BitDevice()
+                            ai.antigem.ui.agents.AgentSetupPrompt(
+                                agent = ai.antigem.domain.model.AgentKind.AGY,
+                                title = L.chat.screen.linuxSetupWasSkipped,
+                                message = if (supportsBootstrap) L.chat.screen.antigravityNeedsBootstrap
+                                    else L.onboarding.linuxSetup.unsupportedText,
+                                actionLabel = if (supportsBootstrap) L.chat.screen.installBootstrap
+                                    else L.settings.dialog.connectToPc,
+                                onAction = {
+                                    if (supportsBootstrap) {
+                                        showLocalToolsInstallDialog = true
+                                    } else {
+                                        requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.CONNECT_PC
+                                        showSettingsDialog = true
+                                    }
                                 }
-                            ) { chatTitle ->
+                            )
+                        } else {
+                            ai.antigem.ui.components.ServerStoppedPromptCard()
+                        }
+                    }
+                }
+            } else if (isAgyChat && isServerInitializing && messages.isEmpty()) {
+                ai.antigem.ui.components.EngineWarmingUpView(
+                    modifier = edges.emptyPageModifier().verticalScroll(emptyScrollState)
+                )
+            } else if (!conversationError.isNullOrBlank() && messages.isEmpty() && (isExistingConversation || currentConv != null) && !agyMissingHere) {
+                Column(
+                    modifier = edges.emptyPageModifier()
+                        .verticalScroll(emptyScrollState)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = L.chat.screen.unableToLoadChat,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SelectionContainer {
+                        Text(
+                            text = conversationError ?: L.chat.screen.failedToLoadConversationMessages,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.9f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = {
+                            val convId = currentConv?.id
+                            if (!convId.isNullOrBlank()) {
+                                viewModel.selectConversation(convId)
+                            } else {
+                                viewModel.retryConnections()
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(L.common.retry, fontSize = 13.5.sp)
+                    }
+                }
+            } else if (isExistingChat) {
+                // an empty area first: rows that come within 150 ms (most opens) never flash the skeleton
+                ai.antigem.ui.components.ConversationLoadingSkeleton(modifier = edges.emptyPageModifier(), appearAfterMs = 150)
+            } else if (messages.isEmpty() && voiceCallItems.isEmpty()) {
+                BoxWithConstraints(
+                    modifier = edges.emptyPageModifier()
+                ) {
+                    val minHeight = maxHeight
+                    val compact = minHeight < 420.dp
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .widthIn(max = 620.dp).fillMaxWidth()
+                            .verticalScroll(emptyScrollState)
+                            .heightIn(min = minHeight)
+                            .padding(horizontal = 24.dp, vertical = if (compact) 12.dp else 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (!isNetworkConnected) {
+                            ai.antigem.ui.components.NewChatOfflinePromptCard(
+                                modifier = Modifier.padding(bottom = 20.dp)
+                            )
+                        }
+
+                        if (needsApiModel && !serverRestarting) {
+                            ai.antigem.ui.agents.AgentSetupPrompt(
+                                agent = if (isCodexChat) ai.antigem.domain.model.AgentKind.CODEX else ai.antigem.domain.model.AgentKind.CLAUDE,
+                                title = L.common.apiConfigured,
+                                message = L.chat.screen.chooseCustomProviderModel,
+                                statusColor = QuotaGreen,
+                                actionLabel = L.chat.screen.chooseApiModel,
+                                onAction = openChatModelSelector,
+                                secondaryLabel = L.common.accountCli,
+                                onSecondary = {
+                                    if (isCodexChat) {
+                                        codexSettingsPage = ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT
+                                        showSettingsDialog = true
+                                    } else openClaudeSetup()
+                                }
+                            )
+                        } else if (isClaudeChat && claudeChatState != ClaudeStatus.READY) {
+                            ai.antigem.ui.claude.ClaudeStatusPrompt(
+                                state = claudeChatState,
+                                error = claudeStatusError,
+                                onSignIn = { showClaudeLogin = true },
+                                onSetup = openClaudeSetup,
+                                onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) },
+                                onRetry = { viewModel.claudeAccount.refreshStatus() },
+                                onServerLogs = { showLocalServerOutputDialog = true },
+                                serverStarting = serverRestarting
+                            )
+                        } else if (isOpenCodeChat && openCodeState != ai.antigem.data.agent.opencode.OpenCodeState.READY) {
+                            ai.antigem.ui.agents.AgentSetupPrompt(
+                                agent = ai.antigem.domain.model.AgentKind.OPENCODE,
+                                title = when (openCodeState) {
+                                    ai.antigem.data.agent.opencode.OpenCodeState.CHECKING -> L.chat.screen.startingOpencode
+                                    ai.antigem.data.agent.opencode.OpenCodeState.NOT_INSTALLED -> L.chat.screen.opencodeIsNotInstalled
+                                    else -> L.chat.screen.opencodeIsUnavailable
+                                },
+                                message = if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.CHECKING)
+                                    L.chat.screen.waitingForTheServerToCome
+                                else openCodeEntry?.detail ?: openCodeState.label,
+                                statusColor = openCodeEntry?.color,
+                                actionLabel = openCodeEntry?.action?.label,
+                                onAction = { openCodeEntry?.action?.onClick?.invoke() },
+                                secondaryLabel = if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.CHECKING) null else L.common.serverLogs,
+                                onSecondary = { showLocalServerOutputDialog = true }
+                            )
+                        } else if (isCodexChat && codexState != ai.antigem.data.agent.codex.CodexState.READY) {
+                            ai.antigem.ui.agents.AgentSetupPrompt(
+                                agent = ai.antigem.domain.model.AgentKind.CODEX,
+                                title = when (codexState) {
+                                    ai.antigem.data.agent.codex.CodexState.CHECKING -> L.chat.screen.startingCodex
+                                    ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED -> L.chat.screen.codexIsNotInstalled
+                                    ai.antigem.data.agent.codex.CodexState.SIGNED_OUT -> L.chat.screen.signInToCodex
+                                    else -> L.chat.screen.codexIsUnavailable
+                                },
+                                message = if (codexState == ai.antigem.data.agent.codex.CodexState.CHECKING)
+                                    L.chat.screen.waitingForTheServerToCome
+                                else codexEntry?.detail ?: codexState.label,
+                                statusColor = codexEntry?.color,
+                                actionLabel = codexEntry?.action?.label,
+                                onAction = { codexEntry?.action?.onClick?.invoke() },
+                                secondaryLabel = if (codexState == ai.antigem.data.agent.codex.CodexState.CHECKING) null else L.common.serverLogs,
+                                onSecondary = { showLocalServerOutputDialog = true }
+                            )
+                        } else if (ai.antigem.ui.dsh.isDshChatOnScreen() && ai.antigem.ui.dsh.dshStateOnScreen() != ai.antigem.data.agent.dsh.DshState.READY) {
+                            ai.antigem.ui.dsh.DshSetupPromptOnScreen(
+                                entry = agentEntries.firstOrNull { it.agent == ai.antigem.domain.model.AgentKind.DSH },
+                                onServerLogs = { showLocalServerOutputDialog = true }
+                            )
+                        } else if (ai.antigem.ui.local.isLocalChatOnScreen() && ai.antigem.ui.local.localStateOnScreen() != ai.antigem.data.agent.local.LocalState.READY) {
+                            val localState = ai.antigem.ui.local.localStateOnScreen()
+                            ai.antigem.ui.agents.AgentSetupPrompt(
+                                agent = ai.antigem.domain.model.AgentKind.LOCAL,
+                                title = localState.label,
+                                message = when (localState) {
+                                    ai.antigem.data.agent.local.LocalState.UNAVAILABLE -> L.chat.screen.onDeviceModelsRunInsideThis
+                                    ai.antigem.data.agent.local.LocalState.NO_RUNTIME, ai.antigem.data.agent.local.LocalState.NO_MODEL -> L.chat.screen.downloadTheRuntimeAndAModel
+                                    ai.antigem.data.agent.local.LocalState.OFFLINE -> L.chat.screen.theServerDidNotAnswerStart
+                                    else -> L.chat.screen.checkingTheDownloadedModels
+                                },
+                                actionLabel = if (localState == ai.antigem.data.agent.local.LocalState.CHECKING) null else L.chat.screen.openOnDeviceSettings,
+                                onAction = { ai.antigem.ui.local.openLocalSettings() }
+                            )
+                        } else if (isAgyChat && agyNotInstalled) {
+                            ai.antigem.ui.agents.AgentSetupPrompt(
+                                agent = ai.antigem.domain.model.AgentKind.AGY,
+                                title = L.chat.screen.antigravityIsNotInstalled,
+                                message = agyEntry?.detail ?: L.chat.screen.antigravityAgyIsNotInstalledYet,
+                                statusColor = agyEntry?.color,
+                                actionLabel = agyEntry?.action?.label,
+                                onAction = { agyEntry?.action?.onClick?.invoke() },
+                                secondaryLabel = L.common.serverLogs,
+                                onSecondary = { showLocalServerOutputDialog = true }
+                            )
+                        } else when (if (isClaudeChat || isOpenCodeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) null else systemConnectionState.status) {
+                            ai.antigem.data.remote.SystemStatus.CHECKING_AUTH -> {
+                                ai.antigem.ui.components.NewChatCheckingAuthPromptCard()
+                            }
+                            ai.antigem.data.remote.SystemStatus.UNAUTHENTICATED -> {
+                                if (isNetworkConnected) {
+                                    ai.antigem.ui.components.NewChatSignInPromptCard(
+                                        onSignInClick = { viewModel.loginToAgyHub(force = true) }
+                                    )
+                                }
+                            }
+                            else -> if (isJarvisTextChat) {
+                                ai.antigem.ui.jarvis.JarvisChatWelcome { example ->
+                                    inputState.setTextAndPlaceCursorAtEnd(example)
+                                }
+                            } else {
+                                if (!compact && isNetworkConnected) {
+                                    ai.antigem.ui.components.NewChatEmblem()
+                                }
+                                if (minHeight >= 124.dp || !isFreshNewChat) {
+                                    Text(
+                                        text = L.chat.screen.whatAreWeBuilding,
+                                        fontSize = 22.sp,
+                                        lineHeight = 28.sp,
+                                        letterSpacing = (-0.55).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.semantics { heading() }
+                                    )
+                                }
+                                if (!compact) Spacer(Modifier.height(56.dp))
+                            }
+                        }
+                    }
+                }
+            } else {
+                val currentDensity = androidx.compose.ui.platform.LocalDensity.current
+                // messages keep Android's font size × the chat slider: the app text size is taken back out
+                val appFontScale = ai.antigem.theme.LocalAppFontScale.current
+                val customDensity = remember(currentDensity, chatFontScale, appFontScale) {
+                    androidx.compose.ui.unit.Density(
+                        density = currentDensity.density,
+                        fontScale = currentDensity.fontScale / appFontScale * chatFontScale
+                    )
+                }
+
+                // web views of this chat's blocks stay alive while the chat is open; all destroyed when it is left
+                val chatWebViewCache = remember(currentConv?.id) { ai.antigem.ui.components.ChatWebViewCache(context) }
+                DisposableEffect(chatWebViewCache) { onDispose { chatWebViewCache.close() } }
+
+                // The chat's text selection (feedselect). Its index of the feed is built only while text is
+                // selected (looked up from then on), so streaming and scrolling cost nothing extra otherwise.
+                val feedIndex = remember { FeedIndex() }
+                val feedIsDark = ai.antigem.theme.isAppInDarkTheme()
+                val feedLinkHandler = ai.antigem.ui.components.LocalFileLinkHandler.current
+                val feedSelection = rememberFeedSelectionState(
+                    indexOf = { key -> feedIndex.indexOf(feedItems, key) },
+                    keyAt = { i -> feedItems.getOrNull(i)?.key },
+                    itemText = { key ->
+                        feedItems.getOrNull(feedIndex.indexOf(feedItems, key))?.let { item ->
+                            // as shown: Markdown inline text turned into the text on screen
+                            feedItemPlainText(item) { md ->
+                                ai.antigem.ui.components.MarkdownTextCache
+                                    .getOrCompute(md, false, feedIsDark, customDensity, feedLinkHandler).annotatedString.text
+                            }
+                        }
+                    },
+                    replyOf = { key -> feedReplyBounds(feedItems, feedIndex.indexOf(feedItems, key), key) }
+                )
+                // a selection whose first or last item left the chat ends (does nothing while none exists)
+                SideEffect { feedSelection.validate() }
+                LaunchedEffect(currentConv?.id) { feedSelection.clear() }
+                DisposableEffect(feedSelection) { onDispose { selectingText = false } }
+                LaunchedEffect(feedSelection) {
+                    snapshotFlow { feedSelection.range != null }.collect { selectingText = it }
+                }
+
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides customDensity,
+                    ai.antigem.theme.LocalChatType provides ChatType.answer,
+                    ai.antigem.ui.components.LocalQuestionPanelActive provides true,
+                    ai.antigem.ui.components.LocalChatWebViewCache provides chatWebViewCache
+                ) {
+                        // iOS-style vertical bounce at the top and bottom (also for a short chat that cannot scroll);
+                        // only this list: code blocks and other sideways scrollers keep Android's own edge effect
+                        val chatBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState, edgeFeedback = true)
+                        FeedSelectionLayer(
+                            state = feedSelection,
+                            listState = listState,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().then(edges.listModifier()).then(chatBounce.modifier),
+                            contentPadding = edges.contentPadding,
+                            userScrollEnabled = chatBounce.userScrollEnabled,
+                            overscrollEffect = chatBounce.overscrollEffect
+                        ) {
+                            items(
+                                items = feedItems,
+                                key = { it.key },
+                                contentType = { it.contentType }
+                            ) { feedItem ->
+                                when (feedItem) {
+                                is ChatFeedItem.Summary -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        if (feedItem.message.isStreaming) {
+                                            LiveSummarizingCard(
+                                                // (an agent compacting its own chat: its name)
+                                                modelName = summarizingModelName.ifBlank { if (ai.antigem.ui.dsh.isDshChatOnScreen()) L.common.deepseekHarness else "AI" },
+                                                pendingQueuedMessage = pendingQueuedUserMessage
+                                            )
+                                        } else {
+                                            // an Antigravity checkpoint is the hub's own summary: read only, with its caption
+                                            val agyCheckpoint = isAgyChat && feedItem.message.id.startsWith("checkpoint_")
+                                            // only the app's own summary of an Antigravity chat can be edited or removed here: every
+                                            // other agent keeps its summary itself (an edit here would change nothing it sees)
+                                            val appOwned = isAgyChat && !agyCheckpoint
+                                            ActiveContextSummaryCard(
+                                                summaryText = feedItem.message.content,
+                                                onEditSummary = if (!appOwned) null else ({ viewModel.updateSummaryMessage(feedItem.message.id, it) }),
+                                                onDeleteSummary = if (!appOwned) null else ({ viewModel.deleteSummaryMessage(feedItem.message.id) }),
+                                                caption = if (agyCheckpoint) feedItem.message.rawContent else null,
+                                                markdown = !appOwned
+                                            )
+                                        }
+                                    }
+                                }
+                                is ChatFeedItem.Divider -> ai.antigem.ui.components.WaveDivider(label = feedItem.label)
+                                is ChatFeedItem.OlderLoader -> FeedOlderLoaderRow(stopped = feedWindow.olderStopped)
+                                is ChatFeedItem.VoiceCall -> ai.antigem.ui.voice.VoiceCallMarker(feedItem) {
+                                    if (feedItem.live) ai.antigem.data.voice.AgyVoiceCall.setMinimized(false)
+                                    else openVoiceTranscript = feedItem.record
+                                }
+                                is ChatFeedItem.JarvisEvent -> ai.antigem.ui.jarvis.JarvisEventCard(
+                                    raw = feedItem.message.content,
+                                    onOpenChat = openJarvisLinkedChat
+                                )
+                                is ChatFeedItem.User -> {
+                                    CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
+                                        UserMessageBubble(
+                                            message = feedItem.message,
+                                            isLastUserMessage = true,
+                                            isDevModeEnabled = isDevModeEnabled,
+                                            // (dsh can't take a sent message back)
+                                            canEdit = !isReadOnlyChat && !ai.antigem.ui.dsh.dshChatOnScreenNow(),
+                                            onEdit = { targetMsg ->
+                                                // asks first when replies follow this prompt (editing deletes them):
+                                                // judged on the messages on screen when tapped, so the row doesn't
+                                                // depend on the message list (it changes on every streamed word)
+                                                val rows = latestRowMessages
+                                                val willDeleteOutput = rows.indexOfFirst { it.id == feedItem.message.id } < rows.lastIndex
+                                                if (willDeleteOutput) {
+                                                    pendingMessageAction = PendingMessageAction(MessageActionType.EDIT, targetMsg)
+                                                } else {
+                                                    viewModel.revertAndEditLastUserMessage(targetMsg) { restoredText ->
+                                                        inputState.setTextAndPlaceCursorAtEnd(restoredText)
+                                                    }
+                                                }
+                                            },
+                                            onViewRawPayload = { payloadJson ->
+                                                showRawPayloadDialog = payloadJson
+                                            },
+                                            checkpoint = messageCheckpoints[feedItem.message.id],
+                                            onRestoreCheckpoint = { msg ->
+                                                messageCheckpoints[msg.id]?.let { restoreSheetFor = msg to it }
+                                            }
+                                        )
+                                    }
+                                }
+                                is ChatFeedItem.AssistantThinking -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                                    ) {
+                                        ThinkingAccordion(
+                                            thoughtText = feedItem.thoughtText,
+                                            durationMs = feedItem.durationMs,
+                                            isStreaming = feedItem.isStreaming
+                                        )
+                                    }
+                                }
+                                is ChatFeedItem.AssistantBlock -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                                    ) {
+                                        val isTool = feedItem.block is MarkdownBlock.AgentTool
+                                        val blockView: @Composable () -> Unit = {
+                                            MarkdownBlockView(
+                                                block = feedItem.block,
+                                                onApproveTool = if (isTool) { { toolCall -> viewModel.approveAndExecuteTerminalTool(toolCall, feedItem.messageId) } } else null,
+                                                onRejectTool = if (isTool) { { toolCall -> if (toolCall.toolType == ToolType.ASK_CHOICE) viewModel.cancelUserChoices(toolCall, feedItem.messageId) else viewModel.rejectTerminalTool(toolCall, feedItem.messageId) } } else null,
+                                                onTerminateTool = if (isTool) { { toolCall -> viewModel.terminateRunningTerminalTool(toolCall, feedItem.messageId) } } else null,
+                                                onSubmitChoices = if (isTool) { { toolCall, responses, summaryPayload -> viewModel.submitUserChoices(toolCall, feedItem.messageId, responses, summaryPayload) } } else null,
+                                                onSkipChoices = if (isTool) { { toolCall, responses -> viewModel.skipUserChoices(toolCall, feedItem.messageId, responses) } } else null
+                                            )
+                                        }
+                                        // The chat's text selection (feedselect): text, code and details blocks flow
+                                        // together across blocks and messages; a tool card is an island of its own (a
+                                        // selection in the reply skips it, one started in it stays in it); thinking,
+                                        // media and the rest take no part.
+                                        val island = feedItem.block is MarkdownBlock.AgentTool
+                                        CompositionLocalProvider(
+                                            ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
+                                            LocalFeedItem provides if (island || feedItem.block.isFeedText) feedItem.key else null,
+                                            LocalFeedIsland provides if (island) feedItem.key else null
+                                        ) {
+                                            blockView()
+                                        }
+                                    }
+                                }
+                                // with the working animation on, the working row below replaces these dots
+                                // progress shows in the working row under the reply (the working animation is always on)
+                                is ChatFeedItem.AssistantTyping -> Unit
+                                is ChatFeedItem.StepGroup -> StepGroupPill(
+                                    group = feedItem,
+                                    onToggle = { if (openStepGroups.remove(feedItem.key) == null) openStepGroups[feedItem.key] = true },
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                                is ChatFeedItem.AssistantFooter -> {
+                                    AssistantMessageFooter(
+                                        message = feedItem.message,
+                                        showStats = showMessageStats,
+                                        // fades in where the working row fades out (no pop-in at the end of a turn)
+                                        modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = null, fadeOutSpec = null),
+                                        isDevModeEnabled = isDevModeEnabled,
+                                        canRetry = !isReadOnlyChat,
+                                        onRetry = { targetMsg ->
+                                            viewModel.retryMessage(targetMsg.id)
+                                            userSentMessageTrigger++
+                                        },
+                                        onViewRawPayload = { payloadJson ->
+                                            showRawPayloadDialog = payloadJson
+                                        },
+                                        onShowArtifacts = { showArtifactsDrawer = true },
+                                        artifactsCount = artifacts.size
+                                    )
+                                }
+                                is ChatFeedItem.StreamingMessage -> {
+                                    CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
+                                        MessageBubble(
+                                            message = feedItem.message,
+                                            modelId = selectedModelId,
+                                            showStats = showMessageStats,
+                                            isDevModeEnabled = isDevModeEnabled,
+                                            onApproveTool = { toolCall, msgId ->
+                                                viewModel.approveAndExecuteTerminalTool(toolCall, msgId)
+                                            },
+                                            onRejectTool = { toolCall, msgId ->
+                                                if (toolCall.toolType == ToolType.ASK_CHOICE) {
+                                                    viewModel.cancelUserChoices(toolCall, msgId)
+                                                } else {
+                                                    viewModel.rejectTerminalTool(toolCall, msgId)
+                                                }
+                                            },
+                                            onTerminateTool = { toolCall, msgId ->
+                                                viewModel.terminateRunningTerminalTool(toolCall, msgId)
+                                            },
+                                            onSubmitChoices = { toolCall, msgId, responses, summaryPayload ->
+                                                viewModel.submitUserChoices(toolCall, msgId, responses, summaryPayload)
+                                            },
+                                            onSkipChoices = { toolCall, msgId, responses ->
+                                                viewModel.skipUserChoices(toolCall, msgId, responses)
+                                            },
+                                            summarizingModelName = summarizingModelName,
+                                            pendingQueuedUserMessage = pendingQueuedUserMessage,
+                                            onShowArtifacts = { showArtifactsDrawer = true },
+                                            artifactsCount = artifacts.size
+                                        )
+                                    }
+                                }
+                                }
+                            }
+
+                            if (showWorkingRow) {
+                                item(key = "working_spinner", contentType = "working_spinner") {
+                                    ai.antigem.ui.components.AgentWorkingSpinner(
+                                        color = if (isClaudeChat) ai.antigem.ui.components.ClaudeAccent else if (isOpenCodeChat) ai.antigem.ui.components.OpenCodeAccent else if (isCodexChat) ai.antigem.ui.components.CodexAccent else if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.components.LocalAccent else if (ai.antigem.ui.dsh.isDshChatOnScreen()) ai.antigem.ui.components.DshAccent else ai.antigem.ui.components.AgyAccent,
+                                        compacting = (isClaudeChat && claudeCompacting) || (isAgyChat && agyCompacting),
+                                        // "Clauding" only in Claude chats
+                                        claude = isClaudeChat,
+                                        // leaves in the frame the reply's footer arrives, which fades in in its place
+                                        modifier = Modifier.animateItem(fadeInSpec = tween(180), placementSpec = null, fadeOutSpec = null)
+                                    )
+                                }
+                            }
+
+                            // Stable scroll target. The viewport padding provides the clearance.
+                            item(key = "bottom_anchor") {
+                                Spacer(modifier = Modifier.height(1.dp))
+                            }
+                        }
+                        }
+                }
+            }
+
+            ChatJumpButton(listState, inputExpanded, onBottomAreaTopChanged) {
+                PromptJumpHold.release(listState)
+                shouldAutoScroll = true
+                scope.launch { listState.scrollToItem(feedItems.size + if (showWorkingRow) 1 else 0) }
+            }
+
+            // Both prompt controls use the same unobscured area as the editor suggestions.
+            PromptNavigator(
+                listState = listState,
+                rows = feedItems,
+                arrowsModifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            )
+
+            // Floating Slash Commands & Skills Autocomplete Suggestions
+            val slash = slashTrigger
+            val slashIndex = slash?.index ?: -1
+            val isSlashActive = slash != null
+            val slashQuery = slash?.query ?: ""
+
+            // opening the "/" menu reads the agent's skills again (at most every 10 s), so ones added meanwhile show
+            var lastSlashRefresh by remember { mutableStateOf(0L) }
+            LaunchedEffect(isSlashActive) {
+                if (!isSlashActive) return@LaunchedEffect
+                val now = System.currentTimeMillis()
+                if (now - lastSlashRefresh < 10_000) return@LaunchedEffect
+                lastSlashRefresh = now
+                when {
+                    isClaudeChat -> viewModel.claudeBackend.refreshInfoForChat()
+                    isCodexChat -> viewModel.codexBackend.refreshSkills()
+                    isOpenCodeChat -> viewModel.openCodeBackend.refreshSlashCommands()
+                    ai.antigem.ui.dsh.dshChatOnScreenNow() -> viewModel.dshBackend.refreshSkills()
+                    systemConnectionState.isHubOnline -> ai.antigem.data.remote.SlashCommandsCache.refresh(agyHubUrl)
+                }
+            }
+
+            // `/plu:` browses custom AntiGem plugins and their skills; custom commands join the normal list
+            val customCommands = ai.antigem.data.remote.CustomSlashCommands.commands.toList()
+            val installedPlugins = ai.antigem.ui.browser.BrowserExtensionManager.instance.extensions.toList()
+            val slashSuggestions = remember(slashQuery, effectiveSlashCommands, isSlashActive, customCommands, installedPlugins) {
+                if (!isSlashActive) emptyList()
+                else if (slashQuery.startsWith("plu:", ignoreCase = true)) ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
+                else {
+                    (ai.antigem.data.remote.PromptExpansion.baseSlashItems() + effectiveSlashCommands).filter { item ->
+                        slashQuery.isBlank() ||
+                        item.name.contains(slashQuery, ignoreCase = true) ||
+                        item.command.removePrefix("/").contains(slashQuery, ignoreCase = true) ||
+                        item.description.contains(slashQuery, ignoreCase = true)
+                    }
+                }
+            }
+
+            // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
+            // Antigravity's /compact too (its other commands list no arguments, yet most take a task)
+            val slashRunsOnTap: (ai.antigem.data.remote.SlashCommandItem) -> Boolean = { item ->
+                (isClaudeChat || ((isCodexChat || ai.antigem.ui.dsh.dshChatOnScreenNow()) && item.type == "command") ||
+                    (isAgyChat && item.type == "command" && item.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true))) &&
+                    item.type != "app" && item.type != "plugin" && item.type != "custom" && item.argumentHint.isBlank() &&
+                    (slash == null || slash.nothingBefore) && !isActivelyRunning && attachments.isEmpty() && !needsApiModel
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = slashSuggestions.isNotEmpty(),
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                SlashCommandOverlay(
+                    items = slashSuggestions,
+                    query = slashQuery,
+                    runsOnTap = slashRunsOnTap,
+                    onPick = { item ->
+                        val before = inputState.text.substring(0, slashIndex)
+                        val appCmd = if (isClaudeChat && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
+                        val codexCmd = if (isCodexChat && item.type == "app") viewModel.codexBackend.appCommand(item.command) else null
+                        val agyContext = isAgyChat && item.type == "app" && item.name == ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT
+                        when {
+                            item.type == "app" && ai.antigem.ui.dsh.dshChatOnScreenNow() -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector)
+                            }
+                            agyContext -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                showAgyContext = true
+                            }
+                            codexCmd != null -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                handleCodexCommand(codexCmd)
+                            }
+                            appCmd != null -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                handleClaudeCommand(appCmd)
+                            }
+                            slashRunsOnTap(item) -> {
+                                // e.g. /compact: Claude Code runs a command sent as a message
+                                viewModel.sendMessage(item.command)
+                                userSentMessageTrigger++
+                                viewModel.clearDraft(activeDraftKey)
+                                inputState.clearText()
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                            }
+                            else -> {
+                                // "/plu:" and "/plu:<plugin>:" keep the picker open for the next level
+                                val newText = if (item.command.endsWith(":")) "$before${item.command}" else "$before${item.command} "
+                                inputState.setTextAndPlaceCursorAtEnd(newText)
+                            }
+                        }
+                    }
+                )
+            }
+
+            // Floating File Autocomplete Suggestions when user types @
+            val mention = mentionTrigger
+            val atIndex = mention?.index ?: -1
+            val atEnd = mention?.end ?: -1
+            val isAtMentioning = mention != null
+            val atQuery = mention?.query ?: ""
+
+            // Nothing is loaded before an @mention: the bridge searches the project's files and folders by name
+            // (by path when the text has a "/") once something is typed. A new keystroke (or removing the @,
+            // sending, leaving) cancels the running search.
+            val mentionProjectPath = activeChatProject?.path
+            var fileSuggestions by remember { mutableStateOf<List<ai.antigem.data.files.ExplorerEntry>>(emptyList()) }
+            LaunchedEffect(isAtMentioning, atQuery, mentionProjectPath) {
+                if (!isAtMentioning || atQuery.isBlank() || mentionProjectPath.isNullOrBlank()) {
+                    fileSuggestions = emptyList()
+                    return@LaunchedEffect
+                }
+                delay(250) // wait for a pause in typing
+                fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = fileSuggestions.isNotEmpty(),
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Surface(
+                    // TalkBack announces the list and how many it has (and again when that changes)
+                    modifier = Modifier.fillMaxWidth().semantics { paneTitle = "${L.common.files}, ${fileSuggestions.size}" },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    shadowElevation = 8.dp,
+                    tonalElevation = 6.dp
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .padding(vertical = 4.dp)
+                    ) {
+                        items(fileSuggestions, key = { file -> file.path }) { file ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp) // touch target size for accessibility
+                                    .clickable(role = Role.Button) {
+                                        // replaces only the "@query" at the cursor: text after it stays. The path
+                                        // is relative to the chat's project (the agent runs in it), not the whole
+                                        // absolute one; one outside it (shouldn't happen) stays absolute.
+                                        val root = mentionProjectPath?.trimEnd('/').orEmpty()
+                                        val shown = if (root.isNotEmpty() && file.path.startsWith("$root/")) file.path.removePrefix("$root/") else file.path
+                                        val inserted = "@$shown "
+                                        inputState.edit {
+                                            if (atIndex in 0..atEnd && atEnd <= length) {
+                                                replace(atIndex, atEnd, inserted)
+                                                placeCursorBeforeCharAt(atIndex + inserted.length)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (file.isDir) Icons.Default.Folder else Icons.Default.Description,
+                                    contentDescription = if (file.isDir) L.files.fileKinds.folder else null,
+                                    tint = ClaudeTerracotta,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = chatTitle,
-                                    style = ChatType.title,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    text = file.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = file.path,
+                                    fontSize = 11.sp,
+                                    color = Color.Gray,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            ChatDropdownMenu(
-                                anchor = titleAnchor, expanded = titleMenuOpen, onDismissRequest = { titleMenuOpen = false },
-                                visual = { Text(displayedChatTitle, style = ChatType.title, maxLines = 1) }
-                            ) {
-                                ChatMenuRow(L.common.addToHomeScreen, Icons.Outlined.AppShortcut) {
-                                    titleMenuOpen = false
-                                    currentConv?.let { ai.antigem.data.homescreen.HomeShortcuts.pinChat(context, it.id, it.agent, displayedChatTitle) }
-                                }
-                            }
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box {
-                                // before the chat starts a tap picks the project; after, it shows the agents' status
-                                Row(
-                                    modifier = Modifier
-                                        .a11yMinTouchTarget(LocalTalkBackOn.current && (!isChatStarted || showStatusDot))
-                                        .widthIn(max = 150.dp)
-                                        .chatGlass(CircleShape)
-                                        // nothing to open (chat started, no status dot): plain text for TalkBack, not a "disabled" button
-                                        .then(
-                                            if (!isChatStarted || showStatusDot) Modifier.clickable(
-                                                role = Role.Button,
-                                                onClickLabel = if (!isChatStarted) L.chat.screen.chooseProject else L.components.a11y.agentsStatus
-                                            ) {
-                                                if (!isChatStarted) showProjectPickerDialog = true
-                                                else statusMenuOpen = true
-                                            } else Modifier
-                                        )
-                                        .padding(start = if (showStatusDot) 4.dp else 10.dp, end = if (isChatStarted) 10.dp else 7.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (showStatusDot) {
-                                        // upper half Antigravity, lower half Claude Code (one solid dot when they agree);
-                                        // the dot itself always opens the agents' status, also before the chat starts
-                                        // one slice per enabled agent (Antigravity, Claude Code, OpenCode)
-                                        Box(
-                                            modifier = Modifier
-                                                .a11yMinTouchTarget(LocalTalkBackOn.current)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .clickable(role = Role.Button) { statusMenuOpen = true }
-                                                .semantics {
-                                                    contentDescription = L.components.a11y.agentStatusValue(
-                                                        agentEntries.joinToString { "${it.agent.label()}: ${it.label}" }
-                                                    )
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            ai.antigem.ui.agents.AgentStatusDot(
-                                                colors = agentEntries.map { it.color },
-                                                size = if (agentEntries.size > 2) 10.dp else 8.dp,
-                                                pulsing = agentEntries.any { it.pending }
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                    }
-                                    if (isAnyGenerationOrTaskActive) {
-                                        // the screen is kept on (work is running): a sun, tap it to see why
-                                        val awakeAnchor = rememberChatAnchor()
-                                        Box(
-                                            modifier = Modifier.chatAnchor(awakeAnchor, 10.dp)
-                                                .a11yMinTouchTarget(LocalTalkBackOn.current)
-                                                .size(20.dp)
-                                                .clip(CircleShape)
-                                                .clickable(role = Role.Button) { screenAwakeInfoOpen = true },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.LightMode,
-                                                contentDescription = L.chat.screen.screenStaysOn,
-                                                tint = ai.antigem.theme.AppColors.warning,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            ChatDropdownMenu(
-                                                anchor = awakeAnchor,
-                                                visual = { Icon(Icons.Rounded.LightMode, null, Modifier.size(13.dp)) },
-                                                expanded = screenAwakeInfoOpen,
-                                                onDismissRequest = { screenAwakeInfoOpen = false }
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier
-                                                        .widthIn(min = 220.dp, max = 300.dp)
-                                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                                ) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.LightMode,
-                                                            contentDescription = null,
-                                                            tint = ai.antigem.theme.AppColors.warning,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = L.chat.screen.screenStaysOn,
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.height(6.dp))
-                                                    Text(
-                                                        text = L.chat.screen.theScreenWontTurnOffBy,
-                                                        fontSize = 12.5.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                                    )
-                                                    screenAwakeReasons.forEach { reason ->
-                                                        Text(
-                                                            text = "• $reason",
-                                                            fontSize = 12.5.sp,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.padding(top = 4.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.height(6.dp))
-                                                    Text(
-                                                        text = L.chat.screen.itTurnsOffNormallyAgainOnce,
-                                                        fontSize = 12.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                    }
-                                    Text(
-                                        text = displayedProjectName,
-                                        style = ChatType.project,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isChatStarted) 0.65f else 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (!isChatStarted) {
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                        )
-                                    }
-                                }
-                                ai.antigem.ui.agents.AgentStatusMenu(
-                                    entries = agentEntries,
-                                    expanded = statusMenuOpen,
-                                    onDismiss = { statusMenuOpen = false },
-                                    onOpenServerLogs = { showLocalServerOutputDialog = true },
-                                    onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) }
-                                )
-                            }
-                            // shortcut icons chosen in Settings > Appearance > Chat Header Icons (default: just New chat)
-                            val headerShortcuts = chatHeaderItems.filter { id ->
-                                when (id) {
-                                    "newchat", "ide", "terminal", "browser", "more" -> true
-                                    "notes" -> onNavigateToNotes != null
-                                    "files" -> onNavigateToFiles != null
-                                    // the Run panel lives in the main window, not in the floating chat
-                                    "run" -> !isInFloatingWindow
-                                    else -> false
-                                }
-                            }
-                            val runsGoing by ai.antigem.data.run.RunManager.runs.collectAsState()
-                            val anyRunGoing = runsGoing.any { it.status == ai.antigem.data.run.RunStatus.RUNNING }
-                            // ⋮ (Chat menu): the open chat's sidebar actions; a new chat without a message has none, so it does nothing
-                            val headerMenuConv = currentConv
-                                ?.takeIf { "more" in headerShortcuts && messages.isNotEmpty() && it.id.isNotBlank() }
-                                ?.let { c -> conversations.firstOrNull { it.id == c.id } ?: jarvisConversations.firstOrNull { it.id == c.id } ?: c }
-                                ?.takeIf { ai.antigem.ui.drawer.conversationHasActions(it) }
-                            var chatMenuOpen by remember(headerMenuConv?.id) { mutableStateOf(false) }
-                            if (headerShortcuts.isNotEmpty()) Spacer(modifier = Modifier.width(4.dp))
-                            val moreAnchor = rememberChatAnchor(headerMenuConv?.id)
-                            headerShortcuts.forEach { id ->
-                                Box(
-                                    modifier = Modifier
-                                        .then(if (id == "more") Modifier.chatAnchor(moreAnchor, 17.dp) else Modifier)
-                                        .a11yMinTouchTarget(LocalTalkBackOn.current)
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .clickable(enabled = id != "more" || headerMenuConv != null, role = Role.Button) {
-                                            when (id) {
-                                                "more" -> chatMenuOpen = true
-                                                "newchat" -> {
-                                                    // same as the sidebar's New chat
-                                                    conversationBackStack.clear()
-                                                    viewModel.startNewChat()
-                                                }
-                                                "ide" -> onNavigateToIde()
-                                                "browser" -> onNavigateToBrowser()
-                                                "notes" -> onNavigateToNotes?.invoke()
-                                                "files" -> onNavigateToFiles?.invoke()
-                                                "run" -> ai.antigem.data.run.RunPanel.show()
-                                                "terminal" -> {
-                                                    // like the floating switcher: needs SSH, server mode or the local Linux tools
-                                                    val ready = useSshTerminal || AuthPreferences.currentRemoteMode ||
-                                                        (isLocalToolsInstalled && isLocalToolsEnabled)
-                                                    when {
-                                                        ready -> onNavigateToTerminal()
-                                                        isLocalToolsInstalled -> {
-                                                            viewModel.setLocalToolsEnabled(true)
-                                                            onNavigateToTerminal()
-                                                        }
-                                                        else -> showLocalToolsInstallDialog = true
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    // a command running: a ring around the Run icon
-                                    if (id == "run" && anyRunGoing) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(30.dp).clearAndSetSemantics { },
-                                            strokeWidth = 2.dp,
-                                            color = ClaudeTerracotta
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = when (id) {
-                                            "more" -> Icons.Default.MoreVert
-                                            "run" -> Icons.Outlined.PlayCircle
-                                            "ide" -> Icons.Outlined.Code
-                                            "terminal" -> Icons.Outlined.Terminal
-                                            "browser" -> Icons.Outlined.Language
-                                            "notes" -> Icons.Outlined.EditNote
-                                            "files" -> Icons.Outlined.FolderOpen
-                                            else -> Icons.Outlined.AddComment
-                                        },
-                                        contentDescription = when (id) {
-                                            "ide" -> L.chat.screen.openIde
-                                            "terminal" -> L.chat.screen.openTerminal
-                                            "browser" -> L.chat.screen.openBrowser
-                                            "notes" -> L.chat.screen.openNotes
-                                            "files" -> L.chat.screen.openFiles
-                                            "run" -> if (anyRunGoing) L.chat.screen.runACommandIsRunning else L.chat.screen.openRunPanel
-                                            "more" -> L.chat.screen.chatMenu
-                                            else -> L.chat.screen.newChat
-                                        },
-                                        tint = if (id == "run" && anyRunGoing) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(19.dp).chatAnchorContent(moreAnchor.takeIf { id == "more" })
-                                    )
-                                    // same actions as a long press on the chat in the sidebar, as a dropdown under the button
-                                    if (id == "more") ai.antigem.ui.drawer.ChatHeaderActionsMenu(
-                                        anchor = moreAnchor,
-                                        conv = headerMenuConv,
-                                        expanded = chatMenuOpen,
-                                        onDismiss = { chatMenuOpen = false },
-                                        claudeActions = chatDrawerActions,
-                                        onForkConversation = { forkId ->
-                                            conversationBackStack.clear()
-                                            viewModel.forkConversation(forkId)
-                                        },
-                                        onDeleteConversation = { deleteId ->
-                                            FeedWindow.forget(deleteId)
-                                            conversationBackStack.removeAll { it.equals(deleteId, ignoreCase = true) }
-                                            viewModel.deleteConversation(deleteId)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    navigationIcon = {
-                        if (conversationBackStack.isNotEmpty()) {
-                            IconButton(onClick = navigateBackConversation) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = L.common.back,
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        } else {
-                            // right after the first setup: a one-time tip on this button (see MenuTipAnchor)
-                            ai.antigem.ui.onboarding.MenuTipAnchor(enabled = !isInFloatingWindow && !showSettingsDialog, menuOpen = drawerState.isOpen) {
-                                IconButton(onClick = {
-                                    ai.antigem.ui.onboarding.FirstSetup.dismissMenuTip()
-                                    scope.launch { drawerState.open() }
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Menu,
-                                        contentDescription = L.chat.screen.openDrawer,
-                                        tint = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    actions = {
-                        // Browser, Terminal and the IDE are in the floating switcher (always on)
-                        if (isInFloatingWindow) {
-                            IconButton(onClick = onMinimizeWindow) {
-                                Icon(
-                                    imageVector = Icons.Default.Remove,
-                                    contentDescription = L.chat.screen.minimizeToBubble,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                                )
-                            }
-                            IconButton(onClick = onOpenFullScreen) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                    contentDescription = L.chat.screen.openFullScreen,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                                )
-                            }
-                        }
-                        if (isDevModeEnabled) {
-                            IconButton(onClick = { showChatTelemetryDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Analytics,
-                                    contentDescription = L.chat.screen.chatTelemetryTokens,
-                                    tint = ClaudeTerracotta
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-                )
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentWindowInsets = WindowInsets.statusBars
-        ) { paddingValues ->
-            val edges = LocalChatEdges.current
-            // Synchronized container that moves seamlessly with the IME keyboard
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .navigationBarsPadding()
-                    .windowInsetsPadding(WindowInsets.imeAnimationTarget)
-            ) {
-                Box(
-                    modifier = Modifier
-                        // the expanded text box takes the screen: the chat folds to nothing but stays loaded, so its
-                        // scroll position is still there when the box shrinks back
-                        .then(if (inputExpanded) Modifier.height(0.dp).clip(androidx.compose.ui.graphics.RectangleShape) else Modifier.weight(1f))
-                        .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            // This box ends where the input area starts; the jump button sits 12dp + 38dp above that.
-                            // Y only: the chat is hidden by moving it sideways, which doesn't change it.
-                            val bottomY = coords.localToRoot(Offset(0f, coords.size.height.toFloat())).y
-                            onBottomAreaTopChanged(if (inputExpanded) null else bottomY - with(density) { (12 + 38).dp.toPx() })
-                        }
-                ) {
-                    val sysStatus = systemConnectionState.status
-                    val isServerInitializing = sysStatus == ai.antigem.data.remote.SystemStatus.STARTING || sysStatus == ai.antigem.data.remote.SystemStatus.ACQUIRING_CSRF || (sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE && isInitialGracePeriod)
-                    val isServerStopped = sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE && !isInitialGracePeriod
-                    val needsSkippedBootstrap = sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE &&
-                        FirstSetup.linux == FirstSetup.Linux.SKIPPED && !AuthPreferences.isRemoteEndpoint() &&
-                        remember(context, isLocalToolsInstalled, showLocalToolsInstallDialog) {
-                            !LocalEnvironmentManager.isInstalled(context)
-                        }
-                    // Jarvis' chats are not in `conversations` (they are hidden and listed apart, under Jarvis), but they are
-                    // existing chats too: while one loads, show the loading skeleton like for any other chat
-                    val isExistingConversation = currentConv != null && currentConv?.title != "New Chat" &&
-                        (conversations.any { it.id == currentConv?.id } || jarvisConversations.any { it.id == currentConv?.id })
-                    // agy missing: the hub's "agy is not installed" error is also this chat's error, and an existing chat
-                    // never finishes loading. Both step aside for the empty view's "not installed" card with Install.
-                    val agyMissingHere = isAgyChat && agyNotInstalled
-                    val isExistingChat = (messages.isEmpty() && isExistingConversation && isLoadingConversation && !agyMissingHere) ||
-                        // the messages are here but their rows are still being built (a big chat just opened)
-                        feedNotReady
-                    Log.d("CHAT_OPEN_DEBUG", "🖥️ [ChatScreen Render] convId=${currentConv?.id}, title='${currentConv?.title}', isLoading=$isLoadingConversation, isExisting=$isExistingChat, msgCount=${messages.size}, error=$conversationError, isServerStopped=$isServerStopped")
-
-                    if (isAgyChat && (needsSkippedBootstrap || isServerStopped) && messages.isEmpty()) {
-                        BoxWithConstraints(
-                            modifier = edges.emptyPageModifier()
-                        ) {
-                            val minHeight = maxHeight
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(emptyScrollState)
-                                    .heightIn(min = minHeight)
-                                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                if (needsSkippedBootstrap) {
-                                    val supportsBootstrap = !LocalEnvironmentManager.isUnsupported32BitDevice()
-                                    ai.antigem.ui.agents.AgentSetupPrompt(
-                                        agent = ai.antigem.domain.model.AgentKind.AGY,
-                                        title = L.chat.screen.linuxSetupWasSkipped,
-                                        message = if (supportsBootstrap) L.chat.screen.antigravityNeedsBootstrap
-                                            else L.onboarding.linuxSetup.unsupportedText,
-                                        actionLabel = if (supportsBootstrap) L.chat.screen.installBootstrap
-                                            else L.settings.dialog.connectToPc,
-                                        onAction = {
-                                            if (supportsBootstrap) {
-                                                showLocalToolsInstallDialog = true
-                                            } else {
-                                                requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.CONNECT_PC
-                                                showSettingsDialog = true
-                                            }
-                                        }
-                                    )
-                                } else {
-                                    ai.antigem.ui.components.ServerStoppedPromptCard()
-                                }
-                            }
-                        }
-                    } else if (isAgyChat && isServerInitializing && messages.isEmpty()) {
-                        ai.antigem.ui.components.EngineWarmingUpView(
-                            modifier = edges.emptyPageModifier().verticalScroll(emptyScrollState)
-                        )
-                    } else if (!conversationError.isNullOrBlank() && messages.isEmpty() && (isExistingConversation || currentConv != null) && !agyMissingHere) {
-                        Column(
-                            modifier = edges.emptyPageModifier()
-                                .verticalScroll(emptyScrollState)
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CloudOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = L.chat.screen.unableToLoadChat,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.semantics { heading() }
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SelectionContainer {
-                                Text(
-                                    text = conversationError ?: L.chat.screen.failedToLoadConversationMessages,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.9f),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = {
-                                    val convId = currentConv?.id
-                                    if (!convId.isNullOrBlank()) {
-                                        viewModel.selectConversation(convId)
-                                    } else {
-                                        viewModel.retryConnections()
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(L.common.retry, fontSize = 13.5.sp)
-                            }
-                        }
-                    } else if (isExistingChat) {
-                        // an empty area first: rows that come within 150 ms (most opens) never flash the skeleton
-                        ai.antigem.ui.components.ConversationLoadingSkeleton(modifier = edges.emptyPageModifier(), appearAfterMs = 150)
-                    } else if (messages.isEmpty() && voiceCallItems.isEmpty()) {
-                        BoxWithConstraints(
-                            modifier = edges.emptyPageModifier()
-                        ) {
-                            val minHeight = maxHeight
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(emptyScrollState)
-                                    .heightIn(min = minHeight)
-                                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                if (!isNetworkConnected) {
-                                    ai.antigem.ui.components.NewChatOfflinePromptCard(
-                                        modifier = Modifier.padding(bottom = 20.dp)
-                                    )
-                                }
-
-                                if (needsApiModel && !serverRestarting) {
-                                    ai.antigem.ui.agents.AgentSetupPrompt(
-                                        agent = if (isCodexChat) ai.antigem.domain.model.AgentKind.CODEX else ai.antigem.domain.model.AgentKind.CLAUDE,
-                                        title = L.common.apiConfigured,
-                                        message = L.chat.screen.chooseCustomProviderModel,
-                                        statusColor = QuotaGreen,
-                                        actionLabel = L.chat.screen.chooseApiModel,
-                                        onAction = openChatModelSelector,
-                                        secondaryLabel = L.common.accountCli,
-                                        onSecondary = {
-                                            if (isCodexChat) {
-                                                codexSettingsPage = ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT
-                                                showSettingsDialog = true
-                                            } else openClaudeSetup()
-                                        }
-                                    )
-                                } else if (isClaudeChat && claudeChatState != ClaudeStatus.READY) {
-                                    ai.antigem.ui.claude.ClaudeStatusPrompt(
-                                        state = claudeChatState,
-                                        error = claudeStatusError,
-                                        onSignIn = { showClaudeLogin = true },
-                                        onSetup = openClaudeSetup,
-                                        onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) },
-                                        onRetry = { viewModel.claudeAccount.refreshStatus() },
-                                        onServerLogs = { showLocalServerOutputDialog = true },
-                                        serverStarting = serverRestarting
-                                    )
-                                } else if (isOpenCodeChat && openCodeState != ai.antigem.data.agent.opencode.OpenCodeState.READY) {
-                                    ai.antigem.ui.agents.AgentSetupPrompt(
-                                        agent = ai.antigem.domain.model.AgentKind.OPENCODE,
-                                        title = when (openCodeState) {
-                                            ai.antigem.data.agent.opencode.OpenCodeState.CHECKING -> L.chat.screen.startingOpencode
-                                            ai.antigem.data.agent.opencode.OpenCodeState.NOT_INSTALLED -> L.chat.screen.opencodeIsNotInstalled
-                                            else -> L.chat.screen.opencodeIsUnavailable
-                                        },
-                                        message = if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.CHECKING)
-                                            L.chat.screen.waitingForTheServerToCome
-                                        else openCodeEntry?.detail ?: openCodeState.label,
-                                        statusColor = openCodeEntry?.color,
-                                        actionLabel = openCodeEntry?.action?.label,
-                                        onAction = { openCodeEntry?.action?.onClick?.invoke() },
-                                        secondaryLabel = if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.CHECKING) null else L.common.serverLogs,
-                                        onSecondary = { showLocalServerOutputDialog = true }
-                                    )
-                                } else if (isCodexChat && codexState != ai.antigem.data.agent.codex.CodexState.READY) {
-                                    ai.antigem.ui.agents.AgentSetupPrompt(
-                                        agent = ai.antigem.domain.model.AgentKind.CODEX,
-                                        title = when (codexState) {
-                                            ai.antigem.data.agent.codex.CodexState.CHECKING -> L.chat.screen.startingCodex
-                                            ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED -> L.chat.screen.codexIsNotInstalled
-                                            ai.antigem.data.agent.codex.CodexState.SIGNED_OUT -> L.chat.screen.signInToCodex
-                                            else -> L.chat.screen.codexIsUnavailable
-                                        },
-                                        message = if (codexState == ai.antigem.data.agent.codex.CodexState.CHECKING)
-                                            L.chat.screen.waitingForTheServerToCome
-                                        else codexEntry?.detail ?: codexState.label,
-                                        statusColor = codexEntry?.color,
-                                        actionLabel = codexEntry?.action?.label,
-                                        onAction = { codexEntry?.action?.onClick?.invoke() },
-                                        secondaryLabel = if (codexState == ai.antigem.data.agent.codex.CodexState.CHECKING) null else L.common.serverLogs,
-                                        onSecondary = { showLocalServerOutputDialog = true }
-                                    )
-                                } else if (ai.antigem.ui.dsh.isDshChatOnScreen() && ai.antigem.ui.dsh.dshStateOnScreen() != ai.antigem.data.agent.dsh.DshState.READY) {
-                                    ai.antigem.ui.dsh.DshSetupPromptOnScreen(
-                                        entry = agentEntries.firstOrNull { it.agent == ai.antigem.domain.model.AgentKind.DSH },
-                                        onServerLogs = { showLocalServerOutputDialog = true }
-                                    )
-                                } else if (ai.antigem.ui.local.isLocalChatOnScreen() && ai.antigem.ui.local.localStateOnScreen() != ai.antigem.data.agent.local.LocalState.READY) {
-                                    val localState = ai.antigem.ui.local.localStateOnScreen()
-                                    ai.antigem.ui.agents.AgentSetupPrompt(
-                                        agent = ai.antigem.domain.model.AgentKind.LOCAL,
-                                        title = localState.label,
-                                        message = when (localState) {
-                                            ai.antigem.data.agent.local.LocalState.UNAVAILABLE -> L.chat.screen.onDeviceModelsRunInsideThis
-                                            ai.antigem.data.agent.local.LocalState.NO_RUNTIME, ai.antigem.data.agent.local.LocalState.NO_MODEL -> L.chat.screen.downloadTheRuntimeAndAModel
-                                            ai.antigem.data.agent.local.LocalState.OFFLINE -> L.chat.screen.theServerDidNotAnswerStart
-                                            else -> L.chat.screen.checkingTheDownloadedModels
-                                        },
-                                        actionLabel = if (localState == ai.antigem.data.agent.local.LocalState.CHECKING) null else L.chat.screen.openOnDeviceSettings,
-                                        onAction = { ai.antigem.ui.local.openLocalSettings() }
-                                    )
-                                } else if (isAgyChat && agyNotInstalled) {
-                                    ai.antigem.ui.agents.AgentSetupPrompt(
-                                        agent = ai.antigem.domain.model.AgentKind.AGY,
-                                        title = L.chat.screen.antigravityIsNotInstalled,
-                                        message = agyEntry?.detail ?: L.chat.screen.antigravityAgyIsNotInstalledYet,
-                                        statusColor = agyEntry?.color,
-                                        actionLabel = agyEntry?.action?.label,
-                                        onAction = { agyEntry?.action?.onClick?.invoke() },
-                                        secondaryLabel = L.common.serverLogs,
-                                        onSecondary = { showLocalServerOutputDialog = true }
-                                    )
-                                } else when (if (isClaudeChat || isOpenCodeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) null else systemConnectionState.status) {
-                                    ai.antigem.data.remote.SystemStatus.CHECKING_AUTH -> {
-                                        ai.antigem.ui.components.NewChatCheckingAuthPromptCard()
-                                    }
-                                    ai.antigem.data.remote.SystemStatus.UNAUTHENTICATED -> {
-                                        if (isNetworkConnected) {
-                                            ai.antigem.ui.components.NewChatSignInPromptCard(
-                                                onSignInClick = { viewModel.loginToAgyHub(force = true) }
-                                            )
-                                        }
-                                    }
-                                    else -> if (isJarvisTextChat) {
-                                        ai.antigem.ui.jarvis.JarvisChatWelcome { example ->
-                                            inputState.setTextAndPlaceCursorAtEnd(example)
-                                        }
-                                    } else {
-                                        if (minHeight >= 240.dp && isNetworkConnected) {
-                                            ai.antigem.ui.components.NewChatEmblem()
-                                        }
-                                        if (minHeight >= 124.dp || !isFreshNewChat) {
-                                            Text(
-                                                text = L.chat.screen.whatAreWeBuilding,
-                                                fontSize = 22.sp,
-                                                lineHeight = 28.sp,
-                                                letterSpacing = (-0.55).sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.semantics { heading() }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        val currentDensity = androidx.compose.ui.platform.LocalDensity.current
-                        // messages keep Android's font size × the chat slider: the app text size is taken back out
-                        val appFontScale = ai.antigem.theme.LocalAppFontScale.current
-                        val customDensity = remember(currentDensity, chatFontScale, appFontScale) {
-                            androidx.compose.ui.unit.Density(
-                                density = currentDensity.density,
-                                fontScale = currentDensity.fontScale / appFontScale * chatFontScale
-                            )
-                        }
-
-                        // web views of this chat's blocks stay alive while the chat is open; all destroyed when it is left
-                        val chatWebViewCache = remember(currentConv?.id) { ai.antigem.ui.components.ChatWebViewCache(context) }
-                        DisposableEffect(chatWebViewCache) { onDispose { chatWebViewCache.close() } }
-
-                        // The chat's text selection (feedselect). Its index of the feed is built only while text is
-                        // selected (looked up from then on), so streaming and scrolling cost nothing extra otherwise.
-                        val feedIndex = remember { FeedIndex() }
-                        val feedIsDark = ai.antigem.theme.isAppInDarkTheme()
-                        val feedLinkHandler = ai.antigem.ui.components.LocalFileLinkHandler.current
-                        val feedSelection = rememberFeedSelectionState(
-                            indexOf = { key -> feedIndex.indexOf(feedItems, key) },
-                            keyAt = { i -> feedItems.getOrNull(i)?.key },
-                            itemText = { key ->
-                                feedItems.getOrNull(feedIndex.indexOf(feedItems, key))?.let { item ->
-                                    // as shown: Markdown inline text turned into the text on screen
-                                    feedItemPlainText(item) { md ->
-                                        ai.antigem.ui.components.MarkdownTextCache
-                                            .getOrCompute(md, false, feedIsDark, customDensity, feedLinkHandler).annotatedString.text
-                                    }
-                                }
-                            },
-                            replyOf = { key -> feedReplyBounds(feedItems, feedIndex.indexOf(feedItems, key), key) }
-                        )
-                        // a selection whose first or last item left the chat ends (does nothing while none exists)
-                        SideEffect { feedSelection.validate() }
-                        LaunchedEffect(currentConv?.id) { feedSelection.clear() }
-
-                        CompositionLocalProvider(
-                            androidx.compose.ui.platform.LocalDensity provides customDensity,
-                            ai.antigem.theme.LocalChatType provides ChatType.answer,
-                            ai.antigem.ui.components.LocalQuestionPanelActive provides true,
-                            ai.antigem.ui.components.LocalChatWebViewCache provides chatWebViewCache
-                        ) {
-                                // iOS-style vertical bounce at the top and bottom (also for a short chat that cannot scroll);
-                                // only this list: code blocks and other sideways scrollers keep Android's own edge effect
-                                val chatBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState, edgeFeedback = true)
-                                FeedSelectionLayer(
-                                    state = feedSelection,
-                                    listState = listState,
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize().then(edges.listModifier()).then(chatBounce.modifier),
-                                    contentPadding = edges.padding(8.dp, 12.dp),
-                                    userScrollEnabled = chatBounce.userScrollEnabled,
-                                    overscrollEffect = chatBounce.overscrollEffect
-                                ) {
-                                    items(
-                                        items = feedItems,
-                                        key = { it.key },
-                                        contentType = { it.contentType }
-                                    ) { feedItem ->
-                                        when (feedItem) {
-                                        is ChatFeedItem.Summary -> {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) {
-                                                if (feedItem.message.isStreaming) {
-                                                    LiveSummarizingCard(
-                                                        // (an agent compacting its own chat: its name)
-                                                        modelName = summarizingModelName.ifBlank { if (ai.antigem.ui.dsh.isDshChatOnScreen()) L.common.deepseekHarness else "AI" },
-                                                        pendingQueuedMessage = pendingQueuedUserMessage
-                                                    )
-                                                } else {
-                                                    // an Antigravity checkpoint is the hub's own summary: read only, with its caption
-                                                    val agyCheckpoint = isAgyChat && feedItem.message.id.startsWith("checkpoint_")
-                                                    // only the app's own summary of an Antigravity chat can be edited or removed here: every
-                                                    // other agent keeps its summary itself (an edit here would change nothing it sees)
-                                                    val appOwned = isAgyChat && !agyCheckpoint
-                                                    ActiveContextSummaryCard(
-                                                        summaryText = feedItem.message.content,
-                                                        onEditSummary = if (!appOwned) null else ({ viewModel.updateSummaryMessage(feedItem.message.id, it) }),
-                                                        onDeleteSummary = if (!appOwned) null else ({ viewModel.deleteSummaryMessage(feedItem.message.id) }),
-                                                        caption = if (agyCheckpoint) feedItem.message.rawContent else null,
-                                                        markdown = !appOwned
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        is ChatFeedItem.Divider -> ai.antigem.ui.components.WaveDivider(label = feedItem.label)
-                                        is ChatFeedItem.OlderLoader -> FeedOlderLoaderRow(stopped = feedWindow.olderStopped)
-                                        is ChatFeedItem.VoiceCall -> ai.antigem.ui.voice.VoiceCallMarker(feedItem) {
-                                            if (feedItem.live) ai.antigem.data.voice.AgyVoiceCall.setMinimized(false)
-                                            else openVoiceTranscript = feedItem.record
-                                        }
-                                        is ChatFeedItem.JarvisEvent -> ai.antigem.ui.jarvis.JarvisEventCard(
-                                            raw = feedItem.message.content,
-                                            onOpenChat = openJarvisLinkedChat
-                                        )
-                                        is ChatFeedItem.User -> {
-                                            CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
-                                                UserMessageBubble(
-                                                    message = feedItem.message,
-                                                    isLastUserMessage = true,
-                                                    isDevModeEnabled = isDevModeEnabled,
-                                                    // (dsh can't take a sent message back)
-                                                    canEdit = !isReadOnlyChat && !ai.antigem.ui.dsh.dshChatOnScreenNow(),
-                                                    onEdit = { targetMsg ->
-                                                        // asks first when replies follow this prompt (editing deletes them):
-                                                        // judged on the messages on screen when tapped, so the row doesn't
-                                                        // depend on the message list (it changes on every streamed word)
-                                                        val rows = latestRowMessages
-                                                        val willDeleteOutput = rows.indexOfFirst { it.id == feedItem.message.id } < rows.lastIndex
-                                                        if (willDeleteOutput) {
-                                                            pendingMessageAction = PendingMessageAction(MessageActionType.EDIT, targetMsg)
-                                                        } else {
-                                                            viewModel.revertAndEditLastUserMessage(targetMsg) { restoredText ->
-                                                                inputState.setTextAndPlaceCursorAtEnd(restoredText)
-                                                            }
-                                                        }
-                                                    },
-                                                    onViewRawPayload = { payloadJson ->
-                                                        showRawPayloadDialog = payloadJson
-                                                    },
-                                                    checkpoint = messageCheckpoints[feedItem.message.id],
-                                                    onRestoreCheckpoint = { msg ->
-                                                        messageCheckpoints[msg.id]?.let { restoreSheetFor = msg to it }
-                                                    }
-                                                )
-                                            }
-                                        }
-                                        is ChatFeedItem.AssistantThinking -> {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                                            ) {
-                                                ThinkingAccordion(
-                                                    thoughtText = feedItem.thoughtText,
-                                                    durationMs = feedItem.durationMs,
-                                                    isStreaming = feedItem.isStreaming
-                                                )
-                                            }
-                                        }
-                                        is ChatFeedItem.AssistantBlock -> {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                                            ) {
-                                                val isTool = feedItem.block is MarkdownBlock.AgentTool
-                                                val blockView: @Composable () -> Unit = {
-                                                    MarkdownBlockView(
-                                                        block = feedItem.block,
-                                                        onApproveTool = if (isTool) { { toolCall -> viewModel.approveAndExecuteTerminalTool(toolCall, feedItem.messageId) } } else null,
-                                                        onRejectTool = if (isTool) { { toolCall -> if (toolCall.toolType == ToolType.ASK_CHOICE) viewModel.cancelUserChoices(toolCall, feedItem.messageId) else viewModel.rejectTerminalTool(toolCall, feedItem.messageId) } } else null,
-                                                        onTerminateTool = if (isTool) { { toolCall -> viewModel.terminateRunningTerminalTool(toolCall, feedItem.messageId) } } else null,
-                                                        onSubmitChoices = if (isTool) { { toolCall, responses, summaryPayload -> viewModel.submitUserChoices(toolCall, feedItem.messageId, responses, summaryPayload) } } else null,
-                                                        onSkipChoices = if (isTool) { { toolCall, responses -> viewModel.skipUserChoices(toolCall, feedItem.messageId, responses) } } else null
-                                                    )
-                                                }
-                                                // The chat's text selection (feedselect): text, code and details blocks flow
-                                                // together across blocks and messages; a tool card is an island of its own (a
-                                                // selection in the reply skips it, one started in it stays in it); thinking,
-                                                // media and the rest take no part.
-                                                val island = feedItem.block is MarkdownBlock.AgentTool
-                                                CompositionLocalProvider(
-                                                    ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
-                                                    LocalFeedItem provides if (island || feedItem.block.isFeedText) feedItem.key else null,
-                                                    LocalFeedIsland provides if (island) feedItem.key else null
-                                                ) {
-                                                    blockView()
-                                                }
-                                            }
-                                        }
-                                        // with the working animation on, the working row below replaces these dots
-                                        // progress shows in the working row under the reply (the working animation is always on)
-                                        is ChatFeedItem.AssistantTyping -> Unit
-                                        is ChatFeedItem.StepGroup -> StepGroupPill(
-                                            group = feedItem,
-                                            onToggle = { if (openStepGroups.remove(feedItem.key) == null) openStepGroups[feedItem.key] = true },
-                                            modifier = Modifier.padding(horizontal = 16.dp)
-                                        )
-                                        is ChatFeedItem.AssistantFooter -> {
-                                            AssistantMessageFooter(
-                                                message = feedItem.message,
-                                                showStats = showMessageStats,
-                                                // fades in where the working row fades out (no pop-in at the end of a turn)
-                                                modifier = Modifier.animateItem(fadeInSpec = tween(220), placementSpec = null, fadeOutSpec = null),
-                                                isDevModeEnabled = isDevModeEnabled,
-                                                canRetry = !isReadOnlyChat,
-                                                onRetry = { targetMsg ->
-                                                    viewModel.retryMessage(targetMsg.id)
-                                                    userSentMessageTrigger++
-                                                },
-                                                onViewRawPayload = { payloadJson ->
-                                                    showRawPayloadDialog = payloadJson
-                                                },
-                                                onShowArtifacts = { showArtifactsDrawer = true },
-                                                artifactsCount = artifacts.size
-                                            )
-                                        }
-                                        is ChatFeedItem.StreamingMessage -> {
-                                            CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
-                                                MessageBubble(
-                                                    message = feedItem.message,
-                                                    modelId = selectedModelId,
-                                                    showStats = showMessageStats,
-                                                    isDevModeEnabled = isDevModeEnabled,
-                                                    onApproveTool = { toolCall, msgId ->
-                                                        viewModel.approveAndExecuteTerminalTool(toolCall, msgId)
-                                                    },
-                                                    onRejectTool = { toolCall, msgId ->
-                                                        if (toolCall.toolType == ToolType.ASK_CHOICE) {
-                                                            viewModel.cancelUserChoices(toolCall, msgId)
-                                                        } else {
-                                                            viewModel.rejectTerminalTool(toolCall, msgId)
-                                                        }
-                                                    },
-                                                    onTerminateTool = { toolCall, msgId ->
-                                                        viewModel.terminateRunningTerminalTool(toolCall, msgId)
-                                                    },
-                                                    onSubmitChoices = { toolCall, msgId, responses, summaryPayload ->
-                                                        viewModel.submitUserChoices(toolCall, msgId, responses, summaryPayload)
-                                                    },
-                                                    onSkipChoices = { toolCall, msgId, responses ->
-                                                        viewModel.skipUserChoices(toolCall, msgId, responses)
-                                                    },
-                                                    summarizingModelName = summarizingModelName,
-                                                    pendingQueuedUserMessage = pendingQueuedUserMessage,
-                                                    onShowArtifacts = { showArtifactsDrawer = true },
-                                                    artifactsCount = artifacts.size
-                                                )
-                                            }
-                                        }
-                                        }
-                                    }
-
-                                    if (showWorkingRow) {
-                                        item(key = "working_spinner", contentType = "working_spinner") {
-                                            ai.antigem.ui.components.AgentWorkingSpinner(
-                                                color = if (isClaudeChat) ai.antigem.ui.components.ClaudeAccent else if (isOpenCodeChat) ai.antigem.ui.components.OpenCodeAccent else if (isCodexChat) ai.antigem.ui.components.CodexAccent else if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.components.LocalAccent else if (ai.antigem.ui.dsh.isDshChatOnScreen()) ai.antigem.ui.components.DshAccent else ai.antigem.ui.components.AgyAccent,
-                                                compacting = (isClaudeChat && claudeCompacting) || (isAgyChat && agyCompacting),
-                                                // "Clauding" only in Claude chats
-                                                claude = isClaudeChat,
-                                                // leaves in the frame the reply's footer arrives, which fades in in its place
-                                                modifier = Modifier.animateItem(fadeInSpec = tween(180), placementSpec = null, fadeOutSpec = null)
-                                            )
-                                        }
-                                    }
-
-                                    // Bottom spacer to ensure scrolling reaches comfortably above the input box
-                                    item(key = "bottom_anchor") {
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                    }
-                                }
-                                }
                         }
                     }
-
-                    ChatJumpButton(
-                        listState = listState,
-                        isAtBottom = { isAtBottom },
-                        rowCount = feedItems.size,
-                        onJump = {
-                            scope.launch { listState.scrollToItem(feedItems.size) }
-                        }
-                    )
-
-                    // a long DeepSeek Harness chat: its earlier turns, read on a tap at the top (capture-free helper)
-
-                    // The user's prompts: the list and the previous / next arrows, opened by the Prompts chip in the
-                    // agent's chip row. Only listState and feedItems, already used here (this lambda is at its capture limit)
-                    PromptNavigator(
-                        listState = listState,
-                        rows = feedItems,
-                        arrowsModifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                    )
-
-                    // Floating Slash Commands & Skills Autocomplete Suggestions
-                    val slash = slashTrigger
-                    val slashIndex = slash?.index ?: -1
-                    val isSlashActive = slash != null
-                    val slashQuery = slash?.query ?: ""
-
-                    // opening the "/" menu reads the agent's skills again (at most every 10 s), so ones added meanwhile show
-                    var lastSlashRefresh by remember { mutableStateOf(0L) }
-                    LaunchedEffect(isSlashActive) {
-                        if (!isSlashActive) return@LaunchedEffect
-                        val now = System.currentTimeMillis()
-                        if (now - lastSlashRefresh < 10_000) return@LaunchedEffect
-                        lastSlashRefresh = now
-                        when {
-                            isClaudeChat -> viewModel.claudeBackend.refreshInfoForChat()
-                            isCodexChat -> viewModel.codexBackend.refreshSkills()
-                            isOpenCodeChat -> viewModel.openCodeBackend.refreshSlashCommands()
-                            ai.antigem.ui.dsh.dshChatOnScreenNow() -> viewModel.dshBackend.refreshSkills()
-                            systemConnectionState.isHubOnline -> ai.antigem.data.remote.SlashCommandsCache.refresh(agyHubUrl)
-                        }
-                    }
-
-                    // `/plu:` browses custom AntiGem plugins and their skills; custom commands join the normal list
-                    val customCommands = ai.antigem.data.remote.CustomSlashCommands.commands.toList()
-                    val installedPlugins = ai.antigem.ui.browser.BrowserExtensionManager.instance.extensions.toList()
-                    val slashSuggestions = remember(slashQuery, effectiveSlashCommands, isSlashActive, customCommands, installedPlugins) {
-                        if (!isSlashActive) emptyList()
-                        else if (slashQuery.startsWith("plu:", ignoreCase = true)) ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
-                        else {
-                            (ai.antigem.data.remote.PromptExpansion.baseSlashItems() + effectiveSlashCommands).filter { item ->
-                                slashQuery.isBlank() ||
-                                item.name.contains(slashQuery, ignoreCase = true) ||
-                                item.command.removePrefix("/").contains(slashQuery, ignoreCase = true) ||
-                                item.description.contains(slashQuery, ignoreCase = true)
-                            }
-                        }
-                    }
-
-                    // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
-                    // Antigravity's /compact too (its other commands list no arguments, yet most take a task)
-                    val slashRunsOnTap: (ai.antigem.data.remote.SlashCommandItem) -> Boolean = { item ->
-                        (isClaudeChat || ((isCodexChat || ai.antigem.ui.dsh.dshChatOnScreenNow()) && item.type == "command") ||
-                            (isAgyChat && item.type == "command" && item.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true))) &&
-                            item.type != "app" && item.type != "plugin" && item.type != "custom" && item.argumentHint.isBlank() &&
-                            (slash == null || slash.nothingBefore) && !isActivelyRunning && attachments.isEmpty() && !needsApiModel
-                    }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = slashSuggestions.isNotEmpty(),
-                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        SlashCommandOverlay(
-                            items = slashSuggestions,
-                            query = slashQuery,
-                            runsOnTap = slashRunsOnTap,
-                            onPick = { item ->
-                                val before = inputState.text.substring(0, slashIndex)
-                                val appCmd = if (isClaudeChat && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
-                                val codexCmd = if (isCodexChat && item.type == "app") viewModel.codexBackend.appCommand(item.command) else null
-                                val agyContext = isAgyChat && item.type == "app" && item.name == ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT
-                                when {
-                                    item.type == "app" && ai.antigem.ui.dsh.dshChatOnScreenNow() -> {
-                                        inputState.setTextAndPlaceCursorAtEnd(before)
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                        ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector)
-                                    }
-                                    agyContext -> {
-                                        inputState.setTextAndPlaceCursorAtEnd(before)
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                        showAgyContext = true
-                                    }
-                                    codexCmd != null -> {
-                                        inputState.setTextAndPlaceCursorAtEnd(before)
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                        handleCodexCommand(codexCmd)
-                                    }
-                                    appCmd != null -> {
-                                        inputState.setTextAndPlaceCursorAtEnd(before)
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                        handleClaudeCommand(appCmd)
-                                    }
-                                    slashRunsOnTap(item) -> {
-                                        // e.g. /compact: Claude Code runs a command sent as a message
-                                        viewModel.sendMessage(item.command)
-                                        userSentMessageTrigger++
-                                        viewModel.clearDraft(activeDraftKey)
-                                        inputState.clearText()
-                                        focusManager.clearFocus(force = true)
-                                        keyboardController?.hide()
-                                    }
-                                    else -> {
-                                        // "/plu:" and "/plu:<plugin>:" keep the picker open for the next level
-                                        val newText = if (item.command.endsWith(":")) "$before${item.command}" else "$before${item.command} "
-                                        inputState.setTextAndPlaceCursorAtEnd(newText)
-                                    }
-                                }
-                            }
-                        )
-                    }
-
-                    // Floating File Autocomplete Suggestions when user types @
-                    val mention = mentionTrigger
-                    val atIndex = mention?.index ?: -1
-                    val atEnd = mention?.end ?: -1
-                    val isAtMentioning = mention != null
-                    val atQuery = mention?.query ?: ""
-
-                    // Nothing is loaded before an @mention: the bridge searches the project's files and folders by name
-                    // (by path when the text has a "/") once something is typed. A new keystroke (or removing the @,
-                    // sending, leaving) cancels the running search.
-                    val mentionProjectPath = activeChatProject?.path
-                    var fileSuggestions by remember { mutableStateOf<List<ai.antigem.data.files.ExplorerEntry>>(emptyList()) }
-                    LaunchedEffect(isAtMentioning, atQuery, mentionProjectPath) {
-                        if (!isAtMentioning || atQuery.isBlank() || mentionProjectPath.isNullOrBlank()) {
-                            fileSuggestions = emptyList()
-                            return@LaunchedEffect
-                        }
-                        delay(250) // wait for a pause in typing
-                        fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = fileSuggestions.isNotEmpty(),
-                        enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                        exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Surface(
-                            // TalkBack announces the list and how many it has (and again when that changes)
-                            modifier = Modifier.fillMaxWidth().semantics { paneTitle = "${L.common.files}, ${fileSuggestions.size}" },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            shadowElevation = 8.dp,
-                            tonalElevation = 6.dp
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 220.dp)
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                items(fileSuggestions, key = { file -> file.path }) { file ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp) // touch target size for accessibility
-                                            .clickable(role = Role.Button) {
-                                                // replaces only the "@query" at the cursor: text after it stays. The path
-                                                // is relative to the chat's project (the agent runs in it), not the whole
-                                                // absolute one; one outside it (shouldn't happen) stays absolute.
-                                                val root = mentionProjectPath?.trimEnd('/').orEmpty()
-                                                val shown = if (root.isNotEmpty() && file.path.startsWith("$root/")) file.path.removePrefix("$root/") else file.path
-                                                val inserted = "@$shown "
-                                                inputState.edit {
-                                                    if (atIndex in 0..atEnd && atEnd <= length) {
-                                                        replace(atIndex, atEnd, inserted)
-                                                        placeCursorBeforeCharAt(atIndex + inserted.length)
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = if (file.isDir) Icons.Default.Folder else Icons.Default.Description,
-                                            contentDescription = if (file.isDir) L.files.fileKinds.folder else null,
-                                            tint = ClaudeTerracotta,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = file.name,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = file.path,
-                                            fontSize = 11.sp,
-                                            color = Color.Gray,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Column(
-                    (if (inputExpanded) Modifier.weight(1f) else edges.measureBottom())
-                        .fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = .96f))
-                ) {
-                // Active Read Aloud Mini-Bar (Pause / Stop / Speed for both full replies and selected text)
-                ai.antigem.ui.components.ChatReadAloudBar(visible = !inputExpanded)
-
-                // Dynamic Bridge / Project / Model Initialization Banner
-                AnimatedVisibility(
-                    visible = isAgyChat && !bridgeStatusMessage.isNullOrBlank() && !inputExpanded,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 3.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.35f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(13.dp),
-                                strokeWidth = 2.dp,
-                                color = ClaudeTerracotta
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = bridgeStatusMessage ?: "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                            )
-                        }
-                    }
-                }
-
-                // Disconnection / Reconnecting Inline Banner (Compact, non-intrusive with Reconnect action)
-                AnimatedVisibility(
-                    visible = isAgyChat && (isServerOnline == false || isReconnecting) && messages.isNotEmpty() && !inputExpanded,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 3.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isReconnecting) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, if (isReconnecting) MaterialTheme.colorScheme.outline.copy(alpha = 0.2f) else MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f, fill = false)
-                            ) {
-                                if (isReconnecting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(12.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .background(MaterialTheme.colorScheme.error, CircleShape)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isReconnecting) L.chat.screen.connectingToAntigravity else L.chat.screen.antigravityDisconnected,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (isReconnecting) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onErrorContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                                )
-                            }
-                            if (!isReconnecting) {
-                                TextButton(
-                                    onClick = { viewModel.retryConnections() },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp),
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = L.common.reconnect,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Agent prompts docked above the input (both agents): permission requests, then questions
-                val dshPendingNow = viewModel.dshBackend.pendingApprovals.collectAsState().value
-                val dshOnScreen = ai.antigem.ui.dsh.isDshChatOnScreen()
-                val approvalItems = remember(pendingApprovals, claudePending, openCodePending, codexPending, isClaudeChat, isOpenCodeChat, isCodexChat, dshPendingNow, dshOnScreen) {
-                    if (dshOnScreen) {
-                        ai.antigem.ui.dsh.dshApprovalItems(dshPendingNow, viewModel.dshBackend, messages)
-                    } else if (isCodexChat) {
-                        ai.antigem.ui.codex.codexApprovalItems(codexPending, viewModel.codexBackend, messages)
-                    } else if (isOpenCodeChat) {
-                        ai.antigem.ui.opencode.openCodeApprovalItems(openCodePending, viewModel.openCodeBackend)
-                    } else if (isClaudeChat) {
-                        ai.antigem.ui.claude.claudeApprovalItems(claudePending, viewModel.claudeBackend)
-                    } else {
-                        ai.antigem.ui.agents.agyApprovalItems(
-                            pendingApprovals,
-                            onApprove = { toolCall, msgId, scope -> viewModel.approveAndExecuteTerminalTool(toolCall, msgId, scope) },
-                            onReject = { toolCall, msgId, reason -> viewModel.rejectTerminalTool(toolCall, msgId, reason) }
-                        )
-                    }
-                }
-                // keep the last requests on screen while the panel animates away
-                val lastApprovalItems = remember { arrayOf(emptyList<ai.antigem.ui.agents.ApprovalItem>()) }
-                SideEffect { if (approvalItems.isNotEmpty()) lastApprovalItems[0] = approvalItems }
-                AnimatedVisibility(
-                    visible = approvalItems.isNotEmpty(),
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    ai.antigem.ui.agents.AgentApprovalPanel(
-                        items = approvalItems.ifEmpty { lastApprovalItems[0] },
-                        onAllowAll = if (dshOnScreen) {
-                            { dshPendingNow.forEach { viewModel.dshBackend.approve(it.key) } }
-                        } else if (isCodexChat) {
-                            { codexPending.forEach { viewModel.codexBackend.approve(it.key) } }
-                        } else if (isOpenCodeChat) {
-                            { openCodePending.forEach { viewModel.openCodeBackend.replyPermission(it.id, "once") } }
-                        } else if (isClaudeChat) {
-                            { claudePending.filter { it.toolName != "ExitPlanMode" }.forEach { viewModel.claudeBackend.approveToolAlways(it.toolUseId, -1) } }
-                        } else {
-                            { viewModel.approveAllPendingTools(pendingApprovals) }
-                        },
-                        onDenyAll = if (dshOnScreen) {
-                            { dshPendingNow.forEach { viewModel.dshBackend.deny(it.key) } }
-                        } else if (isCodexChat) {
-                            { codexPending.forEach { viewModel.codexBackend.deny(it.key) } }
-                        } else if (isOpenCodeChat) {
-                            { openCodePending.forEach { viewModel.openCodeBackend.replyPermission(it.id, "reject") } }
-                        } else if (isClaudeChat) {
-                            { claudePending.forEach { viewModel.claudeBackend.rejectToolById(it.toolUseId, null) } }
-                        } else {
-                            { viewModel.rejectAllPendingTools(pendingApprovals) }
-                        }
-                    )
-                }
-
-                val pendingQuestion = remember(messages, isClaudeChat, isOpenCodeChat, isCodexChat) {
-                    ai.antigem.ui.agents.findPendingQuestion(
-                        currentConv?.agent ?: ai.antigem.domain.model.AgentKind.AGY,
-                        messages
-                    )
-                }
-                if (talkBackOn) {
-                    ChatTalkBackAnnouncer(
-                        chatKey = currentConv?.id,
-                        running = isActivelyRunning,
-                        compacting = (isClaudeChat && claudeCompacting) || (isAgyChat && agyCompacting),
-                        needsApproval = approvalItems.isNotEmpty(),
-                        hasQuestion = pendingQuestion != null,
-                        error = conversationError
-                    )
-                }
-                AnimatedVisibility(
-                    visible = pendingQuestion != null && approvalItems.isEmpty(),
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    pendingQuestion?.let { q ->
-                        ai.antigem.ui.agents.AgentQuestionPanel(
-                            question = q,
-                            onSubmit = { responses, summary -> viewModel.submitUserChoices(q.toolCall, q.messageId, responses, summary) },
-                            onSkip = { responses -> viewModel.skipUserChoices(q.toolCall, q.messageId, responses) },
-                            onCancel = { viewModel.cancelUserChoices(q.toolCall, q.messageId) }
-                        )
-                    }
-                }
-
-                // the agents' strips make room while the text box is expanded
-                if (!inputExpanded) {
-                    // Transient notices stay above the picker so the controls below it do not move.
-                    if (isClaudeChat) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = claudeStartup != null,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
-                            ai.antigem.ui.claude.ClaudeStartupNotice(claudeStartup ?: "")
-                        }
-                        if (messages.isNotEmpty() && !serverRestarting) {
-                            ai.antigem.ui.claude.ClaudeStatusBanner(
-                                state = claudeChatState,
-                                onSignIn = { showClaudeLogin = true },
-                                onSetup = openClaudeSetup,
-                                onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) },
-                                onRetry = { viewModel.claudeAccount.refreshStatus() }
-                            )
-                        }
-                    } else {
-                        AgentControlNotice(viewModel, currentConv?.agent ?: AgentKind.AGY)
-                    }
-
-                    val showAgentPicker = isFreshNewChat && newChatEmpty && voiceCallItems.isEmpty() && !isReadOnlyChat
-                    AgentControls(picker = if (showAgentPicker) newChatAgentPicker else null) {
-                        if (isClaudeChat && !isReadOnlyChat) {
-                            ai.antigem.ui.claude.ClaudeControlsStrip(
-                                viewModel.claudeBackend, viewModel.claudePrefs,
-                                subagents = chatSubagents,
-                                // like a conversation:// link: Back returns to this chat
-                                onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
-                            )
-                        }
-                        if (isOpenCodeChat) {
-                            ai.antigem.ui.opencode.OpenCodeControlsStrip(viewModel.openCodeBackend)
-                        }
-                        if (isCodexChat) {
-                            ai.antigem.ui.codex.CodexControlsStrip(viewModel.codexBackend)
-                        }
-                        if (ai.antigem.ui.local.isLocalChatOnScreen()) {
-                            ai.antigem.ui.local.LocalControlsStripOnScreen()
-                        }
-                        if (ai.antigem.ui.dsh.isDshChatOnScreen()) {
-                            ai.antigem.ui.dsh.DshControlsStripOnScreen()
-                        }
-                        // Antigravity chat: permission preset, thinking level, context window
-                        if (isAgyChat && !isReadOnlyChat) {
-                            AgyControlsStrip(
-                                viewModel = viewModel,
-                                isCloud = currentConv?.isCloud == true,
-                                hubOnline = systemConnectionState.isHubOnline,
-                                onOpenPermissionSettings = {
-                                    requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
-                                    showSettingsDialog = true
-                                },
-                                onCompact = agyCompact
-                            )
-                        }
-                    }
-
-                    // a Teams member's chat: who it is (tap opens the member's page)
-                    if (!isInFloatingWindow) {
-                        ai.antigem.ui.teams.TeamMemberStrip(vm = viewModel, chatId = currentConv?.id)
-                        ai.antigem.ui.teams.TeamChatMenuDialogs(viewModel)
-                    }
-
-                    // Jarvis chat: its command strip (mission, teams' tasks, voice replies, autopilot)
-                    if (jarvisEnabled && currentConv != null && (isJarvisTextChat || jarvisConversations.any { it.id == currentConv?.id })) {
-                        val jarvisToolsMissing = remember(messages) {
-                            messages.lastOrNull { it.role == ai.antigem.domain.model.MessageRole.ASSISTANT }?.content
-                                ?.contains(ai.antigem.data.jarvis.JarvisSkill.MCP_MISSING) == true
-                        }
-                        ai.antigem.ui.jarvis.JarvisCommandStrip(chatId = currentConv!!.id, onOpenChat = openJarvisLinkedChat, toolsMissing = jarvisToolsMissing)
-                    }
-
-                    // a minimized Antigravity voice call
-                    ai.antigem.ui.voice.AgyVoiceCallPill(
-                        agentWorking = isActivelyRunning && currentConv?.id == voiceCall.conversationId
-                    )
-
-                    // an Antigravity cloud chat: its project, web preview, run a command, the chat on the web
-                    if (isAgyChat && currentConv?.isCloud == true) {
-                        ai.antigem.ui.cloud.CloudChatStrip(
-                            projectName = cloudProjects.firstOrNull { it.id == currentConv?.cloudProjectId }?.name,
-                            onProject = { showCloudProjects = true },
-                            onPreview = {
-                                if (messages.isEmpty()) ai.antigem.ui.components.AppToastHelper.showToast(
-                                    L.chat.screen.sendTheCloudAgentAMessage, ai.antigem.ui.components.ChatToastType.INFO
-                                ) else showCloudPreview = true
-                            },
-                            onRunCommand = { showCloudRunCommand = true }
-                        )
-                    }
-                }
-
-                // a subagent's chat can only be read: a note instead of the input
-                if (isReadOnlyChat) {
-                    ai.antigem.ui.claude.ReadOnlySubagentNote(currentConv?.subagentTypeName)
-                }
-
-                if (!isReadOnlyChat) ChatInputBar(
-                    agent = currentConv?.agent ?: newChatAgent,
-                    isOnline = if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
-                        else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
-                        else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.OFFLINE && codexState != ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED && codexState != ai.antigem.data.agent.codex.CodexState.DISABLED && codexState != ai.antigem.data.agent.codex.CodexState.OUTDATED
-                        else if (isOpenCodeChat) !openCodeState.isBlocking else if (isClaudeChat) !claudeState.isBlocking else systemConnectionState.canSend,
-                    isAuth = when {
-                        needsApiModel || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen() || isOpenCodeChat -> true
-                        isCodexChat -> codexState != CodexState.SIGNED_OUT
-                        isClaudeChat -> !claudeChatState.needsSignIn
-                        else -> systemConnectionState.isAuth
-                    },
-                    needsApiModel = needsApiModel,
-                    offlineMessage = if (ai.antigem.ui.local.isLocalChatOnScreen()) L.chat.screen.downloadTheRuntimeAndAModel2
-                    else if (ai.antigem.ui.dsh.isDshChatOnScreen()) when (ai.antigem.ui.dsh.dshStateOnScreen()) {
-                        ai.antigem.data.agent.dsh.DshState.NOT_INSTALLED -> L.chat.screen.dshIsNotInstalledOnThe
-                        ai.antigem.data.agent.dsh.DshState.DISABLED, ai.antigem.data.agent.dsh.DshState.OUTDATED -> L.chat.screen.restartTheServerToUseDsh
-                        else -> L.chat.screen.theServerIsOfflineStartIt
-                    }
-                    else if (isCodexChat) when (codexState) {
-                        ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED -> L.chat.screen.codexIsNotInstalledOnThe
-                        ai.antigem.data.agent.codex.CodexState.DISABLED, ai.antigem.data.agent.codex.CodexState.OUTDATED -> L.chat.screen.restartTheServerToUseCodex
-                        else -> L.chat.screen.theServerIsOfflineStartIt
-                    } else if (isOpenCodeChat) when (openCodeState) {
-                        ai.antigem.data.agent.opencode.OpenCodeState.NOT_INSTALLED -> L.chat.screen.opencodeIsNotInstalledOnThe
-                        ai.antigem.data.agent.opencode.OpenCodeState.DISABLED, ai.antigem.data.agent.opencode.OpenCodeState.OUTDATED -> L.chat.screen.restartTheServerToUseOpencode
-                        else -> L.chat.screen.theServerIsOfflineStartIt
-                    } else if (isClaudeChat) when (claudeState) {
-                        ai.antigem.data.agent.claude.ClaudeStatus.NOT_INSTALLED -> L.chat.screen.claudeCodeIsNotInstalledSet
-                        ai.antigem.data.agent.claude.ClaudeStatus.BRIDGE_OUTDATED -> L.chat.screen.restartTheLocalServerToUse
-                        else -> L.chat.screen.theLocalServerIsOfflineStart
-                    } else if (agyNotInstalled) L.chat.screen.antigravityAgyIsNotInstalledInstall
-                    else L.chat.screen.serverIsOfflineStartTheServer,
-                    // an Antigravity model the hub groups by thinking level: the pill names the model, its Thinking chip the level
-                    selectedModel = if (isAgyChat && currentModel.groupKey.isNotBlank() && currentModel.baseName.isNotBlank() &&
-                        enabledModels.count { it.groupKey == currentModel.groupKey } > 1
-                    ) currentModel.copy(displayName = currentModel.baseName) else currentModel,
-                    quota = currentQuota,
-                    thinkingPreference = thinkingPref,
-                    textFieldState = inputState,
-                    onPasteUris = ::attachPastedUris,
-                    onOpenModelSelector = openChatModelSelector,
-                    quickModelChoices = quickModels.isNotEmpty() && !isActivelyRunning,
-                    onOpenThinkingSelector = {
-                        focusManager.clearFocus(force = true)
-                        keyboardController?.hide()
-                        showThinkingSelector = true
-                    },
-                    isStreaming = isActivelyRunning,
-                    isBackgroundActive = isBackgroundActive,
-                    onSendMessage = { text ->
-                        // dsh's "/model", "/settings"…: the app's screens
-                        if (attachments.isEmpty() && ai.antigem.ui.dsh.runDshAppCommand(text, openChatModelSelector)) {
-                            viewModel.clearDraft(activeDraftKey)
-                            inputState.clearText()
-                            inputExpanded = false
-                            return@ChatInputBar
-                        }
-                        val appCmd = if (isClaudeChat && attachments.isEmpty()) viewModel.claudeBackend.appCommand(text) else null
-                        val codexCmd = if (isCodexChat && attachments.isEmpty()) viewModel.codexBackend.appCommand(text) else null
-                        if (codexCmd != null) {
-                            handleCodexCommand(codexCmd)
-                            viewModel.clearDraft(activeDraftKey)
-                            inputState.clearText()
-                            inputExpanded = false
-                            return@ChatInputBar
-                        }
-                        if (needsApiModel && appCmd == null) {
-                            openChatModelSelector()
-                            return@ChatInputBar
-                        }
-                        // Antigravity's /context is the app's dialog (the hub has no such command)
-                        if (isAgyChat && attachments.isEmpty() && text.trim().equals("/${ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT}", ignoreCase = true) &&
-                            !ai.antigem.data.remote.SlashCommandsCache.isHubCommand(ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT)) {
-                            showAgyContext = true
-                            viewModel.clearDraft(activeDraftKey)
-                            inputState.clearText()
-                            inputExpanded = false
-                            return@ChatInputBar
-                        }
-                        val unreadable = if (isClaudeChat) attachments.filter { a ->
-                            a.isAudio || a.mimeType?.startsWith("audio/") == true || a.mimeType?.startsWith("video/") == true
-                        } else emptyList()
-                        if (unreadable.isNotEmpty()) {
-                            // Claude models cannot read audio or video: say so instead of sending a file it would reject
-                            ai.antigem.ui.components.AppToastHelper.showToast(
-                                L.chat.screen.claudeCantReadAudioOrVideo,
-                                ai.antigem.ui.components.ChatToastType.ERROR
-                            )
-                            inputState.clearText()
-                            return@ChatInputBar
-                        }
-                        if (appCmd != null) {
-                            handleClaudeCommand(appCmd)
-                        } else {
-                            if (!viewModel.sendMessage(text)) return@ChatInputBar
-                            userSentMessageTrigger++
-                        }
-                        viewModel.clearDraft(activeDraftKey)
-                        inputState.clearText()
-                        inputExpanded = false
-                    },
-                    onStopStreaming = { showStopConfirmDialog = true },
-                    attachments = attachments,
-                    isUploadingAttachment = isUploadingAttachment,
-                    attachmentProgress = attachmentProgress,
-                    onRemoveAttachment = { viewModel.removeAttachment(it) },
-                    onAddAttachment = { viewModel.addAttachment(it) },
-                    onAttachClick = { showAttachmentSelector = true },
-                    isTranscribingAudio = isTranscribingAudio,
-                    speechManager = if (isClaudeChat) viewModel.claudeVoice else if (isCodexChat || isOpenCodeChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen()) viewModel.codexVoice else viewModel.speechManager,
-                    // Claude, Codex, dsh and the on-device chat cannot take audio: a voice note becomes text
-                    voiceNotesAsText = isClaudeChat || isCodexChat || ai.antigem.ui.local.isLocalChatOnScreen() || ai.antigem.ui.dsh.isDshChatOnScreen(),
-                    // dictation everywhere (the phone or Claude turns speech into text); voice notes (audio the model
-                    // hears) only for Antigravity: Claude, Codex, OpenCode and the on-device chat take no audio
-                    voiceEnabled = true,
-                    voiceNotesEnabled = isAgyChat,
-                    cascadeId = activeConversationKey,
-                    focusRequester = chatInputFocusRequester,
-                    messageQueue = viewModel.messageQueue,
-                    queuedMessages = queuedMessages,
-                    onSendQueuedNow = { viewModel.sendQueuedNow(it) },
-                    onDeleteQueued = { viewModel.deleteQueued(it) },
-                    onStartVoiceCall = if (isAgyChat) onStartVoiceCall else null,
-                    voiceCallActive = voiceCall.active,
-                    expanded = inputExpanded,
-                    onExpandedChange = { inputExpanded = it },
-                    modifier = if (inputExpanded) Modifier.weight(1f) else Modifier
-                )
                 }
             }
         }
@@ -3935,6 +3478,7 @@ fun ChatScreen(
             ) {
                 ModalNavigationDrawer(
                     drawerState = drawerState,
+                    gesturesEnabled = drawerState.isOpen || (!selectingText && !inputExpanded),
                     // Keep TalkBack and D-pad focus out of the chat behind these panels.
                     modifier = Modifier.hiddenWhileOffscreen(!showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow)),
                     drawerContent = drawerContent
@@ -4813,7 +4357,7 @@ fun ChatScreen(
         )
     }
 
-    if (showProjectPickerDialog) {
+    if (canChooseProject && showProjectPickerDialog) {
         val currentConvPath = currentConv?.workspaceUri?.let { ai.antigem.data.remote.HostFileUri.toPath(it) }?.trimEnd('/') ?: ""
         val activeProj = if (currentConvPath.isNotBlank()) {
             usedProjects.find { ai.antigem.data.remote.HostFileUri.sameFolder(it.path, currentConvPath) }
@@ -4865,7 +4409,7 @@ fun ChatScreen(
         )
     }
 
-    if (showGitCloneDialog) {
+    if (canChooseProject && showGitCloneDialog) {
         ai.antigem.ui.components.GitCloneDialog(
             onCloned = { clonedProj ->
                 showGitCloneDialog = false
@@ -4876,7 +4420,7 @@ fun ChatScreen(
         )
     }
 
-    if (showWorkspaceFolderBrowserDialog) {
+    if (canChooseProject && showWorkspaceFolderBrowserDialog) {
         ai.antigem.ui.files.FileExplorerDialog(
             stateKey = "chat_workspace",
             title = L.chat.screen.chooseTheChatsProjectFolder,

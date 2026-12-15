@@ -1,5 +1,6 @@
 package ai.antigem.ui.netcap
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.theme.pageWallpaper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -407,7 +408,7 @@ private fun HomeMenu() {
     var confirmClear by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Outlined.MoreVert, L.common.more, tint = AppColors.onBackground) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(L.netcap.ui.sessions) }, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) },
                 onClick = { open = false; host.navigate(NetDest.Sessions) })
             DropdownMenuItem(text = { Text(L.netcap.ui.newSession) }, leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null) },

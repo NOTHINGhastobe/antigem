@@ -1,5 +1,6 @@
 package ai.antigem.ui.jarvis
 
+import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
@@ -214,7 +215,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             val label = models.firstOrNull { it.id == modelId }?.let { it.displayName.ifBlank { it.id } } ?: L.jarvis.settings.defaultModel
                             Text(L.jarvis.settings.modelLabel(label))
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text(L.jarvis.settings.defaultModel) }, onClick = { P.modelId.set(""); menu = false })
                             models.forEach { m ->
                                 DropdownMenuItem(text = { Text(m.displayName.ifBlank { m.id }) }, onClick = { P.modelId.set(m.id); menu = false })
@@ -627,7 +628,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         LaunchedEffect(Unit) { voices = runCatching { JarvisVoice.deviceVoices() }.getOrDefault(emptyList()) }
                         Box {
                             OutlinedButton(onClick = { menu = true }) { Text(L.jarvis.settings.voiceValue((voices.firstOrNull { it.first == voice }?.second ?: L.jarvis.settings.systemDefault))) }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text(L.jarvis.settings.systemDefault) }, onClick = { P.ttsVoice.set(""); menu = false })
                                 voices.take(80).forEach { (id, label) ->
                                     DropdownMenuItem(text = { Text(label, fontSize = 13.sp) }, onClick = { P.ttsVoice.set(id); menu = false })
@@ -1140,7 +1141,7 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
                             if (img != null) androidx.compose.foundation.Image(img, label(slot), Modifier.fillMaxSize())
                             else Text("+", fontSize = 20.sp, color = Color.White.copy(alpha = 0.5f))
                         }
-                        DropdownMenu(expanded = menuFor == slot, onDismissRequest = { menuFor = null }) {
+                        AppDropdownMenu(expanded = menuFor == slot, onDismissRequest = { menuFor = null }) {
                             DropdownMenuItem(text = { Text(L.common.change) }, onClick = { menuFor = null; pick(slot) })
                             DropdownMenuItem(text = { Text(L.jarvis.settings.avatarAdjust) }, onClick = {
                                 menuFor = null

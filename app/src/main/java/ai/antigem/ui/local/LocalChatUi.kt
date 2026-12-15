@@ -1,5 +1,6 @@
 package ai.antigem.ui.local
 
+import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +63,6 @@ import ai.antigem.data.localllm.LocalLlmModel
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.claude.ClaudePickerSheet
-import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.claude.PickerOption
 import ai.antigem.ui.components.LocalAccent
 import ai.antigem.i18n.L
@@ -106,38 +106,29 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     var settingsSheet by remember { mutableStateOf(false) }
     var confirmCompact by remember { mutableStateOf(false) }
 
-    // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (ctx > 0) {
-                val f = (used.toFloat() / ctx).coerceIn(0f, 1f)
-                ControlChip(
-                    text = "${short(used)} / ${short(ctx)} · ${(f * 100).toInt()}%",
-                    icon = Icons.Outlined.DataUsage,
-                    color = levelColor(f, settings.compactAtPercent / 100f),
-                    highlighted = f >= settings.compactAtPercent / 100f - 0.1f,
-                    onClick = { contextSheet = true }
-                )
+    val fraction = if (ctx > 0) (used.toFloat() / ctx).coerceIn(0f, 1f) else 0f
+    val nearLimit = ctx > 0 && fraction >= settings.compactAtPercent / 100f - 0.1f
+    AgentControlMenu(
+        AgentKind.LOCAL,
+        indicator = if (nearLimit) levelColor(fraction, settings.compactAtPercent / 100f) else null,
+        status = if (ctx > 0) "${L.local.chatUi.context} ${(fraction * 100).toInt()}%" else null
+    ) {
+        if (model?.thinking == true) {
+            Toggle(L.local.chatUi.thinking, Icons.Outlined.Lightbulb, settings.thinking) { enabled ->
+                backend.prefs.update { it.copy(thinking = enabled) }
             }
-            if (messages.size > 1) {
-                ControlChip(
-                    text = L.local.chatUi.compact,
-                    icon = Icons.Outlined.Compress,
-                    onClick = if (streaming) null else ({ confirmCompact = true })
-                )
-            }
-            if (model?.thinking == true) {
-                ControlChip(
-                    text = if (settings.thinking) L.local.chatUi.thinking else L.local.chatUi.noThinking,
-                    icon = Icons.Outlined.Lightbulb,
-                    color = if (settings.thinking) LocalAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    highlighted = settings.thinking,
-                    onClick = { backend.prefs.update { it.copy(thinking = !it.thinking) } }
-                )
-            }
-            ControlChip(text = L.local.chatUi.settings, icon = Icons.Outlined.Tune, onClick = { settingsSheet = true })
-            ai.antigem.ui.chat.PromptsChip()
         }
+        if (ctx > 0) {
+            Action(
+                L.local.chatUi.context, Icons.Outlined.DataUsage,
+                "${short(used)} / ${short(ctx)} · ${(fraction * 100).toInt()}%",
+                levelColor(fraction, settings.compactAtPercent / 100f)
+            ) { contextSheet = true }
+        }
+        if (messages.size > 1) {
+            Action(L.local.chatUi.compact, Icons.Outlined.Compress, enabled = !streaming) { confirmCompact = true }
+        }
+        Action(L.local.chatUi.settings, Icons.Outlined.Tune) { settingsSheet = true }
     }
 
     if (contextSheet) {
