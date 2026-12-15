@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -149,6 +150,9 @@ fun ControlChip(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null
 ) {
+    // Chat tools have a glyph. Text-only choices in Claude settings keep their selected pill.
+    val flat = icon != null && !ai.antigem.theme.hasThemeWallpaper()
+    val tint = if (flat) lerp(color, MaterialTheme.colorScheme.onSurface, if (highlighted) .32f else .17f) else color
     Surface(
         // TalkBack on: a tappable chip is at least 48dp (nothing changes otherwise)
         modifier = modifier.a11yMinTouchTarget(LocalTalkBackOn.current && (onClick != null || onLongClick != null)).clip(RoundedCornerShape(14.dp)).then(
@@ -165,15 +169,15 @@ fun ControlChip(
         shape = RoundedCornerShape(14.dp),
         // the tint mixed onto the background, solid: over a theme's wallpaper a see-through tint let the picture
         // show through and the chip's text got hard to read (OpenCode's green Thinking chip on Mountain Mist)
-        color = if (highlighted) color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background,
-        border = BorderStroke(1.dp, if (highlighted) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+        color = if (flat) Color.Transparent else if (highlighted) color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background,
+        border = if (flat) null else BorderStroke(1.dp, if (highlighted) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
     ) {
-        Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = if (flat) 7.dp else 9.dp, vertical = if (flat) 7.dp else 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, tint = color, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(4.dp))
+                Icon(icon, null, tint = tint, modifier = Modifier.size(if (flat) 15.dp else 13.dp))
+                Spacer(Modifier.width(5.dp))
             }
-            Text(text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+            Text(text, fontSize = if (flat) 12.sp else 11.5.sp, fontWeight = if (flat) FontWeight.Medium else FontWeight.SemiBold, color = tint, maxLines = 1)
         }
     }
 }

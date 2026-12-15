@@ -1,5 +1,7 @@
 package ai.antigem.ui.claude
 
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import ai.antigem.ui.components.ChatPickerSheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -43,7 +45,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -303,6 +304,8 @@ fun ClaudeModelSheet(
     val groupOverrides by ModelGroupPrefs.overrides(QuotaAgent.CLAUDE).collectAsState()
     val pillWindow by ModelGroupPrefs.pillWindow(QuotaAgent.CLAUDE).collectAsState()
     var editingGroups by remember { mutableStateOf(false) }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     // the provider chip last picked; null until one is picked (the Claude plan is shown then)
     var providerFilter by remember { mutableStateOf(backend.pickerProvider()) }
     // plan limits as groups: "All models" (5h + 7d) and one per model with its own weekly share (Fable)
@@ -315,20 +318,17 @@ fun ClaudeModelSheet(
         backend.refreshProviders()
     }
 
-    ModalBottomSheet(
+    ChatPickerSheet(
         onDismissRequest = onDismiss,
         // full height while TalkBack is on (half height as before otherwise)
-        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack(),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack()
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 22.dp).navigationBarsPadding()
         ) {
             // Claude's own models need the Claude login; the providers' models only their key
             val signedOut = accountState == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT
-            val rows = when {
+            val allRows = when {
                 signedOut || apiModelsOnly -> emptyList()
                 models.isNotEmpty() -> models.map { Triple(it.value, it.displayName.ifBlank { it.value }, it.description) }
                 else -> fallback.filter { ClaudeChatBackend.providerOf(it.id).isEmpty() }.map { Triple(it.id, it.displayName, it.description) }
@@ -339,8 +339,8 @@ fun ClaudeModelSheet(
             // provider chips once a custom provider has models: All, the Claude plan, then each provider. The last one
             // picked comes back; one that is gone falls back to the Claude plan (All while signed out of Claude)
             val chips = if (customSections.isEmpty()) emptyList() else buildList {
-                add(ai.antigem.ui.models.ProviderChip(FILTER_ALL, L.models.providerFilter.all, rows.size + customCount))
-                if (!apiModelsOnly) add(ai.antigem.ui.models.ProviderChip(FILTER_PLAN, L.common.claude, rows.size, ClaudeChatBackend.providerOf(selected).isEmpty()))
+                add(ai.antigem.ui.models.ProviderChip(FILTER_ALL, L.models.providerFilter.all, allRows.size + customCount))
+                if (!apiModelsOnly) add(ai.antigem.ui.models.ProviderChip(FILTER_PLAN, L.common.claude, allRows.size, ClaudeChatBackend.providerOf(selected).isEmpty()))
                 customSections.forEach { p ->
                     add(ai.antigem.ui.models.ProviderChip("@${p.id}", p.name, p.models.size, ClaudeChatBackend.providerOf(selected) == p.id))
                 }
@@ -363,7 +363,7 @@ fun ClaudeModelSheet(
                 AgentKind.CLAUDE,
                 L.common.selectModel,
                 when {
-                    rows.size + customCount > 0 -> "${rows.size + customCount} models"
+                    allRows.size + customCount > 0 -> "${allRows.size + customCount} models"
                     refreshing -> L.claude.chatControls.loadingModels
                     else -> L.claude.chatControls.noModelsLoaded
                 },
@@ -374,10 +374,26 @@ fun ClaudeModelSheet(
                     backend.refreshInfo(force = true)
                     account.refreshUsage(force = true, recheckSignIn = true)
                 },
-                actions = if (quotaGroups.size > 1 && rows.isNotEmpty() && showPlan) {
+                actions = if (quotaGroups.size > 1 && allRows.isNotEmpty() && showPlan) {
                     { ai.antigem.ui.models.EditGroupsAction(editingGroups, ClaudeAccent) { editingGroups = !editingGroups } }
                 } else null
             )
+            if (allRows.size + customCount > 1 || query.isNotEmpty()) {
+                ai.antigem.ui.models.ModelSearch(search)
+            }
+            val term = query.trim()
+            val rows = allRows.filter { (id, name, desc) ->
+                term.isEmpty() || id.contains(term, true) || name.contains(term, true) || desc.contains(term, true)
+            }
+            val matches = shownCustom.mapNotNull { provider ->
+                val found = provider.models.filter { m ->
+                    term.isEmpty() || provider.name.contains(term, true) || m.id.contains(term, true) || m.name?.contains(term, true) == true
+                }
+                if (found.isEmpty()) null else provider to found
+            }
+            if (term.isNotEmpty() && (!showPlan || rows.isEmpty()) && matches.isEmpty()) {
+                ai.antigem.ui.models.NoModelMatches()
+            }
             active?.let {
                 Text(
                     L.claude.chatControls.thisChatIsRunningValue(it),
@@ -418,7 +434,7 @@ fun ClaudeModelSheet(
                         if (isRunning) {
                             android.widget.Toast.makeText(
                                 context,
-                                "Wait for the reply to finish or stop it to switch models",
+                                L.models.modelSelectorBottom.waitForReply,
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         } else {
@@ -428,12 +444,12 @@ fun ClaudeModelSheet(
                     },
                     enabled = groupControl == null,
                     shape = RoundedCornerShape(14.dp),
-                    color = cardColor,
-                    border = BorderStroke(if (isSel) 1.5.dp else 1.dp, if (isSel) accent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)),
+                    color = if (isSel) accent.copy(alpha = .11f) else Color.Transparent,
+                    border = if (isSel) BorderStroke(1.dp, accent.copy(alpha = .32f)) else null,
                     // TalkBack: "Selected" / "Not selected"
                     modifier = Modifier.fillMaxWidth().semantics { this.selected = isSel }
                 ) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(name, fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp)
@@ -457,7 +473,7 @@ fun ClaudeModelSheet(
                 }
             }
 
-            if (showPlan) {
+            if (showPlan && (term.isEmpty() || rows.isNotEmpty())) {
                 if (planGroups.isEmpty() || signedOut) {
                     SheetSectionLabel(if (customSections.isEmpty()) L.claude.chatControls.model else L.common.claude, trailing = if (customSections.isEmpty()) null else L.claude.chatControls.yourClaudePlan)
                 }
@@ -526,10 +542,10 @@ fun ClaudeModelSheet(
             }
 
             // one section per custom provider (Settings → Claude Code → Custom providers), or the picked one
-            shownCustom.forEach { p ->
+            matches.forEach { (p, found) ->
                 SheetSectionLabel(p.name, trailing = L.claude.chatControls.customProvider)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    p.models.forEach { m ->
+                    found.forEach { m ->
                         val ctxLabel = m.contextLabel(p)
                         ModelRow(
                             "@${p.id}/${m.id}",

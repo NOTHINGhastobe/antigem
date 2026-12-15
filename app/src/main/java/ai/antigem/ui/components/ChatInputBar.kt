@@ -23,7 +23,6 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
-import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +58,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -186,6 +186,7 @@ private fun Modifier.pastedFilesReceiver(onUris: (List<Uri>) -> Unit): Modifier 
 @Composable
 fun ChatInputBar(
     selectedModel: AiModel,
+    agent: ai.antigem.domain.model.AgentKind,
     quota: ModelQuota?,
     thinkingPreference: ThinkingPreference,
     /** The typed text; the keyboard edits it directly, so typing never waits on the screen redrawing. */
@@ -250,7 +251,6 @@ fun ChatInputBar(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val coroutineScope = rememberCoroutineScope()
-    val isDark = isAppInDarkTheme()
 
     // Audio recording & Speech-to-Text state
     var recordMode by remember { mutableStateOf(AudioRecordMode.VOICE_NOTE) }
@@ -670,7 +670,7 @@ fun ChatInputBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)
         ) {
             if (messageQueue != null && appQueue != null) {
                 AppQueueCard(messageQueue, appQueue, queueEnabled)
@@ -682,19 +682,15 @@ fun ChatInputBar(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            // Claude-style unified rounded input card
-            val cardColor = AppColors.card
+            val lens = RoundedCornerShape(26.dp)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (expanded) Modifier.weight(1f) else Modifier),
-                shape = RoundedCornerShape(24.dp),
-                color = if (hasThemeWallpaper()) cardColor.copy(alpha = cardColor.alpha * 0.72f) else cardColor,
-                contentColor = contentColorFor(cardColor),
-                border = BorderStroke(
-                    1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                )
+                    .then(if (expanded) Modifier.weight(1f) else Modifier)
+                    .chatGlass(lens, ChatSurface.COMPOSER),
+                shape = lens,
+                color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 if (isRecordingAudio) {
                     val infiniteTransition = rememberInfiniteTransition(label = "recPulse")
@@ -986,9 +982,9 @@ fun ChatInputBar(
                         state = textFieldState,
                         placeholder = {
                             Text(
-                                text = L.components.chatInputBar.replyToValue(selectedModel.displayName.split(" ").firstOrNull() ?: L.components.chatInputBar.gemini),
+                                text = L.components.chatInputBar.replyToValue(agent.label()),
                                 fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
                             )
                         },
                         modifier = Modifier
@@ -996,7 +992,7 @@ fun ChatInputBar(
                             .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
                             .focusRequester(focusRequester)
                             .then(pasteReceiver)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                            .padding(horizontal = 3.dp),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
                             unfocusedContainerColor = Color.Transparent,
@@ -1267,105 +1263,63 @@ fun ChatInputBar(
                     }
 
                     // 3. Bottom Action Row: [+] [Model Chip] ... [Voice / Send / Stop Button]
+                    // A single action strip. Give the model all remaining width and drop
+                    // its decorative sparkle first on narrow phones or with large text.
+                    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
+                    val buttonSize = if (narrow && !talkBackOn) 40.dp else 48.dp
+                    val actionColor = lerp(AppColors.onBackground, AppColors.primary, .19f)
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 4.dp, end = 4.dp, bottom = 2.dp, top = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp).padding(bottom = 4.dp)
+                            .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // [+] Attachment Button
-                        Surface(
-                            onClick = onAttachClick,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.background,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Add,
-                                    contentDescription = L.components.chatInputBar.addAttachments,
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                        IconButton(onClick = onAttachClick, modifier = Modifier.size(buttonSize)) {
+                            Icon(Icons.Outlined.Add, L.components.chatInputBar.addAttachments,
+                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                         }
-
-                        // Middle Area: Model Selector Pill (takes up to 100% of the available space between [+] and right actions)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.CenterStart
+                        Surface(
+                            onClick = {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                onOpenModelSelector()
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.Transparent
                         ) {
-                            Surface(
-                                onClick = {
-                                    focusManager.clearFocus(force = true)
-                                    keyboardController?.hide()
-                                    onOpenModelSelector()
-                                },
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.background,
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                            Row(Modifier.padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (!narrow && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.12f) {
+                                    Icon(Icons.Outlined.AutoAwesome, null, tint = familyColor, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                }
+                                Text(
+                                    text = selectedModel.displayName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = familyColor,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                val left = quota?.pillRemaining
+                                val pctText = quota?.pillText
+                                if (left != null && pctText != null) {
+                                    Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = selectedModel.displayName,
-                                        fontSize = 12.sp,
+                                        if (quota.pillIsWeekly) "7d $pctText" else pctText,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = lerp(ai.antigem.ui.models.quotaLeftColor(left), AppColors.onBackground, .22f),
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-
-                                    // 5h or 7d share left (picked in the model sheet; 7d when the model has no 5h limit)
-                                    val left = quota?.pillRemaining
-                                    val pctText = quota?.pillText
-                                    if (left != null && pctText != null) {
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        // same colour as the model picker's meter for this limit
-                                        val badgeColor = ai.antigem.ui.models.quotaLeftColor(left)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(badgeColor.copy(alpha = 0.15f))
-                                                // TalkBack: "48.8% left" / "75% left this week" instead of "7 d 75%"
-                                                .clearAndSetSemantics {
-                                                    contentDescription = if (quota?.pillIsWeekly == true) L.components.a11y.quotaLeftWeekly(pctText) else L.components.a11y.quotaLeft(pctText)
-                                                }
-                                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(
-                                                text = if (quota?.pillIsWeekly == true) "7d $pctText" else pctText,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = badgeColor
-                                            )
+                                        modifier = Modifier.clearAndSetSemantics {
+                                            contentDescription = if (quota.pillIsWeekly) L.components.a11y.quotaLeftWeekly(pctText)
+                                                else L.components.a11y.quotaLeft(pctText)
                                         }
-                                    }
-
-                                    Spacer(modifier = Modifier.width(2.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = L.components.chatInputBar.switchModel,
-                                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
+                                Spacer(Modifier.width(3.dp))
+                                Icon(Icons.Default.KeyboardArrowDown, L.components.chatInputBar.switchModel,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
                             }
                         }
 
@@ -1374,13 +1328,9 @@ fun ChatInputBar(
                             Surface(
                                 onClick = onStartVoiceCall,
                                 shape = CircleShape,
-                                color = if (voiceCallActive) GeminiBlue else MaterialTheme.colorScheme.background,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (voiceCallActive) GeminiBlue else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                ),
+                                color = if (voiceCallActive) GeminiBlue else Color.Transparent,
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(buttonSize)
                                     .then(if (voiceCallActive) Modifier.semantics { stateDescription = L.common.active } else Modifier)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -1392,7 +1342,6 @@ fun ChatInputBar(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
                         }
 
                         // Dedicated Speech-to-Text Live Dictation Button (AGY Hub)
@@ -1406,13 +1355,9 @@ fun ChatInputBar(
                                     }
                                 },
                                 shape = CircleShape,
-                                color = if (isLiveDictating) GeminiBlue.copy(alpha = 0.15f) else MaterialTheme.colorScheme.background,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isLiveDictating) GeminiBlue.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                ),
+                                color = if (isLiveDictating) GeminiBlue.copy(alpha = 0.15f) else Color.Transparent,
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(buttonSize)
                                     .then(if (isLiveDictating) Modifier.semantics { stateDescription = L.common.active } else Modifier)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -1424,9 +1369,9 @@ fun ChatInputBar(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
                         }
 
+                        Spacer(Modifier.width(4.dp))
                         // Keep Stop accessible while composing a follow-up.
                         if (isStreaming && (!canSend || addingToQueue)) {
                             Surface(
@@ -1445,11 +1390,12 @@ fun ChatInputBar(
                                 }
                             }
                         }
+                        if (isStreaming && canSend && addingToQueue) Spacer(Modifier.width(8.dp))
                         if (canSend) {
                             // can't send yet (signed out, offline, attachments loading): the same faint circle as the inactive
                             // Send, so the arrow (textSecondary) stays visible; it used to be textSecondary on textSecondary
                             val sendBlocked = needsApiModel || !isAuth || !isOnline || attachmentsBusy
-                            val sendBtnColor = if (sendBlocked) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else if (isBackgroundActive) ai.antigem.theme.AppColors.warning else ClaudeTerracotta
+                            val sendBtnColor = if (sendBlocked) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else if (isBackgroundActive) ai.antigem.theme.AppColors.warning else actionColor
                             val sendStateDesc = when {
                                 needsApiModel -> L.chat.screen.chooseApiModel
                                 !isAuth -> L.common.needsSignIn
@@ -1482,7 +1428,7 @@ fun ChatInputBar(
                                     Icon(
                                         imageVector = if (addingToQueue) Icons.AutoMirrored.Filled.PlaylistAdd else Icons.Default.ArrowUpward,
                                         contentDescription = if (addingToQueue) L.queue.add else L.common.send,
-                                        tint = if (sendBlocked) ai.antigem.theme.AppColors.textSecondary else if (isBackgroundActive) ai.antigem.theme.AppColors.onBackground else Color.White,
+                                        tint = if (sendBlocked) ai.antigem.theme.AppColors.textSecondary else if (isBackgroundActive) ai.antigem.theme.AppColors.onBackground else AppColors.background,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -1509,8 +1455,8 @@ fun ChatInputBar(
                             }
                         } else {
                             // Claude-style Microphone Voice Recorder Button
-                            val voiceBgColor = ai.antigem.theme.AppColors.onBackground
-                            val voiceIconColor = ai.antigem.theme.AppColors.background
+                            val voiceBgColor = actionColor
+                            val voiceIconColor = AppColors.background
 
                             Surface(
                                 onClick = {
@@ -1536,6 +1482,7 @@ fun ChatInputBar(
                                 }
                             }
                         }
+                        Spacer(Modifier.width(5.dp))
                     }
                 }
             }

@@ -2,7 +2,7 @@ package ai.antigem.ui.drawer
 
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
-import ai.antigem.theme.ClaudeTerracotta
+import ai.antigem.theme.ModernUi
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
@@ -13,29 +13,34 @@ import ai.antigem.ui.jarvis.JarvisBotIcon
 import ai.antigem.ui.teams.TeamsAccent
 import ai.antigem.ui.teams.TeamsEmblemIcon
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,48 +60,61 @@ internal fun ChatHistoryFilters(
     teamsHasUnread: Boolean = false,
     onSelectTeams: () -> Unit = {}
 ) {
+    // Filter icons and repeated session labels have independent appearance preferences.
+    val mono = ModernUi.monochromeFilters
+    val neutral = if (MaterialTheme.colorScheme.surface.luminance() < .2f) Color.White else Color.Black
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         ChatFilterIcon(
             label = L.drawer.chatHistoryDrawer.allChats,
             selected = !jarvisSelected && !teamsSelected && selectedAgent == null,
-            accent = ClaudeTerracotta,
+            accent = if (mono) neutral else MaterialTheme.colorScheme.primary,
             onClick = { onSelectAgent(null) }
         ) {
-            Icon(Icons.Outlined.Forum, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+            Text(
+                L.drawer.chatHistoryDrawer.all,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                color = if (mono) neutral else MaterialTheme.colorScheme.onSurface,
+                fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+            )
         }
         agents.forEach { agent ->
             ChatFilterIcon(
                 label = agent.label(),
                 selected = !jarvisSelected && !teamsSelected && selectedAgent == agent,
-                accent = agent.accent(),
+                accent = if (mono) neutral else agent.accent(),
                 onClick = { onSelectAgent(agent) }
-            ) { background ->
-                AgentLogo(agent, Modifier.size(19.dp), background = background)
+            ) {
+                AgentLogo(agent, Modifier.size(18.dp), monochrome = mono)
             }
         }
         if (jarvisEnabled) {
             ChatFilterIcon(
                 label = L.common.jarvis,
                 selected = jarvisSelected,
-                accent = Cyan,
+                accent = if (mono) neutral else Cyan,
                 onClick = onSelectJarvis
             ) {
-                JarvisBotIcon(19.dp)
+                // Jarvis can use a custom picture that ignores the robot's tint.
+                val icon = if (mono) {
+                    val grey = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+                    Modifier.graphicsLayer { colorFilter = grey }
+                } else Modifier
+                JarvisBotIcon(19.dp, modifier = icon)
             }
         }
         if (teamsEnabled) {
             ChatFilterIcon(
                 label = L.common.teams,
                 selected = teamsSelected,
-                accent = TeamsAccent,
+                accent = if (mono) neutral else TeamsAccent,
                 badgeDot = teamsHasUnread && !teamsSelected,
                 onClick = onSelectTeams
             ) {
-                TeamsEmblemIcon(19.dp, TeamsAccent)
+                TeamsEmblemIcon(18.dp, if (mono) neutral else TeamsAccent)
             }
         }
     }
@@ -109,22 +127,26 @@ private fun ChatFilterIcon(
     accent: Color,
     badgeDot: Boolean = false,
     onClick: () -> Unit,
-    icon: @Composable (background: Color) -> Unit
+    icon: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(10.dp)
-    val fill = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent
     Box(
         modifier = Modifier
             .a11yMinTouchTarget(LocalTalkBackOn.current)
-            .size(34.dp)
-            .clip(shape)
-            .background(fill)
-            .then(if (selected) Modifier.border(1.dp, accent, shape) else Modifier)
+            .sizeIn(minWidth = 36.dp, minHeight = 34.dp)
+            .clip(RoundedCornerShape(10.dp))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
-        icon(fill.compositeOver(MaterialTheme.colorScheme.surface))
+        icon()
+        if (selected) {
+            Spacer(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+                    .size(width = 16.dp, height = 2.dp)
+                    .background(accent, CircleShape)
+            )
+        }
         if (badgeDot) {
             Box(
                 modifier = Modifier

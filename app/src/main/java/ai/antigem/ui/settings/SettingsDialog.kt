@@ -2426,6 +2426,8 @@ private fun AppearanceSubScreen(
             }
         }
 
+        ModernUiCard(cardBg, cardBorder)
+
         // Jump-to-bottom button: single compact row opening its customization dialog
         JumpButtonSettingRow(cardBg = cardBg, cardBorder = cardBorder)
 

@@ -1,7 +1,12 @@
 package ai.antigem.ui.models
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import ai.antigem.ui.components.ChatPickerSheet
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,17 +31,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,14 +65,15 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.components.AgyAccent
+import ai.antigem.ui.components.LocalTalkBackOn
+import ai.antigem.ui.components.a11yMinTouchTarget
 import ai.antigem.ui.components.ClaudeAccent
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 
 /**
  * Antigravity's model picker, laid out like Claude Code's and OpenCode's: one section per quota group with its
- * 5h / 7d share left on top, then its models, each with a Low / Medium / High selector. The pencil turns on group
+ * 5h / 7d share left on top. A single thinking control follows the current model. The pencil turns on group
  * editing, where any model can be moved to another group (kept on this device, wins over the automatic match).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,13 +94,24 @@ fun ModelSelectorBottomSheet(
     val overrides by ModelGroupPrefs.overrides(QuotaAgent.AGY).collectAsState()
     val pillWindow by ModelGroupPrefs.pillWindow(QuotaAgent.AGY).collectAsState()
     var editing by remember { mutableStateOf(false) }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
+    val pick: (String, Boolean) -> Unit = { id, dismiss ->
+        if (isRunning) {
+            android.widget.Toast.makeText(context, L.models.modelSelectorBottom.waitForReply, android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            onSelectModel(id)
+            if (dismiss) onDismiss()
+        }
+    }
 
     val groups = remember(quotaSummary) { AgyQuotaGroups.groups(quotaSummary) }
     val families = remember(availableModels) { groupModelsByBaseName(availableModels) }
-    // the open chat's thinking level ("high"): picking another model keeps it when that model has it
-    val currentLevel = remember(availableModels, selectedModelId) {
-        availableModels.firstOrNull { it.id == selectedModelId }?.let { m -> m.levelKey.ifBlank { m.tier.orEmpty() } }.orEmpty()
+    val current = remember(families, selectedModelId) {
+        families.firstOrNull { family -> family.variants.any { it.model.id == selectedModelId } }
     }
+    val active = current?.variants?.firstOrNull { it.model.id == selectedModelId }
+    val currentLevel = active?.let { it.model.levelKey.ifBlank { it.tierLabel } }.orEmpty()
     val sections = remember(groups, families, overrides) {
         if (groups.isEmpty()) {
             listOf(AgySection(null, families))
@@ -108,51 +121,41 @@ fun ModelSelectorBottomSheet(
                 listOfNotNull(byGroup[null]?.let { AgySection(null, it) })
         }
     }
-    // the status bar's height, read once: it does not change while the sheet moves
+    val shown = remember(sections, query) {
+        val term = query.trim()
+        if (term.isEmpty()) sections else sections.mapNotNull { section ->
+            val matches = if (section.group?.title?.contains(term, true) == true) section.families
+                else section.families.filter { it.matchesSearch(term) }
+            if (matches.isEmpty()) null else section.copy(families = matches)
+        }
+    }
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    // opens at half height like the Claude Code picker; swipe up (or scroll the list) for the full list.
-    // Full height while TalkBack is on (a half-open sheet needs a two-finger drag there).
-    val sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack()
-    val scope = rememberCoroutineScope()
-
-    ModalBottomSheet(
+    ChatPickerSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         // The default top inset grows as the sheet's edge enters the status bar, which makes the sheet taller and so
         // moves its resting point: a fast fling then bounced it up and down without end. Instead the sheet's height
         // never depends on its position: no top inset, and at most the height that ends right below the status bar.
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
-      // Back closes the picker in one press. Pulled up to full height, Material3 would first drop it to half height,
-      // so it took two presses; at half height its own handler already closes it (with the back-gesture animation).
-      BackHandler(enabled = sheetState.currentValue == SheetValue.Expanded) {
-          scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-      }
       BoxWithConstraints(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth()
                 .heightIn(max = (maxHeight - statusBarTop).coerceAtLeast(0.dp))
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp)
                 .navigationBarsPadding()
         ) {
             AgentSheetHeader(
                 AgentKind.AGY,
                 title = L.common.selectModel,
-                detail = if (availableModels.isNotEmpty()) "${availableModels.size} models" else L.models.modelSelectorBottom.noModelsLoaded,
+                detail = if (availableModels.isNotEmpty()) L.models.quotaGroupUi.countModels(families.size) else L.models.modelSelectorBottom.noModelsLoaded,
                 refreshing = isRefreshing,
                 onRefresh = onRefresh,
                 actions = if (groups.size > 1) ({ EditGroupsAction(editing, AgyAccent) { editing = !editing } }) else null
             )
-            when {
-                editing -> EditGroupsBanner(AgyAccent) { editing = false }
-                groups.any { it.fiveHour != null } ->
-                    PillWindowRow(pillWindow, AgyAccent) { ModelGroupPrefs.setPillWindow(QuotaAgent.AGY, it) }
+            if (families.size > 1 || query.isNotEmpty()) {
+                ModelSearch(search)
             }
-
             if (availableModels.isEmpty()) {
                 NoModelsCard()
             } else {
@@ -161,7 +164,23 @@ fun ModelSelectorBottomSheet(
                     Modifier.fillMaxWidth().weight(1f, fill = false),
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
-                    sections.forEach { section ->
+                    // Keep the tools scrollable with the list on short screens and above the IME.
+                    if (editing) {
+                        item("edit") { EditGroupsBanner(AgyAccent) { editing = false } }
+                    } else {
+                        if (current != null && current.variants.size > 1) {
+                            item("levels") {
+                                ThinkingLevels(current.variants, selectedModelId) { pick(it, false) }
+                            }
+                        }
+                        if (groups.any { it.fiveHour != null }) {
+                            item("window") {
+                                PillWindowRow(pillWindow, AgyAccent) { ModelGroupPrefs.setPillWindow(QuotaAgent.AGY, it) }
+                            }
+                        }
+                    }
+                    if (shown.isEmpty()) item("empty") { NoModelMatches() }
+                    shown.forEach { section ->
                         val accent = section.group?.let(::agyGroupColor) ?: AgyAccent
                         item(key = "h_${section.group?.id ?: "_none"}") {
                             QuotaGroupHeader(
@@ -192,19 +211,8 @@ fun ModelSelectorBottomSheet(
                                         )
                                     }
                                 } else null,
-                                onSelect = { id ->
-                                    if (isRunning) {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "Wait for the reply to finish or stop it to switch models",
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else {
-                                        onSelectModel(id)
-                                        onDismiss()
-                                    }
-                                },
-                                modifier = Modifier.padding(vertical = 3.dp).animateItem()
+                                onSelect = { pick(it, true) },
+                                modifier = Modifier.padding(vertical = 1.dp).animateItem()
                             )
                         }
                     }
@@ -244,10 +252,42 @@ private fun NoModelsCard() {
     }
 }
 
-/**
- * One model as a card, styled like the Claude Code picker's rows. Its thinking levels are listed; the level itself is
- * picked with the chat's Thinking chip.
- */
+@Composable
+private fun ThinkingLevels(variants: List<ModelVariant>, selectedId: String, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(L.common.thinking, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .055f))
+                .padding(3.dp).selectableGroup()
+        ) {
+            variants.forEach { variant ->
+                val chosen = selectedId == variant.model.id
+                val color = MaterialTheme.colorScheme.primary
+                Box(
+                    Modifier.clip(RoundedCornerShape(9.dp))
+                        .background(if (chosen) color.copy(alpha = .16f) else Color.Transparent)
+                        .selectable(selected = chosen, role = Role.RadioButton) {
+                            if (!chosen) onPick(variant.model.id)
+                        }
+                        .a11yMinTouchTarget(LocalTalkBackOn.current)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        levelName(variant).ifBlank { variant.model.displayName }, fontSize = 12.sp,
+                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AgyModelCard(
     family: SubGroupedModel,
@@ -259,29 +299,25 @@ private fun AgyModelCard(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val variants = remember(family) { family.variants.sortedBy { tierRank(it.tierLabel) } }
-    val active = variants.firstOrNull { it.model.id == selectedModelId }
-    val isActive = active != null
-    val borderColor by animateColorAsState(
-        if (isActive) accent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
-        label = "model_card_border"
-    )
+    val isActive = family.variants.any { it.model.id == selectedModelId }
+    val target = family.pickVariant(selectedModelId, currentLevel)
+    val fallback = !isActive && family.variants.size > 1 && variantWithLevel(family.variants, currentLevel) == null
     Surface(
-        onClick = { onSelect((active ?: variantWithLevel(variants, currentLevel) ?: defaultVariant(variants)).model.id) },
+        onClick = { onSelect(target.model.id) },
         enabled = !editing,
         shape = RoundedCornerShape(14.dp),
-        color = ai.antigem.theme.AppColors.card,
-        border = BorderStroke(if (isActive) 1.5.dp else 1.dp, borderColor),
+        color = if (isActive) accent.copy(alpha = .11f) else Color.Transparent,
+        border = if (isActive) BorderStroke(1.dp, accent.copy(alpha = .32f)) else null,
         // TalkBack: "Selected" / "Not selected"
         modifier = modifier.fillMaxWidth().semantics { this.selected = isActive }
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         family.baseName,
                         fontSize = 14.sp,
-                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -302,14 +338,10 @@ private fun AgyModelCard(
                     ActiveModelBadge(accent)
                 }
             }
-            if (variants.size > 1) {
-                Spacer(Modifier.height(6.dp))
+            if (fallback && !editing) {
                 Text(
-                    L.models.modelSelectorBottom.thinkingLevelsLevels(variants.joinToString(" · ") { levelName(it) }),
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    L.chat.agyChatControls.thinkingLevel(levelName(target).ifBlank { target.model.displayName }),
+                    fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (groupControl != null) {
@@ -321,10 +353,13 @@ private fun AgyModelCard(
 }
 
 private fun tierRank(label: String): Int = when (label.lowercase()) {
+    "minimal", "extra low" -> 0
     "low" -> 1
     "medium", "med" -> 2
     "high" -> 3
-    else -> 4
+    "xhigh", "extra high" -> 4
+    "max" -> 5
+    else -> 6
 }
 
 /** A level's name as shown: the hub's own ("Extra High"), else the translated Low / Medium / High. */
@@ -344,7 +379,7 @@ private fun variantWithLevel(variants: List<ModelVariant>, level: String): Model
 
 /** Tapping a card (not a tier) picks the server's default tier, else Medium, else the first. */
 private fun defaultVariant(variants: List<ModelVariant>): ModelVariant =
-    variants.firstOrNull { it.model.isDefault } ?: variants.firstOrNull { tierRank(it.tierLabel) == 2 } ?: variants.first()
+    variants.firstOrNull { it.model.isDefault } ?: variants.firstOrNull { tierRank(it.model.levelKey.ifBlank { it.tierLabel }) == 2 } ?: variants.first()
 
 /** One model's tier (High, Medium, Low) as a selectable variant. */
 data class ModelVariant(
@@ -361,7 +396,15 @@ data class SubGroupedModel(
     val variants: List<ModelVariant>
 )
 
-private fun groupModelsByBaseName(models: List<AiModel>): List<SubGroupedModel> {
+internal fun SubGroupedModel.matchesSearch(term: String): Boolean =
+    baseName.contains(term, true) || variants.any {
+        it.model.id.contains(term, true) || it.model.displayName.contains(term, true) || it.model.description.contains(term, true)
+    }
+
+internal fun SubGroupedModel.pickVariant(selectedId: String, level: String): ModelVariant =
+    variants.firstOrNull { it.model.id == selectedId } ?: variantWithLevel(variants, level) ?: defaultVariant(variants)
+
+internal fun groupModelsByBaseName(models: List<AiModel>): List<SubGroupedModel> {
     val map = LinkedHashMap<String, MutableList<AiModel>>()
     for (model in models) map.getOrPut(AgyQuotaGroups.modelKey(model)) { mutableListOf() }.add(model)
 
@@ -371,7 +414,7 @@ private fun groupModelsByBaseName(models: List<AiModel>): List<SubGroupedModel> 
             first.displayName.replace(Regex("\\s*\\((High|Medium|Low|Med|Thinking)\\)", RegexOption.IGNORE_CASE), "").trim()
         }
         val variants = modelList.map { m ->
-            val label = m.tier?.ifBlank { null } ?: when {
+            val label = m.tier?.ifBlank { null } ?: m.levelKey.ifBlank { null } ?: when {
                 m.key.endsWith("-high", ignoreCase = true) || m.id.endsWith("-high", ignoreCase = true) || m.displayName.contains("High", ignoreCase = true) -> "High"
                 m.key.endsWith("-medium", ignoreCase = true) || m.key.endsWith("-med", ignoreCase = true) || m.id.endsWith("-medium", ignoreCase = true) || m.displayName.contains("Medium", ignoreCase = true) -> "Medium"
                 m.key.endsWith("-low", ignoreCase = true) || m.id.endsWith("-low", ignoreCase = true) || m.displayName.contains("Low", ignoreCase = true) -> "Low"
@@ -384,7 +427,7 @@ private fun groupModelsByBaseName(models: List<AiModel>): List<SubGroupedModel> 
             baseName = cleanBaseName,
             description = first.description,
             family = first.family,
-            variants = variants
+            variants = variants.distinctBy { it.model.id }.sortedBy { tierRank(it.model.levelKey.ifBlank { it.tierLabel }) }
         )
     }
 }

@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -53,7 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.local.LocalAgentPreferences
@@ -100,10 +98,8 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     val status by backend.status.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
     val settings by backend.prefs.settings.collectAsState()
-    val notice by backend.notice.collectAsState()
     val streaming by backend.isStreaming.collectAsState()
     val messages by backend.messages.collectAsState()
-    val engine by LocalLlmEngine.state.collectAsState()
     val model = status?.models?.firstOrNull { it.id == selected && it.installed }
     val ctx = model?.context ?: 0
     var contextSheet by remember { mutableStateOf(false) }
@@ -112,17 +108,6 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
 
     // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        // loading the model into memory is slow the first time: say so (the chat's own spinner covers the rest)
-        val line = notice
-            ?: engine.loading?.let { L.local.chatUi.loadingValueIntoValue2MemoryThe(it, (status?.backend ?: "gpu").uppercase()) }
-
-        line?.let {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.5.dp, color = LocalAccent)
-                Spacer(Modifier.width(6.dp))
-                Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (ctx > 0) {
                 val f = (used.toFloat() / ctx).coerceIn(0f, 1f)

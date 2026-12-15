@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -199,7 +200,8 @@ fun AgyControlsStrip(
         }
         if (model != null && levels.size > 1) {
             ControlChip(
-                text = L.chat.agyChatControls.thinkingLevel(model.tier?.ifBlank { null } ?: model.levelKey),
+                text = model.tier?.ifBlank { null } ?: model.levelKey,
+                modifier = Modifier.semantics { contentDescription = L.chat.agyChatControls.thinkingLevel(model.tier?.ifBlank { null } ?: model.levelKey) },
                 icon = Icons.Outlined.Psychology,
                 color = AgyAccent,
                 highlighted = true,

@@ -620,6 +620,7 @@ fun FloatingSwitcherWidget(
         ) {
             // The pill's and panel's dp follow the chosen size (see density above)
             CompositionLocalProvider(LocalDensity provides density) {
+                val pillShape = RoundedCornerShape(24.dp)
                 if (edgeHandleStyle) {
                     // Mode 2(b): slim vertical tab tucked flush to the right screen edge.
                     val hs = edgeHandleScale.coerceIn(0.7f, 2f)
@@ -636,17 +637,14 @@ fun FloatingSwitcherWidget(
                         ) {
                             Surface(
                                 shape = edgeShape,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    if (positionLocked) ClaudeTerracotta.copy(alpha = 0.65f)
-                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-                                ),
-                                shadowElevation = 6.dp,
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = if (positionLocked) BorderStroke(1.2.dp, ClaudeTerracotta.copy(alpha = .65f)) else null,
                                 modifier = Modifier
                                     .a11yMinTouchTarget(talkBackOn, a11yTarget)
                                     .width(24.dp * hs)
                                     .height(48.dp * hs)
+                                    .chatGlass(edgeShape, ChatSurface.FLOATING)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -715,10 +713,10 @@ fun FloatingSwitcherWidget(
                             horizontalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
-                                shadowElevation = 8.dp
+                                modifier = Modifier.chatGlass(pillShape, ChatSurface.FLOATING),
+                                shape = pillShape,
+                                color = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ) {
                                 if (isVertical) {
                                     Column(
@@ -774,13 +772,12 @@ fun FloatingSwitcherWidget(
                         }
                     }
                 } else {
-                    // Solid fill with a single shadow: a see-through fill let the shadow underneath show through as a
-                    // second, smaller circle behind the arrow
+                    // The glass owns the outline and shadow in both collapsed and expanded states.
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
-                        shadowElevation = 8.dp
+                        modifier = Modifier.chatGlass(pillShape, ChatSurface.FLOATING),
+                        shape = pillShape,
+                        color = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ) {
                         if (!isExpanded) {
                             // Collapsed Compact Pill with the chosen icon (by default not an arrow, so it can't be mistaken for
@@ -790,7 +787,7 @@ fun FloatingSwitcherWidget(
                             Box(
                                 modifier = Modifier
                                     .a11yMinTouchTarget(talkBackOn, a11yTarget)
-                                    .clip(RoundedCornerShape(24.dp))
+                                    .clip(pillShape)
                                     .indication(pillInteractionSource, ripple())
                                     // TalkBack: one button with the icon's name (unmerged, the name sat on the icon, read
                                     // as an image, and the action on a nameless node around it)

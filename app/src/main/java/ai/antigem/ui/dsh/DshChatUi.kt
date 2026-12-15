@@ -1,5 +1,9 @@
 package ai.antigem.ui.dsh
 
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import ai.antigem.ui.components.ChatPickerSheet
+import ai.antigem.ui.models.ModelSearch
+import ai.antigem.ui.models.NoModelMatches
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -41,7 +45,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Terminal
@@ -53,13 +56,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -210,7 +210,6 @@ fun DshControlsStrip(backend: DshChatBackend) {
     val approvalMode by backend.approvalMode.collectAsState()
     val todos by backend.todos.collectAsState()
     val context by backend.contextInfo.collectAsState()
-    val restartPending by backend.settings.restartPending.collectAsState()
     var modeSheet by remember { mutableStateOf(false) }
     var approvalsSheet by remember { mutableStateOf(false) }
     var effortSheet by remember { mutableStateOf(false) }
@@ -219,14 +218,6 @@ fun DshControlsStrip(backend: DshChatBackend) {
     var browserDialog by remember { mutableStateOf(false) }
     // 4dp like the other agents' rows: the input area keeps its height when switching agents
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        if (restartPending) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Info, null, tint = DshAccent, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(L.dsh.chatUi.newSettingsApplyWhenDeepseekHarness, fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             // Code / Plan: a picker, so the chip always says which one is on
             ControlChip(
@@ -550,19 +541,14 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
     val refreshing by backend.isRefreshingModels.collectAsState()
     val error by backend.modelsError.collectAsState()
     val live by backend.models.collectAsState()
-    var query by remember { mutableStateOf("") }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     // the provider chip last picked ("" = All); a provider that is gone shows All
     var filter by remember { mutableStateOf(backend.prefs.pickerProvider()) }
     // the list comes from the running dsh: read it (starting dsh) when the picker opens without it
     LaunchedEffect(Unit) { if (live.isEmpty()) backend.refreshModels() }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    ChatPickerSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
             AgentSheetHeader(
                 AgentKind.DSH,
@@ -584,13 +570,9 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
                     }.filterValues { it.isNotEmpty() }
             }
             Spacer(Modifier.height(10.dp))
-            if (models.size > 8) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(L.dsh.chatUi.searchModels) },
-                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
+            if (models.size > 1 || query.isNotEmpty()) {
+                ModelSearch(search)
+                Spacer(Modifier.height(4.dp))
             }
             if (chips.isNotEmpty()) {
                 ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, DshAccent) {
@@ -606,7 +588,8 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
                 L.dsh.chatUi.noModelsYetAddAProviders,
                 fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
             )
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp)) {
+                if (query.isNotBlank() && shown.isEmpty()) item { NoModelMatches() }
                 shown.forEach { (provider, list) ->
                     if (shown.size > 1 || chips.isEmpty()) item(key = "provider:$provider") {
                         Text(
@@ -620,7 +603,7 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
                             if (isRunning) {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Wait for the reply to finish or stop it to switch models",
+                                    L.models.modelSelectorBottom.waitForReply,
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             } else {
@@ -645,11 +628,11 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
 private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isOn) DshAccent.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (isOn) DshAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton, onClick = onPick)
+        color = if (isOn) DshAccent.copy(alpha = .11f) else Color.Transparent,
+        border = if (isOn) BorderStroke(1.dp, DshAccent.copy(alpha = .32f)) else null,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton, onClick = onPick)
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(m.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

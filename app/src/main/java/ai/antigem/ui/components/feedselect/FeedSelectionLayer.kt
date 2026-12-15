@@ -3,21 +3,27 @@ package ai.antigem.ui.components.feedselect
 import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -72,12 +79,17 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.audio.ChatReadAloud
 import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.ChatSurface
+import ai.antigem.ui.components.LocalTalkBackOn
+import ai.antigem.ui.components.a11yMinTouchTarget
+import ai.antigem.ui.components.chatGlass
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -498,7 +510,13 @@ fun FeedSelectionLayer(
                     },
                     onSelectAll = { state.selectAll() },
                     modifier = Modifier.layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                        // Keep both margins when localized labels or large text need a scrollable bar.
+                        val placeable = measurable.measure(
+                            constraints.copy(
+                                minWidth = 0, minHeight = 0,
+                                maxWidth = (constraints.maxWidth - 2 * marginPx).coerceAtLeast(0)
+                            )
+                        )
                         val list = state.listCoords?.takeIf { it.isAttached }
                         val pos = if (list != null) {
                             barPosition(
@@ -643,56 +661,37 @@ private fun FeedCopyBar(
     onSelectAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(50)
+    val divider = MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        modifier = modifier.chatGlass(shape, ChatSurface.FLOATING),
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        Row(modifier = Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = L.common.copy,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .clickable(onClick = onCopy)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-            VerticalDivider(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp)
-                    .width(0.5.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            )
-            Text(
-                text = L.common.play,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .clickable(onClick = onPlay)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-            VerticalDivider(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(vertical = 8.dp)
-                    .width(0.5.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            )
-            Text(
-                text = L.common.selectAll,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .clickable(onClick = onSelectAll)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SelectionCommand(L.common.copy, Icons.Outlined.ContentCopy, onCopy)
+            VerticalDivider(Modifier.height(16.dp), thickness = .5.dp, color = divider)
+            SelectionCommand(L.common.play, Icons.Outlined.PlayArrow, onPlay)
+            VerticalDivider(Modifier.height(16.dp), thickness = .5.dp, color = divider)
+            SelectionCommand(L.common.selectAll, Icons.Outlined.SelectAll, onSelectAll)
         }
+    }
+}
+
+@Composable
+private fun SelectionCommand(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+            .a11yMinTouchTarget(LocalTalkBackOn.current).heightIn(min = 42.dp)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     }
 }

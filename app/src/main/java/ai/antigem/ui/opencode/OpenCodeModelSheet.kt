@@ -1,5 +1,10 @@
 package ai.antigem.ui.opencode
 
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import ai.antigem.ui.components.ChatPickerSheet
+import ai.antigem.ui.models.ModelSearch
+import ai.antigem.ui.models.NoModelMatches
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
@@ -17,17 +22,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,18 +62,13 @@ fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit,
     val context = androidx.compose.ui.platform.LocalContext.current
     val refreshing by backend.isRefreshingModels.collectAsState()
     val error by backend.modelsError.collectAsState()
-    var query by remember { mutableStateOf("") }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     // the provider chip last picked (blank = All); a provider that is gone or hidden shows All
     var filter by remember { mutableStateOf(backend.prefs.pickerProvider()) }
     LaunchedEffect(Unit) { backend.refreshModels() }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    ChatPickerSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
             AgentSheetHeader(
                 AgentKind.OPENCODE,
@@ -82,13 +78,9 @@ fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit,
                 onRefresh = { backend.refreshModels() }
             )
             Spacer(Modifier.height(10.dp))
-            if (models.size > 8) {
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(L.opencode.model.searchModelsOrProviders) },
-                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
+            if (models.size > 1 || query.isNotEmpty()) {
+                ModelSearch(search, L.opencode.model.searchModelsOrProviders)
+                Spacer(Modifier.height(4.dp))
             }
             // one chip per provider (in the list's order), shown once there are two; the search looks inside the picked one
             val byProvider = models.groupBy { it.id.substringBefore('/') }
@@ -110,7 +102,8 @@ fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit,
                     (query.isBlank() || it.displayName.contains(query, true) || it.id.contains(query, true) || it.description.contains(query, true))
             }
             val groups = shown.groupBy { it.baseName.ifBlank { it.id.substringBefore('/') } }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp)) {
+                if (query.isNotBlank() && shown.isEmpty()) item { NoModelMatches() }
                 groups.forEach { (provider, list) ->
                     item(key = "h_$provider") {
                         Text(
@@ -123,14 +116,14 @@ fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit,
                         val isOn = m.id == selected
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (isOn) OpenCodeAccent.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (isOn) OpenCodeAccent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                            color = if (isOn) OpenCodeAccent.copy(alpha = .11f) else Color.Transparent,
+                            border = if (isOn) BorderStroke(1.dp, OpenCodeAccent.copy(alpha = .32f)) else null,
                             // selectable: TalkBack says "Selected" / "Not selected" (same tap and ripple as clickable)
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton) {
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(14.dp)).selectable(selected = isOn, role = Role.RadioButton) {
                                 if (isRunning) {
                                     android.widget.Toast.makeText(
                                         context,
-                                        "Wait for the reply to finish or stop it to switch models",
+                                        L.models.modelSelectorBottom.waitForReply,
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 } else {
@@ -139,7 +132,7 @@ fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit,
                                 }
                             }
                         ) {
-                            Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(m.displayName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(

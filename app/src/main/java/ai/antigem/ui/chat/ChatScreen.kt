@@ -1,6 +1,9 @@
 package ai.antigem.ui.chat
 
 import ai.antigem.theme.themeWallpaper
+import ai.antigem.ui.components.chatGlass
+import ai.antigem.ui.components.ChatDropdownMenu
+import ai.antigem.ui.components.ChatMenuRow
 import ai.antigem.ui.components.ChatToast
 import ai.antigem.ui.components.ChatToastType
 import ai.antigem.ui.components.AppToastHelper
@@ -96,6 +99,9 @@ import ai.antigem.data.agent.claude.ClaudeStatus
 import ai.antigem.data.agent.codex.CodexState
 import ai.antigem.data.agent.codex.codexProviderOf
 import ai.antigem.domain.model.AiModel
+import ai.antigem.domain.model.AgentKind
+import ai.antigem.ui.components.AgentControls
+import ai.antigem.ui.components.accent
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
 import ai.antigem.domain.model.ToolType
@@ -1806,7 +1812,6 @@ fun ChatScreen(
         ai.antigem.ui.components.AgentPicker(
             selected = currentConv?.agent ?: newChatAgent,
             onSelect = pickAgent,
-            modifier = Modifier.padding(top = 16.dp),
             agents = enabledAgents,
             statusColors = agentEntries.associate { it.agent to it.color },
             statusLabels = agentEntries.associate { it.agent to it.label },
@@ -2101,19 +2106,7 @@ fun ChatScreen(
             onOpenThemes = { showThemePanel = !showThemePanel },
             pcButton = if (pcConnectEnabled) ({ ai.antigem.ui.pc.PcDrawerButton(onClick = { showPcSheet = true }) }) else null,
             agyEnabled =ai.antigem.domain.model.AgentKind.AGY in enabledAgents,
-            accountsButton = {
-                ai.antigem.ui.agents.AccountsButton(
-                    agy = agyEntry,
-                    claude = claudeEntry,
-                    agyAuth = agyAuthInfo,
-                    claudeStatus = claudeStatus,
-                    onClick = { showAccountsDialog = true },
-                    openCode = openCodeEntry,
-                    codex = codexEntry,
-                    codexEmail = codexAccount?.email,
-                    dsh = agentEntries.firstOrNull { it.agent == ai.antigem.domain.model.AgentKind.DSH }
-                )
-            },
+            onOpenAccounts = if (agentEntries.isEmpty()) null else ({ showAccountsDialog = true }),
             claudeActions = chatDrawerActions
         )
     }
@@ -2396,22 +2389,18 @@ fun ChatScreen(
                             ) { chatTitle ->
                                 Text(
                                     text = chatTitle,
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            DropdownMenu(expanded = titleMenuOpen, onDismissRequest = { titleMenuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(L.common.addToHomeScreen) },
-                                    leadingIcon = { Icon(Icons.Outlined.AppShortcut, null, modifier = Modifier.size(18.dp)) },
-                                    onClick = {
-                                        titleMenuOpen = false
-                                        currentConv?.let { ai.antigem.data.homescreen.HomeShortcuts.pinChat(context, it.id, it.agent, displayedChatTitle) }
-                                    }
-                                )
+                            ChatDropdownMenu(expanded = titleMenuOpen, onDismissRequest = { titleMenuOpen = false }) {
+                                ChatMenuRow(L.common.addToHomeScreen, Icons.Outlined.AppShortcut) {
+                                    titleMenuOpen = false
+                                    currentConv?.let { ai.antigem.data.homescreen.HomeShortcuts.pinChat(context, it.id, it.agent, displayedChatTitle) }
+                                }
                             }
                             }
                             Spacer(modifier = Modifier.width(10.dp))
@@ -2421,8 +2410,7 @@ fun ChatScreen(
                                     modifier = Modifier
                                         .a11yMinTouchTarget(LocalTalkBackOn.current && (!isChatStarted || showStatusDot))
                                         .widthIn(max = 150.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                                        .chatGlass(CircleShape)
                                         // nothing to open (chat started, no status dot): plain text for TalkBack, not a "disabled" button
                                         .then(
                                             if (!isChatStarted || showStatusDot) Modifier.clickable(
@@ -2433,7 +2421,7 @@ fun ChatScreen(
                                                 else statusMenuOpen = true
                                             } else Modifier
                                         )
-                                        .padding(start = if (showStatusDot) 4.dp else 10.dp, end = if (isChatStarted) 10.dp else 4.dp, top = 3.dp, bottom = 3.dp),
+                                        .padding(start = if (showStatusDot) 4.dp else 10.dp, end = if (isChatStarted) 10.dp else 7.dp, top = 5.dp, bottom = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (showStatusDot) {
@@ -2537,7 +2525,7 @@ fun ChatScreen(
                                     )
                                     if (!isChatStarted) {
                                         Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
+                                            imageVector = Icons.Default.KeyboardArrowDown,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
@@ -2768,8 +2756,6 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             val minHeight = maxHeight
-                            // the card centered, the new chat's agent picker pinned at the bottom (the last slot, always
-                            // there): it doesn't move when the card changes
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2777,7 +2763,7 @@ fun ChatScreen(
                                     .heightIn(min = minHeight)
                                     .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = ai.antigem.ui.components.CenteredAbovePinnedLast
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 if (needsSkippedBootstrap) {
                                     val supportsBootstrap = !LocalEnvironmentManager.isUnsupported32BitDevice()
@@ -2800,42 +2786,17 @@ fun ChatScreen(
                                 } else {
                                     ai.antigem.ui.components.ServerStoppedPromptCard()
                                 }
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    if (isFreshNewChat) {
-                                        newChatAgentPicker()
-                                    }
-                                }
                             }
                         }
                     } else if (isAgyChat && isServerInitializing && messages.isEmpty()) {
-                        if (isFreshNewChat && (enabledAgents.size > 1 || showJarvisShortcut || !isInFloatingWindow)) {
-                            // a new chat keeps its agent picker while Antigravity starts (Claude can be picked and used
-                            // meanwhile); before, the whole view was replaced and the picker vanished until the hub was up
-                            BoxWithConstraints(
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                val minHeight = maxHeight
-                                // the warming-up view centered, the agent picker pinned at the bottom (see above)
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .verticalScroll(emptyScrollState)
-                                        .heightIn(min = minHeight)
-                                        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = ai.antigem.ui.components.CenteredAbovePinnedLast
-                                ) {
-                                    ai.antigem.ui.components.EngineWarmingUpView()
-                                    newChatAgentPicker()
-                                }
-                            }
-                        } else {
-                            ai.antigem.ui.components.EngineWarmingUpView()
-                        }
+                        ai.antigem.ui.components.EngineWarmingUpView(
+                            modifier = Modifier.fillMaxSize().verticalScroll(emptyScrollState)
+                        )
                     } else if (!conversationError.isNullOrBlank() && messages.isEmpty() && (isExistingConversation || currentConv != null) && !agyMissingHere) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .verticalScroll(emptyScrollState)
                                 .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -2893,8 +2854,6 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             val minHeight = maxHeight
-                            // the cards / greeting centered, the new chat's agent picker pinned at the bottom (the last
-                            // slot, always there): it doesn't move when switching agents changes the card above
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2902,7 +2861,7 @@ fun ChatScreen(
                                     .heightIn(min = minHeight)
                                     .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = ai.antigem.ui.components.CenteredAbovePinnedLast
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 if (!isNetworkConnected) {
                                     ai.antigem.ui.components.NewChatOfflinePromptCard(
@@ -3018,28 +2977,21 @@ fun ChatScreen(
                                             inputState.setTextAndPlaceCursorAtEnd(example)
                                         }
                                     } else {
-                                        Text(
-                                            text = L.chat.screen.howCanIHelpYouToday,
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.semantics { heading() }
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = L.chat.screen.askAQuestionBrainstormIdeasOr,
-                                            fontSize = 14.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                                }
-
-                                // the last slot (CenteredAbovePinnedLast puts it at the bottom): the new chat's agent picker
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    if (isFreshNewChat) {
-                                        newChatAgentPicker()
+                                        if (minHeight >= 240.dp && isNetworkConnected) {
+                                            ai.antigem.ui.components.NewChatEmblem()
+                                        }
+                                        if (minHeight >= 124.dp || !isFreshNewChat) {
+                                            Text(
+                                                text = L.chat.screen.whatAreWeBuilding,
+                                                fontSize = 22.sp,
+                                                lineHeight = 28.sp,
+                                                letterSpacing = (-0.55).sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.semantics { heading() }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -3729,7 +3681,7 @@ fun ChatScreen(
 
                 // the agents' strips make room while the text box is expanded
                 if (!inputExpanded) {
-                    // Claude Code chat: status notice (the empty chat shows the full prompt instead) and chat controls
+                    // Transient notices stay above the picker so the controls below it do not move.
                     if (isClaudeChat) {
                         androidx.compose.animation.AnimatedVisibility(
                             visible = claudeStartup != null,
@@ -3747,37 +3699,45 @@ fun ChatScreen(
                                 onRetry = { viewModel.claudeAccount.refreshStatus() }
                             )
                         }
-                        if (!isReadOnlyChat) ai.antigem.ui.claude.ClaudeControlsStrip(
-                            viewModel.claudeBackend, viewModel.claudePrefs,
-                            subagents = chatSubagents,
-                            // like a conversation:// link: Back returns to this chat
-                            onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
-                        )
+                    } else {
+                        AgentControlNotice(viewModel, currentConv?.agent ?: AgentKind.AGY)
                     }
-                    if (isOpenCodeChat) {
-                        ai.antigem.ui.opencode.OpenCodeControlsStrip(viewModel.openCodeBackend)
-                    }
-                    if (isCodexChat) {
-                        ai.antigem.ui.codex.CodexControlsStrip(viewModel.codexBackend)
-                    }
-                    if (ai.antigem.ui.local.isLocalChatOnScreen()) {
-                        ai.antigem.ui.local.LocalControlsStripOnScreen()
-                    }
-                    if (ai.antigem.ui.dsh.isDshChatOnScreen()) {
-                        ai.antigem.ui.dsh.DshControlsStripOnScreen()
-                    }
-                    // Antigravity chat: permission preset, thinking level, context window
-                    if (isAgyChat && !isReadOnlyChat) {
-                        AgyControlsStrip(
-                            viewModel = viewModel,
-                            isCloud = currentConv?.isCloud == true,
-                            hubOnline = systemConnectionState.isHubOnline,
-                            onOpenPermissionSettings = {
-                                requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
-                                showSettingsDialog = true
-                            },
-                            onCompact = agyCompact
-                        )
+
+                    val showAgentPicker = isFreshNewChat && newChatEmpty && voiceCallItems.isEmpty() && !isReadOnlyChat
+                    AgentControls(picker = if (showAgentPicker) newChatAgentPicker else null) {
+                        if (isClaudeChat && !isReadOnlyChat) {
+                            ai.antigem.ui.claude.ClaudeControlsStrip(
+                                viewModel.claudeBackend, viewModel.claudePrefs,
+                                subagents = chatSubagents,
+                                // like a conversation:// link: Back returns to this chat
+                                onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
+                            )
+                        }
+                        if (isOpenCodeChat) {
+                            ai.antigem.ui.opencode.OpenCodeControlsStrip(viewModel.openCodeBackend)
+                        }
+                        if (isCodexChat) {
+                            ai.antigem.ui.codex.CodexControlsStrip(viewModel.codexBackend)
+                        }
+                        if (ai.antigem.ui.local.isLocalChatOnScreen()) {
+                            ai.antigem.ui.local.LocalControlsStripOnScreen()
+                        }
+                        if (ai.antigem.ui.dsh.isDshChatOnScreen()) {
+                            ai.antigem.ui.dsh.DshControlsStripOnScreen()
+                        }
+                        // Antigravity chat: permission preset, thinking level, context window
+                        if (isAgyChat && !isReadOnlyChat) {
+                            AgyControlsStrip(
+                                viewModel = viewModel,
+                                isCloud = currentConv?.isCloud == true,
+                                hubOnline = systemConnectionState.isHubOnline,
+                                onOpenPermissionSettings = {
+                                    requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
+                                    showSettingsDialog = true
+                                },
+                                onCompact = agyCompact
+                            )
+                        }
                     }
 
                     // a Teams member's chat: who it is (tap opens the member's page)
@@ -3820,8 +3780,8 @@ fun ChatScreen(
                     ai.antigem.ui.claude.ReadOnlySubagentNote(currentConv?.subagentTypeName)
                 }
 
-                // Chat Input Bar with Bottom Model & Thinking Selector Pills (Claude Android Style)
                 if (!isReadOnlyChat) ChatInputBar(
+                    agent = currentConv?.agent ?: newChatAgent,
                     isOnline = if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
                         else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
                         else if (isCodexChat) codexState != ai.antigem.data.agent.codex.CodexState.OFFLINE && codexState != ai.antigem.data.agent.codex.CodexState.NOT_INSTALLED && codexState != ai.antigem.data.agent.codex.CodexState.DISABLED && codexState != ai.antigem.data.agent.codex.CodexState.OUTDATED
@@ -4279,6 +4239,7 @@ fun ChatScreen(
 
     if (showAccountsDialog) {
         ai.antigem.ui.agents.AccountsDialog(
+            currentAgent = currentConv?.agent ?: newChatAgent,
             agy = agyEntry,
             claude = claudeEntry,
             agyAuth = agyAuthInfo,
@@ -4318,7 +4279,7 @@ fun ChatScreen(
                 openCodexSettings = true
                 showSettingsDialog = true
             },
-            dsh = agentEntries.firstOrNull { it.agent == ai.antigem.domain.model.AgentKind.DSH },
+            dsh = dshEntry,
             dshFacts = listOfNotNull(
                 viewModel.dshBackend.status.value?.version?.takeIf { it.isNotBlank() }?.let { "dsh $it" },
                 viewModel.dshBackend.status.value?.route?.takeIf { it.isNotBlank() }
@@ -5027,6 +4988,42 @@ fun ChatScreen(
     } // End of Box
     } // End of CompositionLocalProvider
 } // End of fun ChatScreen
+
+/** Loading and retry notices grow upward, leaving the agent picker and its chip row together. */
+@Composable
+private fun AgentControlNotice(vm: ChatViewModel, agent: AgentKind) {
+    val message = when (agent) {
+        AgentKind.CODEX -> vm.codexBackend.notice.collectAsState().value
+        AgentKind.OPENCODE -> vm.openCodeBackend.notice.collectAsState().value
+        AgentKind.LOCAL -> {
+            val notice by vm.localBackend.notice.collectAsState()
+            val engine by ai.antigem.data.localllm.LocalLlmEngine.state.collectAsState()
+            val status by vm.localBackend.status.collectAsState()
+            notice ?: engine.loading?.let {
+                L.local.chatUi.loadingValueIntoValue2MemoryThe(it, (status?.backend ?: "gpu").uppercase())
+            }
+        }
+        AgentKind.DSH -> if (vm.dshBackend.settings.restartPending.collectAsState().value) {
+            L.dsh.chatUi.newSettingsApplyWhenDeepseekHarness
+        } else null
+        else -> null
+    } ?: return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (agent == AgentKind.DSH) {
+            Icon(Icons.Outlined.Info, null, tint = agent.accent(), modifier = Modifier.size(12.dp))
+        } else {
+            CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.5.dp, color = agent.accent())
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            message, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f),
+            maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
 
 @Composable
 fun ChatToastBanner(

@@ -98,7 +98,7 @@ fun QuotaMeter(window: QuotaWindowUi, modifier: Modifier = Modifier) {
     }
 }
 
-/** Section header of a quota group: accent dot, name, model count, then its limits. */
+/** Section header of a quota group: name, model count, then its limits. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuotaGroupHeader(
@@ -108,16 +108,13 @@ fun QuotaGroupHeader(
     windows: List<QuotaWindowUi>,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp)) {
+    Column(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.width(8.dp))
             Text(
-                title.uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                title,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = androidx.compose.ui.graphics.lerp(accent, MaterialTheme.colorScheme.onSurface, .58f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).semantics { heading() }
@@ -125,7 +122,7 @@ fun QuotaGroupHeader(
             Text(
                 if (count == 1) "1 model" else L.models.quotaGroupUi.countModels(count),
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (windows.isNotEmpty()) {
@@ -269,15 +266,8 @@ private fun CheckSlot(on: Boolean, accent: Color) {
     }
 }
 
-/** "✓ Active" badge on the selected model. */
+/** A quiet check with an explicit active label for screen readers. */
 @Composable
 fun ActiveModelBadge(accent: Color) {
-    Row(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Filled.Check, null, tint = accent, modifier = Modifier.size(12.dp))
-        Spacer(Modifier.width(3.dp))
-        Text(L.common.active, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = accent)
-    }
+    Icon(Icons.Filled.Check, L.common.active, tint = accent, modifier = Modifier.size(19.dp))
 }

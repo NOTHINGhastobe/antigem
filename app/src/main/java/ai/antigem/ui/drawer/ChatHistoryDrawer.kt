@@ -1,9 +1,19 @@
 package ai.antigem.ui.drawer
 
 import ai.antigem.theme.pageWallpaper
+import ai.antigem.theme.ModernUi
+import ai.antigem.ui.components.ChatContextMenu
+import ai.antigem.ui.components.ChatDropdownMenu
+import ai.antigem.ui.components.ChatMenuDivider
+import ai.antigem.ui.components.ChatMenuRow
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.label
+import ai.antigem.ui.teams.MemberFace
+import ai.antigem.ui.teams.StackedMemberFaces
+import ai.antigem.ui.teams.TeamsEmblemIcon
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.animation.AnimatedVisibility
@@ -16,7 +26,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
@@ -32,9 +41,11 @@ import androidx.compose.material.icons.Icons
 import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -68,16 +79,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.SubcomposeAsyncImage
-import coil.request.ImageRequest
 import ai.antigem.data.remote.AgyHubClient
 import ai.antigem.domain.model.Conversation
 import androidx.compose.foundation.border
@@ -91,7 +103,6 @@ import ai.antigem.ui.components.ConversationShareHelper
 import ai.antigem.ui.components.DrawerEngineWarmingUpView
 import ai.antigem.ui.components.SidebarChatListSkeleton
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.*
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.mergedIntoRow
@@ -140,8 +151,8 @@ fun ChatHistoryDrawer(
     onCheckAuth: () -> Unit = {},
     onCancelLogin: () -> Unit = {},
     isOpen: Boolean = false,
-    /** Accounts of the enabled agents; replaces the Antigravity-only profile / sign-in button when set. */
-    accountsButton: (@Composable () -> Unit)? = null,
+    /** One profile button for all enabled agents. */
+    onOpenAccounts: (() -> Unit)? = null,
     /** Antigravity runs: its hub start-up and first sync drive the list's loading states. */
     agyEnabled: Boolean = true,
     claudeActions: ClaudeDrawerActions? = null,
@@ -205,6 +216,8 @@ fun ChatHistoryDrawer(
     if (!jarvisEnabled && jarvisFilter) jarvisFilter = false
     var teamsFilter by remember { mutableStateOf(false) }
     if (!teamsEnabled && teamsFilter) teamsFilter = false
+    // A single filter already identifies its rows. Share this choice across both list layouts.
+    val rowMarker = if (agentFilter == null && !teamsFilter && !jarvisFilter) ModernUi.marker else ModernUi.Marker.HIDDEN
     val jarvisIds = remember(jarvisConversations) { jarvisConversations.map { it.id }.toSet() }
     val teamsHasUnread = remember(teamChatUnread) { teamChatUnread.values.any { it > 0 } }
     // Group & Team chats shown in "All" and "Teams" tabs (hidden in per-agent / Jarvis / archive views)
@@ -672,123 +685,45 @@ fun ChatHistoryDrawer(
         )
     }
 
-    // the theme's wallpaper in the sidebar too (TEST, see ThemeExtras): drawn behind a see-through sheet, cut to its
-    // shape. The pages' shared picture (the left part of the same full-screen wallpaper), not one of its own.
-    val sidebarWallpaper = ai.antigem.theme.hasThemeWallpaper()
+    // Draw the cached wallpaper on an opaque base so chat text never shows through session titles.
+    val sidebarWallpaper = ai.antigem.theme.hasThemeWallpaper() && ModernUi.material != ModernUi.Material.SOLID
+    val drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
     ModalDrawerSheet(
         modifier = modifier
             .fillMaxWidth(0.82f)
-            .then(if (sidebarWallpaper) Modifier.clip(DrawerDefaults.shape).pageWallpaper() else Modifier),
-        drawerContainerColor = if (sidebarWallpaper) Color.Transparent else MaterialTheme.colorScheme.surface,
+            .then(if (sidebarWallpaper) Modifier.clip(drawerShape).pageWallpaper(dense = true) else Modifier),
+        drawerShape = drawerShape,
+        drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = when {
+            !sidebarWallpaper -> 1f
+            ModernUi.material == ModernUi.Material.FROSTED -> .58f
+            else -> .28f
+        }),
+        drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // top 6dp (+2dp on the row, +18dp half the 36dp row) centers the header 26dp under the status bar,
-                // the same line as the chat's 52dp top bar title and icons
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 6.dp)
+                .padding(start = 10.dp, end = 10.dp, bottom = 6.dp, top = 3.dp)
         ) {
-            // ---------------- header: title on the left; exit, new chat and the ⋮ menu on the right ----------------
-            // (search, workspace grouping and the archive are in the ⋮ menu)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 2.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = L.drawer.chatHistoryDrawer.sessions,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
+            SessionHeader(
+                searching = isSearchActive || searchQuery.isNotBlank(),
+                grouped = groupByWorkspace,
+                archived = showArchived,
+                onSearch = {
+                    if (isSearchActive || searchQuery.isNotBlank()) {
+                        searchQuery = ""
+                        onSearchQueryChange("")
+                        isSearchActive = false
+                    } else isSearchActive = true
+                },
+                onNewChat = onNewChat,
+                onToggleGrouping = { onToggleGroupByWorkspace(!groupByWorkspace) },
+                onToggleArchive = { onToggleShowArchived(!showArchived) },
+                onExit = { showExitConfirmDialog = true }
+            )
 
-                @Composable
-                fun HeaderIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, active: Boolean, onClick: () -> Unit) {
-                    Box(
-                        modifier = Modifier
-                            .a11yMinTouchTarget(LocalTalkBackOn.current)
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (active) ClaudeTerracotta.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable(onClick = onClick),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = description,
-                            tint = if (active) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
-
-                // Exit app: quiet until pressed (it asks first)
-                Box(
-                    modifier = Modifier
-                        .a11yMinTouchTarget(LocalTalkBackOn.current)
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { showExitConfirmDialog = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PowerSettingsNew,
-                        contentDescription = L.drawer.chatHistoryDrawer.exitApp,
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                // New chat (the same as the chat's own new-chat button; closes the sidebar)
-                HeaderIcon(Icons.Outlined.AddComment, L.chat.screen.newChat, active = false, onClick = onNewChat)
-
-                // ⋮: search, workspace grouping, archive. Tinted while grouping or the archive is on (both hidden in it)
-                Box {
-                    var headerMenu by remember { mutableStateOf(false) }
-                    HeaderIcon(Icons.Default.MoreVert, L.common.options, active = groupByWorkspace || showArchived) { headerMenu = true }
-                    DropdownMenu(
-                        expanded = headerMenu,
-                        onDismissRequest = { headerMenu = false },
-                        shape = RoundedCornerShape(12.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        modifier = Modifier.widthIn(min = 210.dp)
-                    ) {
-                        @Composable
-                        fun MenuItem(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, active: Boolean, onClick: () -> Unit) {
-                            DropdownMenuItem(
-                                text = { Text(text, fontSize = 13.5.sp, color = if (active) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface) },
-                                leadingIcon = {
-                                    Icon(icon, null, tint = if (active) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    headerMenu = false
-                                    onClick()
-                                }
-                            )
-                        }
-                        MenuItem(Icons.Default.Search, L.common.search, active = isSearchActive || searchQuery.isNotBlank()) {
-                            isSearchActive = true
-                        }
-                        MenuItem(
-                            if (groupByWorkspace) Icons.Default.Folder else Icons.Outlined.FolderOpen,
-                            if (groupByWorkspace) L.drawer.chatHistoryDrawer.disableWorkspaceGrouping else L.drawer.chatHistoryDrawer.groupByWorkspace,
-                            active = groupByWorkspace
-                        ) { onToggleGroupByWorkspace(!groupByWorkspace) }
-                        MenuItem(
-                            Icons.Outlined.Archive,
-                            if (showArchived) L.drawer.chatHistoryDrawer.showChats else L.drawer.chatHistoryDrawer.showArchivedChats,
-                            active = showArchived
-                        ) { onToggleShowArchived(!showArchived) }
-                    }
-                }
-            }
-
-            // ---------------- search field: only after Search in the header's ⋮ menu ----------------
+            // Search opens in place, above the same filter bar.
             val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(isSearchActive) {
                 if (isSearchActive) runCatching { delay(120); searchFocus.requestFocus() }
@@ -865,7 +800,7 @@ fun ChatHistoryDrawer(
                                 modifier = Modifier.size(17.dp)
                             )
                         }
-                        // ✕ clears the search and closes the field (it opens from the header's ⋮ menu)
+                        // ✕ clears the search and closes the field
                         IconButton(
                             onClick = {
                                 searchQuery = ""
@@ -916,8 +851,7 @@ fun ChatHistoryDrawer(
                 }
             }
 
-            // breathing room between the header and the list
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             if (showFilterBar) {
                 ChatHistoryFilters(
@@ -1099,6 +1033,7 @@ fun ChatHistoryDrawer(
                                                 item(key = "tc_${ch.id}") {
                                                     TeamChatDrawerRow(
                                                         chat = ch,
+                                                        marker = rowMarker,
                                                         isSelected = ch.id == selectedTeamChatId,
                                                         isSpeaking = ch.id in teamChatSpeaking,
                                                         unread = teamChatUnread[ch.id] ?: 0,
@@ -1131,6 +1066,7 @@ fun ChatHistoryDrawer(
 
                                                     ChatHistoryItemRow(
                                                         conv = conv,
+                                                        marker = rowMarker,
                                                         isJarvis = conv.id in jarvisIds,
                                                         isSelected = isSelected,
                                                         activeInst = activeInst,
@@ -1190,6 +1126,7 @@ fun ChatHistoryDrawer(
                                     items(sideTeamChats, key = { "tc_side_${it.id}" }) { ch ->
                                         TeamChatDrawerRow(
                                             chat = ch,
+                                            marker = rowMarker,
                                             isSelected = ch.id == selectedTeamChatId,
                                             isSpeaking = ch.id in teamChatSpeaking,
                                             unread = 0,
@@ -1211,8 +1148,6 @@ fun ChatHistoryDrawer(
                                                 .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            ai.antigem.ui.teams.TeamsEmblemIcon(15.dp, ai.antigem.ui.teams.TeamsAccent)
-                                            Spacer(modifier = Modifier.width(7.dp))
                                             Text(
                                                 text = L.common.teams,
                                                 fontSize = 13.sp,
@@ -1220,7 +1155,7 @@ fun ChatHistoryDrawer(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                                                 letterSpacing = 0.2.sp
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.weight(1f))
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
                                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
@@ -1238,6 +1173,7 @@ fun ChatHistoryDrawer(
                                     items(visibleTeamChats, key = { "tc_ws_${it.id}" }) { ch ->
                                         TeamChatDrawerRow(
                                             chat = ch,
+                                            marker = rowMarker,
                                             isSelected = ch.id == selectedTeamChatId,
                                             isSpeaking = ch.id in teamChatSpeaking,
                                             unread = teamChatUnread[ch.id] ?: 0,
@@ -1341,6 +1277,7 @@ fun ChatHistoryDrawer(
 
                                         ChatHistoryItemRow(
                                             conv = conv,
+                                            marker = rowMarker,
                                             isJarvis = conv.id in jarvisIds,
                                             isSelected = isSelected,
                                             activeInst = activeInst,
@@ -1413,16 +1350,14 @@ fun ChatHistoryDrawer(
                 }
             }
 
+            // Keep fixed actions separate from the scrolling sessions on the same background.
             HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                modifier = Modifier.padding(horizontal = 8.dp),
+                thickness = Dp.Hairline,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = .10f)
             )
-
-            // Bottom Bar: Settings (Left) & Profile/Login (Right)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1477,171 +1412,17 @@ fun ChatHistoryDrawer(
                 // Connect to PC: which PC is in use, switch, add one
                 pcButton?.invoke()
 
-                // keeps the profile / login button on the right
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Profile / Login on right
-                if (accountsButton != null) {
-                    accountsButton()
-                } else if (isAuthBusy) {
-                    Surface(
-                        onClick = { showSigningInProgressDialog = true },
-                        shape = RoundedCornerShape(14.dp),
-                        color = ClaudeTerracotta.copy(alpha = 0.12f),
-                        modifier = Modifier.height(30.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(ClaudeTerracotta, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = L.drawer.chatHistoryDrawer.signingIn,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = ClaudeTerracotta
-                            )
+                if (onOpenAccounts != null || agyEnabled) {
+                    ai.antigem.ui.agents.AccountsButton(onClick = onOpenAccounts ?: {
+                        when {
+                            isAuthBusy -> showSigningInProgressDialog = true
+                            systemConnectionState.status == ai.antigem.data.remote.SystemStatus.READY -> showProfileDialog = true
+                            systemConnectionState.status == ai.antigem.data.remote.SystemStatus.UNAUTHENTICATED -> onLogin()
+                            systemConnectionState.status == ai.antigem.data.remote.SystemStatus.OFFLINE ||
+                                systemConnectionState.status == ai.antigem.data.remote.SystemStatus.ERROR -> onRetry()
+                            else -> onCheckAuth()
                         }
-                    }
-                } else {
-                    when (systemConnectionState.status) {
-                        ai.antigem.data.remote.SystemStatus.READY -> {
-                            // Profile avatar button with real display name
-                            Surface(
-                                onClick = { showProfileDialog = true },
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    ClaudeTerracotta.copy(alpha = 0.4f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SubcomposeAsyncImage(
-                                        model = ImageRequest.Builder(LocalContext.current)
-                                            .data(parseProfileAvatarModel(authInfo.profilePictureUrl))
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = L.drawer.chatHistoryDrawer.profilePicture,
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape),
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                        loading = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(ClaudeTerracotta),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                val initial =
-                                                    authInfo.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "U"
-                                                Text(
-                                                    text = initial,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White
-                                                )
-                                            }
-                                        },
-                                        error = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(ClaudeTerracotta),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                val initial =
-                                                    authInfo.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "U"
-                                                Text(
-                                                    text = initial,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color.White
-                                                )
-                                            }
-                                        }
-                                    )
-                                    val nameToShow = authInfo.displayName
-                                    if (nameToShow.isNotBlank()) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = nameToShow,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 110.dp),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        ai.antigem.data.remote.SystemStatus.UNAUTHENTICATED -> {
-                            // Not logged in (UNAUTHENTICATED) -> Sign In button
-                            FilledTonalButton(
-                                onClick = onLogin,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = ClaudeTerracotta.copy(alpha = 0.15f),
-                                    contentColor = ClaudeTerracotta
-                                ),
-                                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Login,
-                                    contentDescription = L.drawer.chatHistoryDrawer.signIn,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = L.drawer.chatHistoryDrawer.signIn,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        else -> {
-                            // All intermediate or offline states (OFFLINE, STARTING, ACQUIRING_CSRF, CHECKING_AUTH, ERROR)
-                            val statusObj = systemConnectionState.status
-                            Surface(
-                                onClick = if (statusObj == ai.antigem.data.remote.SystemStatus.OFFLINE || statusObj == ai.antigem.data.remote.SystemStatus.ERROR) onRetry else onCheckAuth,
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .background(statusObj.dotColor, CircleShape)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = statusObj.label,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    })
                 }
             }
 
@@ -1729,6 +1510,86 @@ private fun dateSections(chats: List<Conversation>, pinnedIds: Set<String>): Lis
     return DateSection.entries.mapNotNull { section -> bySection[section]?.let { section to it } }
 }
 
+@Composable
+private fun SessionHeader(
+    searching: Boolean,
+    grouped: Boolean,
+    archived: Boolean,
+    onSearch: () -> Unit,
+    onNewChat: () -> Unit,
+    onToggleGrouping: () -> Unit,
+    onToggleArchive: () -> Unit,
+    onExit: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val slot = if (LocalTalkBackOn.current) 48.dp else 42.dp
+    val groupLabel = if (grouped) L.drawer.chatHistoryDrawer.disableWorkspaceGrouping else L.drawer.chatHistoryDrawer.groupByWorkspace
+    val groupIcon = if (grouped) Icons.Default.Folder else Icons.Outlined.FolderOpen
+
+    @Composable
+    fun Action(
+        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        label: String,
+        active: Boolean = false,
+        onClick: () -> Unit
+    ) {
+        Box(
+            Modifier.size(slot).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) colors.primary else colors.onSurface.copy(alpha = .82f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 8.dp, top = 2.dp)) {
+        // Keep grouping reachable even in a small floating window or at large font sizes.
+        val groupShortcut = maxWidth >= slot * 4 + with(LocalDensity.current) { 110.sp.toDp() }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = L.drawer.chatHistoryDrawer.sessions,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                color = colors.onSurface,
+                modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            Action(Icons.Default.Search, L.common.search, active = searching, onClick = onSearch)
+            if (groupShortcut) Action(groupIcon, groupLabel, active = grouped, onClick = onToggleGrouping)
+            Action(Icons.Outlined.AddComment, L.chat.screen.newChat, onClick = onNewChat)
+            Box {
+                Action(Icons.Default.MoreVert, L.common.options, active = archived || (!groupShortcut && grouped)) {
+                    menuOpen = true
+                }
+                ChatDropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    @Composable
+                    fun Item(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+                        ChatMenuRow(label, icon, active = active) {
+                            menuOpen = false
+                            onClick()
+                        }
+                    }
+                    if (!groupShortcut) Item(groupIcon, groupLabel, grouped, onToggleGrouping)
+                    Item(
+                        Icons.Outlined.Archive,
+                        if (archived) L.drawer.chatHistoryDrawer.showChats else L.drawer.chatHistoryDrawer.showArchivedChats,
+                        archived, onToggleArchive
+                    )
+                    Item(Icons.Default.PowerSettingsNew, L.drawer.chatHistoryDrawer.exitApp, false, onExit)
+                }
+            }
+        }
+    }
+}
+
 /** A date section's title in the chat list. */
 @Composable
 private fun DateSectionHeader(section: DateSection, first: Boolean) {
@@ -1753,7 +1614,12 @@ private fun DateSectionHeader(section: DateSection, first: Boolean) {
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.3.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .80f)
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f).padding(start = 10.dp),
+            thickness = .5.dp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f)
         )
     }
 }
@@ -1797,11 +1663,53 @@ private fun buildVisibleChatTree(
     return result
 }
 
+/** All top-level session identities sit between the title and the right-aligned age. */
+@Composable
+private fun SessionMarker(
+    marker: ModernUi.Marker,
+    shortName: String,
+    icon: @Composable (size: Dp, monochrome: Boolean) -> Unit
+) {
+    when (marker) {
+        ModernUi.Marker.MONO -> icon(14.dp, true)
+        ModernUi.Marker.COLOR -> icon(17.dp, false)
+        ModernUi.Marker.NAME -> Text(
+            shortName, modifier = Modifier.widthIn(max = 68.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        ModernUi.Marker.HIDDEN -> Unit
+    }
+}
+
+@Composable
+private fun TeamMarker(marker: ModernUi.Marker, label: String, faces: @Composable (Dp) -> Unit) {
+    SessionMarker(marker, label) { size, mono ->
+        if (mono) TeamsEmblemIcon(size, MaterialTheme.colorScheme.onSurfaceVariant)
+        else faces(size)
+    }
+}
+
+@Composable
+private fun SessionTime(updatedAt: Long, isSubagent: Boolean = false) {
+    val time = formatRelativeTime(updatedAt)
+    if (time.isNotBlank()) {
+        Text(
+            time,
+            modifier = Modifier.widthIn(min = 24.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            fontSize = if (isSubagent) 10.5.sp else 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChatHistoryItemRow(
     conv: Conversation,
     isSelected: Boolean,
+    marker: ModernUi.Marker,
     /** A Jarvis chat uses Jarvis' robot face. */
     isJarvis: Boolean = false,
     activeInst: ai.antigem.data.remote.AgyActiveInstance?,
@@ -1829,244 +1737,237 @@ private fun ChatHistoryItemRow(
         isScheduledOrBackground -> ai.antigem.theme.AppColors.warning
         else -> null
     }
-    // the chat's actions: a long press on the row opens them in a sheet (no ⋮ button on each row)
-    var showActions by remember { mutableStateOf(false) }
+    var showActions by remember(conv.id) { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     val hasActions = conversationHasActions(conv)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // a Teams member's chat (one the user opened): the member's face and name instead of the agent's chat icon
+    // Keep the member's name in the title even when the user hides all agent markers.
     val member = if (isSubagent || isJarvis) null else ai.antigem.data.teams.TeamCore.memberOfListedChat(conv.id)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = startPadding,
-                end = 0.dp,
-                top = if (isSubagent) 1.dp else 2.dp,
-                bottom = if (isSubagent) 1.dp else 2.dp
-            )
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.surfaceVariant
-                else Color.Transparent
-            )
-            .combinedClickable(
-                onLongClickLabel = if (hasActions) L.common.options else null,
-                onLongClick = if (hasActions) {
-                    {
-                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                        showActions = true
-                    }
-                } else null,
-                onClick = {
-                    Log.d("CHAT_OPEN_DEBUG", "📂 [Drawer Row] User clicked: id=${conv.id}, title='${conv.title}'")
-                    onSelectConversation(conv.id)
-                }
-            )
-            .padding(
-                horizontal = if (isSubagent) 8.dp else 10.dp,
-                vertical = if (isSubagent) 7.dp else 9.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (isSubagent) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.CallSplit,
-                    contentDescription = L.drawer.chatHistoryDrawer.subagent,
-                    // a selected subagent keeps its agent's colour (white for Antigravity)
-                    tint = if (!isSelected) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else when (conv.agent) {
-                        ai.antigem.domain.model.AgentKind.CLAUDE -> ai.antigem.ui.components.ClaudeAccent
-                        ai.antigem.domain.model.AgentKind.OPENCODE -> ai.antigem.ui.components.OpenCodeAccent
-                        ai.antigem.domain.model.AgentKind.CODEX -> ai.antigem.ui.components.CodexAccent
-                        ai.antigem.domain.model.AgentKind.LOCAL -> ai.antigem.ui.components.LocalAccent
-                        ai.antigem.domain.model.AgentKind.DSH -> ai.antigem.ui.components.DshAccent
-                        else -> MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.size(15.dp)
-                )
-                if (statusDotColor != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .align(Alignment.TopEnd)
-                            .offset(x = 2.dp, y = (-2).dp)
-                            .background(statusDotColor, CircleShape)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                when {
-                    member != null -> ai.antigem.ui.teams.MemberFace(member, 19.dp)
-                    isJarvis -> ai.antigem.ui.jarvis.JarvisBotIcon(19.dp, ai.antigem.ui.jarvis.Cyan.copy(alpha = if (isSelected) 1f else 0.85f))
-                    conv.isCloud -> Icon(
-                        imageVector = Icons.Outlined.Cloud,
-                        contentDescription = L.drawer.chatHistoryDrawer.cloudChat,
-                        tint = GeminiBlue.copy(alpha = if (isSelected) 1f else 0.85f),
-                        modifier = Modifier.size(17.dp)
-                    )
-                    else -> AgentLogo(
-                        agent = conv.agent,
-                        modifier = Modifier.size(17.dp),
-                        background = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-                        contentDescription = conv.agent.label()
-                    )
-                }
-                if (statusDotColor != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .align(Alignment.TopEnd)
-                            .offset(x = 2.dp, y = (-2).dp)
-                            .background(statusDotColor, CircleShape)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-        }
-
+    val agentLabel = conv.agent.label()
+    val rowTitle = if (member != null) "${member.name} · $displayName" else displayName
+    // The row owns the scope so shares and exports can finish after the menu closes.
+    val scope = rememberCoroutineScope()
+    Box(Modifier.padding(start = startPadding)) {
         Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = if (isSubagent) 1.dp else 2.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(chatRowBackground(isSelected, showActions))
+                .semantics {
+                    stateDescription = agentLabel
+                    selected = isSelected
+                }
+                .combinedClickable(
+                    onLongClickLabel = if (hasActions) L.common.options else null,
+                    onLongClick = if (hasActions) {
+                        {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            showActions = true
+                        }
+                    } else null,
+                    onClick = {
+                        Log.d("CHAT_OPEN_DEBUG", "📂 [Drawer Row] User clicked: id=${conv.id}, title='${conv.title}'")
+                        onSelectConversation(conv.id)
+                    }
+                )
+                .a11yMinTouchTarget(LocalTalkBackOn.current)
+                .padding(
+                    horizontal = if (isSubagent) 8.dp else 9.dp,
+                    vertical = if (isSubagent) 7.dp else 8.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = if (member != null) "${member.name} · $displayName" else displayName,
-                fontSize = if (isSubagent) 12.8.sp else 13.5.sp,
-                fontWeight = if (isSelected) FontWeight.SemiBold else if (isSubagent) FontWeight.Medium else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (isSubagent && isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false)
-            )
+            if (isSubagent) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.CallSplit,
+                        contentDescription = L.drawer.chatHistoryDrawer.subagent,
+                        // a selected subagent keeps its agent's colour (white for Antigravity)
+                        tint = if (!isSelected) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else when (conv.agent) {
+                            ai.antigem.domain.model.AgentKind.CLAUDE -> ai.antigem.ui.components.ClaudeAccent
+                            ai.antigem.domain.model.AgentKind.OPENCODE -> ai.antigem.ui.components.OpenCodeAccent
+                            ai.antigem.domain.model.AgentKind.CODEX -> ai.antigem.ui.components.CodexAccent
+                            ai.antigem.domain.model.AgentKind.LOCAL -> ai.antigem.ui.components.LocalAccent
+                            ai.antigem.domain.model.AgentKind.DSH -> ai.antigem.ui.components.DshAccent
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(15.dp)
+                    )
+                    if (statusDotColor != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp, y = (-2).dp)
+                                .background(statusDotColor, CircleShape)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
 
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (subagents.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSubagentsExpanded) ClaudeTerracotta.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = 0.7f
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSubagentsExpanded) ClaudeTerracotta.copy(alpha = 0.4f) else Color.Transparent
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onToggleSubagents?.invoke() }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                Text(
+                    text = rowTitle,
+                    fontSize = if (isSubagent) 12.8.sp else 13.5.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else if (isSubagent) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (isSubagent && isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (subagents.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSubagentsExpanded) ClaudeTerracotta.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant.copy(
+                                alpha = 0.7f
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSubagentsExpanded) ClaudeTerracotta.copy(alpha = 0.4f) else Color.Transparent
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onToggleSubagents?.invoke() }
                         ) {
-                            Text(
-                                text = "${subagents.size}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSubagentsExpanded) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Icon(
-                                imageVector = if (isSubagentsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = if (isSubagentsExpanded) L.drawer.chatHistoryDrawer.collapseSubagents else L.drawer.chatHistoryDrawer.expandSubagents,
-                                tint = if (isSubagentsExpanded) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${subagents.size}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSubagentsExpanded) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = if (isSubagentsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = if (isSubagentsExpanded) L.drawer.chatHistoryDrawer.collapseSubagents else L.drawer.chatHistoryDrawer.expandSubagents,
+                                    tint = if (isSubagentsExpanded) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
                         }
                     }
-                }
 
-                if (isPinned) {
-                    Icon(
-                        imageVector = Icons.Outlined.PushPin,
-                        contentDescription = L.drawer.chatHistoryDrawer.pinned,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                        modifier = Modifier.size(12.dp)
-                    )
+                    if (isPinned) {
+                        Icon(
+                            imageVector = Icons.Outlined.PushPin,
+                            contentDescription = L.drawer.chatHistoryDrawer.pinned,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    if (!isSubagent) when {
+                        member != null -> TeamMarker(marker, L.common.teams) { size -> MemberFace(member, size) }
+                        isJarvis -> SessionMarker(marker, L.common.jarvis) { size, mono ->
+                            ai.antigem.ui.jarvis.JarvisBotIcon(
+                                size, if (mono) MaterialTheme.colorScheme.onSurfaceVariant else ai.antigem.ui.jarvis.Cyan
+                            )
+                        }
+                        conv.isCloud -> Icon(
+                            Icons.Outlined.Cloud, L.drawer.chatHistoryDrawer.cloudChat,
+                            tint = GeminiBlue, modifier = Modifier.size(14.dp)
+                        )
+                        else -> SessionMarker(marker, when (conv.agent) {
+                            ai.antigem.domain.model.AgentKind.AGY -> "AGY"
+                            ai.antigem.domain.model.AgentKind.CLAUDE -> L.common.claude
+                            ai.antigem.domain.model.AgentKind.DSH -> "DSH"
+                            else -> agentLabel
+                        }) { size, mono ->
+                            AgentLogo(conv.agent, Modifier.size(size), monochrome = mono)
+                        }
+                    }
+                    SessionTime(conv.updatedAt, isSubagent)
                 }
-                val timeStr = formatRelativeTime(conv.updatedAt)
-                if (timeStr.isNotBlank()) {
-                    Text(
-                        text = timeStr,
-                        fontSize = if (isSubagent) 10.5.sp else 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                    )
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            if (activeInst != null) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = ai.antigem.theme.AppColors.success.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, ai.antigem.theme.AppColors.success.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable {
+                            onTerminateInstance(activeInst, conv.title)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(ai.antigem.theme.AppColors.success, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = L.drawer.chatHistoryDrawer.running,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ai.antigem.theme.AppColors.success
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.width(6.dp))
+            } else if (statusDotColor != null && !isSubagent) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp)
+                        .size(7.dp)
+                        .background(statusDotColor, CircleShape)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
-
-        if (activeInst != null) {
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = ai.antigem.theme.AppColors.success.copy(alpha = 0.15f),
-                border = BorderStroke(1.dp, ai.antigem.theme.AppColors.success.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable {
-                        onTerminateInstance(activeInst, conv.title)
-                    }
+        if (showActions) {
+            ChatContextMenu(
+                agentLabel = agentLabel,
+                icon = { AgentLogo(conv.agent, Modifier.size(16.dp)) },
+                onDismiss = { showActions = false }
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(ai.antigem.theme.AppColors.success, CircleShape)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = L.drawer.chatHistoryDrawer.running,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ai.antigem.theme.AppColors.success
-                    )
-                }
+                val groups = chatActionGroups(
+                    conv = conv,
+                    scope = scope,
+                    isPinned = isPinned,
+                    onTogglePin = onTogglePin,
+                    claudeActions = claudeActions,
+                    onForkConversation = onForkConversation,
+                    onRequestDelete = onRequestDelete,
+                    onRename = { showRename = true },
+                    onClose = { showActions = false }
+                )
+                ChatMenuGroups(groups)
             }
-            Spacer(modifier = Modifier.width(6.dp))
-        } else if (statusDotColor != null) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 2.dp)
-                    .size(7.dp)
-                    .background(statusDotColor, CircleShape)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
         }
     }
-
-    // kept by the row (not the sheet): a share or export started from the sheet goes on after the sheet closes
-    val scope = rememberCoroutineScope()
 
     if (showRename && claudeActions != null) {
         RenameChatDialog(conv, claudeActions, onDismiss = { showRename = false })
     }
+}
 
-    if (showActions) {
-        ChatActionsSheet(
-            title = displayName,
-            groups = chatActionGroups(
-                conv = conv,
-                scope = scope,
-                isPinned = isPinned,
-                onTogglePin = onTogglePin,
-                claudeActions = claudeActions,
-                onForkConversation = onForkConversation,
-                onRequestDelete = onRequestDelete,
-                onRename = { showRename = true },
-                onClose = { showActions = false }
-            ),
-            onDismiss = { showActions = false }
-        )
-    }
+@Composable
+private fun chatRowBackground(selected: Boolean, menuOpen: Boolean): Color = when {
+    menuOpen -> MaterialTheme.colorScheme.primary.copy(alpha = .20f)
+    selected -> MaterialTheme.colorScheme.primary.copy(alpha = .13f)
+    else -> Color.Transparent
 }
 
 /** A chat has a menu (sidebar long press, chat header ⋮) unless it is a read-only chat of another agent than Claude Code. */
@@ -2094,7 +1995,7 @@ internal fun RenameChatDialog(conv: Conversation, claudeActions: ClaudeDrawerAct
 }
 
 /**
- * A chat's actions in groups (organize · share and export · more · delete), for the sidebar's long-press sheet and the
+ * A chat's actions in groups (organize · share and export · more · delete), for the sidebar's long-press menu and the
  * chat header's ⋮ menu. Each one calls [onClose] first. [scope] must outlive the menu: share and export run on it.
  * [onTogglePin] null (sub-agent chats) hides Pin.
  */
@@ -2115,9 +2016,8 @@ internal fun chatActionGroups(
     val isClaudeConv = conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
     // Claude Code and OpenCode chats: renamed, exported and shared through claudeActions (routed by agent)
     val isAgentConv = conv.agent != ai.antigem.domain.model.AgentKind.AGY
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = muted, danger: Boolean = false, run: () -> Unit) =
-        ChatAction(icon, label, tint, danger) {
+    fun action(icon: ImageVector, label: String, danger: Boolean = false, run: () -> Unit) =
+        ChatAction(icon, label, danger) {
             onClose()
             run()
         }
@@ -2138,7 +2038,7 @@ internal fun chatActionGroups(
         })
     }
     val share = buildList {
-        add(action(Icons.Outlined.Share, L.common.share, ClaudeTerracotta) {
+        add(action(Icons.Outlined.Share, L.common.share) {
             AppToastHelper.showToast(L.drawer.chatHistoryDrawer.preparingAntigemShare, ChatToastType.INFO)
             scope.launch(Dispatchers.IO) {
                 ConversationShareHelper.shareConversation(
@@ -2150,7 +2050,7 @@ internal fun chatActionGroups(
                 )
             }
         })
-        add(action(Icons.Outlined.Description, L.drawer.chatHistoryDrawer.exportMarkdownMd, GeminiBlue) {
+        add(action(Icons.Outlined.Description, L.drawer.chatHistoryDrawer.exportMarkdownMd) {
             AppToastHelper.showToast(L.drawer.chatHistoryDrawer.exportingMarkdown, ChatToastType.INFO)
             scope.launch(Dispatchers.IO) {
                 ConversationExportHelper.exportConversation(
@@ -2163,7 +2063,7 @@ internal fun chatActionGroups(
                 )
             }
         })
-        add(action(Icons.Outlined.Code, L.drawer.chatHistoryDrawer.exportStandaloneHtml, ai.antigem.theme.AppColors.success) {
+        add(action(Icons.Outlined.Code, L.drawer.chatHistoryDrawer.exportStandaloneHtml) {
             AppToastHelper.showToast(L.drawer.chatHistoryDrawer.exportingHtml, ChatToastType.INFO)
             scope.launch(Dispatchers.IO) {
                 ConversationExportHelper.exportConversation(
@@ -2182,7 +2082,7 @@ internal fun chatActionGroups(
         })
     }
     val more = buildList {
-        if (!conv.readOnly) add(action(Icons.AutoMirrored.Filled.CallSplit, L.drawer.chatHistoryDrawer.forkConversation, ClaudeTerracotta) {
+        if (!conv.readOnly) add(action(Icons.AutoMirrored.Filled.CallSplit, L.drawer.chatHistoryDrawer.forkConversation) {
             onForkConversation(conv.id)
         })
         if (isClaudeConv && claudeActions != null && !conv.readOnly) add(action(Icons.Outlined.Refresh, L.drawer.chatHistoryDrawer.restartChat) {
@@ -2196,7 +2096,7 @@ internal fun chatActionGroups(
     }
     // a running subagent is still being written: the bridge refuses to delete it
     val delete = buildList {
-        if (!conv.readOnly || !conv.isRunning) add(action(Icons.Default.Delete, L.drawer.chatHistoryDrawer.deleteConversation2, MaterialTheme.colorScheme.error, danger = true) {
+        if (!conv.readOnly || !conv.isRunning) add(action(Icons.Default.Delete, L.drawer.chatHistoryDrawer.deleteConversation2, danger = true) {
             onRequestDelete(conv)
         })
     }
@@ -2276,77 +2176,20 @@ internal fun DeleteChatDialog(targetConv: Conversation, onDismiss: () -> Unit, o
     )
 }
 
-/** One action in a chat's long-press sheet or the chat header's ⋮ menu. */
+/** One action in a chat's long-press menu or the chat header's ⋮ menu. */
 internal class ChatAction(
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
     val label: String,
-    val tint: Color,
     val danger: Boolean,
     val onClick: () -> Unit
 )
 
-/** A chat's actions (long press on it in the sidebar): its title, then the [groups] as separate cards. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChatActionsSheet(title: String, groups: List<List<ChatAction>>, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack(),
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(start = 4.dp, end = 4.dp, bottom = 12.dp)
-                    .semantics { heading() }
-            )
-            groups.forEachIndexed { groupIndex, group ->
-                if (groupIndex > 0) Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column {
-                        group.forEachIndexed { i, a ->
-                            if (i > 0) HorizontalDivider(
-                                modifier = Modifier.padding(start = 47.dp),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = a.onClick)
-                                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(a.icon, contentDescription = null, tint = a.tint, modifier = Modifier.size(19.dp))
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Text(
-                                    text = a.label,
-                                    fontSize = 14.sp,
-                                    color = if (a.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+private fun ChatMenuGroups(groups: List<List<ChatAction>>) {
+    groups.forEachIndexed { index, group ->
+        if (index > 0) ChatMenuDivider()
+        group.forEach { action ->
+            ChatMenuRow(action.label, action.icon, danger = action.danger, onClick = action.onClick)
         }
     }
 }
@@ -2380,13 +2223,9 @@ fun ChatHeaderActionsMenu(
     // like the sidebar: only top-level chats can be pinned
     val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
     val isPinned = topLevel && conv.id in pinnedIds
-    DropdownMenu(
+    ChatDropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(12.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = Modifier.widthIn(min = 220.dp, max = 300.dp)
+        onDismissRequest = onDismiss
     ) {
         val groups = chatActionGroups(
             conv = conv,
@@ -2415,25 +2254,8 @@ fun ChatHeaderActionsMenu(
                     .semantics { heading() }
             )
         }
-        groups.forEachIndexed { groupIndex, group ->
-            if (groupIndex > 0 || title.isNotBlank()) HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-            )
-            group.forEach { a ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            a.label,
-                            fontSize = 13.5.sp,
-                            color = if (a.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    leadingIcon = { Icon(a.icon, contentDescription = null, tint = a.tint, modifier = Modifier.size(18.dp)) },
-                    onClick = a.onClick
-                )
-            }
-        }
+        if (title.isNotBlank()) ChatMenuDivider()
+        ChatMenuGroups(groups)
         // Teams: hand this chat to a member
         ai.antigem.ui.teams.TeamChatMenuItems(conv = conv, onClose = onDismiss)
     }
@@ -3114,6 +2936,7 @@ private fun TeamsDrawerQuickActions(
 @Composable
 private fun TeamChatDrawerRow(
     chat: ai.antigem.data.teams.TeamChat,
+    marker: ModernUi.Marker,
     isSelected: Boolean,
     isSpeaking: Boolean,
     unread: Int,
@@ -3124,9 +2947,13 @@ private fun TeamChatDrawerRow(
     onOpenTeamsHub: (() -> Unit)?,
     onRequestDelete: (() -> Unit)?
 ) {
-    val faces = remember(chat.memberIds) { chat.memberIds.mapNotNull { ai.antigem.data.teams.TeamCore.member(it) }.take(3) }
+    val kindLabel = when (chat.kind) {
+        ai.antigem.data.teams.ChatKind.TEAM -> L.teams.drawer.teamLabel
+        ai.antigem.data.teams.ChatKind.GROUP -> L.teams.drawer.groupLabel
+        else -> L.teams.drawer.sideChats
+    }
     val muted = chat.mutedUntil > System.currentTimeMillis()
-    var showMenu by remember { mutableStateOf(false) }
+    var showMenu by remember(chat.id) { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hasActions = onTogglePin != null || onToggleMute != null || onRequestDelete != null || onOpenTeamsHub != null
 
@@ -3135,10 +2962,15 @@ private fun TeamChatDrawerRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (isSelected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+                .clip(RoundedCornerShape(11.dp))
+                .background(chatRowBackground(isSelected, showMenu))
+                .semantics {
+                    stateDescription = kindLabel
+                    selected = isSelected
+                }
                 .combinedClickable(
                     onClick = onSelect,
+                    onLongClickLabel = if (hasActions) L.common.options else null,
                     onLongClick = if (hasActions) {
                         {
                             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -3146,22 +2978,10 @@ private fun TeamChatDrawerRow(
                         }
                     } else null
                 )
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .a11yMinTouchTarget(LocalTalkBackOn.current)
+                .padding(horizontal = 9.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                ai.antigem.ui.teams.StackedMemberFaces(faces = faces, size = 21.dp)
-                if (isSpeaking) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .align(Alignment.TopEnd)
-                            .offset(x = 2.dp, y = (-2).dp)
-                            .background(ai.antigem.theme.AppColors.success, CircleShape)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = chat.title,
                 fontSize = 13.5.sp,
@@ -3171,71 +2991,76 @@ private fun TeamChatDrawerRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            if (chat.kind != ai.antigem.data.teams.ChatKind.SIDE) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = ai.antigem.ui.teams.TeamsAccent.copy(alpha = 0.14f)
+            Row(
+                modifier = Modifier.padding(start = 6.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isSpeaking) Box(Modifier.size(7.dp).background(ai.antigem.theme.AppColors.success, CircleShape))
+                if (unread > 0) Box(Modifier.size(7.dp).background(ai.antigem.ui.teams.TeamsAccent, CircleShape))
+                // Team and Group describe different chat types. In short-name mode the marker
+                // already gives this information, and Titles only suppresses both.
+                if (chat.kind != ai.antigem.data.teams.ChatKind.SIDE &&
+                    marker != ModernUi.Marker.NAME && ModernUi.marker != ModernUi.Marker.HIDDEN
                 ) {
                     Text(
-                        text = if (chat.kind == ai.antigem.data.teams.ChatKind.TEAM) L.teams.drawer.teamLabel else L.teams.drawer.groupLabel,
+                        text = kindLabel,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = ai.antigem.ui.teams.TeamsAccent,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 68.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .065f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     )
                 }
-            }
-            if (unread > 0) {
-                Spacer(modifier = Modifier.width(5.dp))
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(ai.antigem.ui.teams.TeamsAccent)
-                )
-            } else if (chat.updatedAt > 0L) {
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = formatRelativeTime(chat.updatedAt),
-                    fontSize = 10.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
+                TeamMarker(marker, kindLabel) { size ->
+                    val faces = remember(chat.memberIds) {
+                        chat.memberIds.asSequence().mapNotNull { ai.antigem.data.teams.TeamCore.member(it) }.take(3).toList()
+                    }
+                    StackedMemberFaces(faces = faces, size = size)
+                }
+                SessionTime(chat.updatedAt)
             }
         }
 
-        DropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false },
-            shape = RoundedCornerShape(12.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            if (onTogglePin != null) {
-                DropdownMenuItem(
-                    leadingIcon = { Icon(Icons.Outlined.PushPin, null, modifier = Modifier.size(18.dp)) },
-                    text = { Text(if (isPinned) L.drawer.chatHistoryDrawer.unpin else L.drawer.chatHistoryDrawer.pinToTop) },
-                    onClick = { showMenu = false; onTogglePin() }
-                )
-            }
-            if (onToggleMute != null) {
-                DropdownMenuItem(
-                    text = { Text(if (muted) L.teams.teamChat.unmute else L.teams.teamChat.muteUntilIUnmute) },
-                    onClick = { showMenu = false; onToggleMute() }
-                )
-            }
-            if (onOpenTeamsHub != null) {
-                DropdownMenuItem(
-                    leadingIcon = { ai.antigem.ui.teams.TeamsEmblemIcon(18.dp, ai.antigem.ui.teams.TeamsAccent) },
-                    text = { Text(L.teams.drawer.openTeams) },
-                    onClick = { showMenu = false; onOpenTeamsHub() }
-                )
-            }
-            if (onRequestDelete != null) {
-                DropdownMenuItem(
-                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) },
-                    text = { Text(L.teams.teamChat.deleteChat, color = MaterialTheme.colorScheme.error) },
-                    onClick = { showMenu = false; onRequestDelete() }
-                )
+        if (showMenu) {
+            ChatContextMenu(
+                agentLabel = kindLabel,
+                icon = { TeamsEmblemIcon(16.dp) },
+                onDismiss = { showMenu = false }
+            ) {
+                if (onTogglePin != null) {
+                    ChatMenuRow(
+                        if (isPinned) L.drawer.chatHistoryDrawer.unpin else L.drawer.chatHistoryDrawer.pinToTop,
+                        Icons.Outlined.PushPin
+                    ) {
+                        showMenu = false
+                        onTogglePin()
+                    }
+                }
+                if (onToggleMute != null) {
+                    ChatMenuRow(
+                        if (muted) L.teams.teamChat.unmute else L.teams.teamChat.muteUntilIUnmute,
+                        if (muted) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff
+                    ) {
+                        showMenu = false
+                        onToggleMute()
+                    }
+                }
+                if (onOpenTeamsHub != null) {
+                    ChatMenuRow(L.teams.drawer.openTeams, Icons.Outlined.Groups) {
+                        showMenu = false
+                        onOpenTeamsHub()
+                    }
+                }
+                if (onRequestDelete != null) {
+                    if (onTogglePin != null || onToggleMute != null || onOpenTeamsHub != null) ChatMenuDivider()
+                    ChatMenuRow(L.teams.teamChat.deleteChat, Icons.Default.Delete, danger = true) {
+                        showMenu = false
+                        onRequestDelete()
+                    }
+                }
             }
         }
     }
