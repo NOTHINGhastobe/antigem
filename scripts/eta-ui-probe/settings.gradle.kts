@@ -25,8 +25,6 @@ dependencyResolutionManagement {
     versionCatalogs {
         create("libs") {
             from(files("../../gradle/libs.versions.toml"))
-            // Miuix rc06 publishes Kotlin 2.5 metadata. Keep this override local to the probe.
-            version("kotlin", "2.5.0")
         }
     }
 }

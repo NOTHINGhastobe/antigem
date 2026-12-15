@@ -1,0 +1,57 @@
+// Metrics adapted from Mangi-11/Eta 0fbbd4b, MarkdownStyle.kt and EtaFonts.kt,
+// 2026-12-15, GPL-3.0. JetBrains Mono NL is distributed under the SIL OFL.
+package ai.antigem.theme
+
+import ai.antigem.R
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.sp
+
+/** Null outside the feed so shared Markdown in Settings and the IDE keeps its own metrics. */
+internal val LocalChatType = staticCompositionLocalOf<ChatType?> { null }
+
+internal val ChatMono = FontFamily(
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_bold, FontWeight.Bold)
+)
+
+private val centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
+internal class ChatType private constructor(thinking: Boolean) {
+    val body = TextStyle(
+        fontSize = if (thinking) 13.5.sp else 16.sp,
+        lineHeight = if (thinking) 21.sp else 25.sp,
+        letterSpacing = if (thinking) 0.sp else 0.1.sp,
+        lineHeightStyle = centered
+    )
+    val code = TextStyle(
+        fontFamily = ChatMono, fontSize = if (thinking) 12.sp else 13.sp,
+        lineHeight = if (thinking) 18.sp else 20.sp, lineHeightStyle = centered
+    )
+    val table = body.copy(fontSize = if (thinking) 13.sp else 14.sp, lineHeight = if (thinking) 19.sp else 21.sp)
+    private val bold = body.copy(fontWeight = FontWeight.Bold)
+    private val headings = if (thinking) listOf(bold.copy(fontSize = 14.sp)) else listOf(
+        bold.copy(fontSize = 20.sp, lineHeight = 28.sp, letterSpacing = (-0.2).sp),
+        bold.copy(fontSize = 18.sp, lineHeight = 26.sp, letterSpacing = (-0.1).sp),
+        bold.copy(fontSize = 16.5.sp, lineHeight = 24.sp),
+        bold.copy(fontSize = 16.sp, lineHeight = 24.sp)
+    )
+    fun heading(level: Int) = headings[(level - 1).coerceIn(headings.indices)]
+
+    companion object {
+        val answer = ChatType(false)
+        val thinking = ChatType(true)
+        val user = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, lineHeightStyle = centered)
+        val editor = user.copy(lineHeight = 22.sp)
+        val title = TextStyle(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+        val project = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal)
+        val effort = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp)
+        val history = TextStyle(fontSize = 15.5.sp)
+        val subtitle = TextStyle(fontSize = 12.sp)
+        val section = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}

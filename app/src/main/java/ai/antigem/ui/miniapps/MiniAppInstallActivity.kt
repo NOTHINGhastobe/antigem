@@ -5,12 +5,11 @@ import android.net.Uri
 import android.os.Bundle
 import ai.antigem.SafeComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import ai.antigem.theme.ThemeManager
+import ai.antigem.theme.GeminiTheme
 
 /**
  * AntiGem's mini app installer, the way Android's package installer is for .apk files: tapping an .agapp in
@@ -24,12 +23,9 @@ class MiniAppInstallActivity : SafeComponentActivity() {
         super.onCreate(savedInstanceState)
         source = sourceOf(intent)
         if (source == null) { finish(); return }
-        val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
-            ai.antigem.i18n.ProvideAppLanguageDirection {
-                MaterialTheme(colorScheme = ThemeManager.schemeOf(ThemeManager.themeFor(dark))) {
-                    source?.let { s -> key(s) { PackageInstaller(s) { finish() } } }
-                }
+            GeminiTheme {
+                source?.let { s -> key(s) { PackageInstaller(s) { finish() } } }
             }
         }
     }

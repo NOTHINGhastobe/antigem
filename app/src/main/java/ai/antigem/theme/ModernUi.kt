@@ -10,11 +10,10 @@ import androidx.compose.runtime.setValue
 
 /** Shared by the main chat, floating chat and settings. Persist names so adding options won't change a choice. */
 internal object ModernUi {
-    enum class Material { LIQUID, FROSTED, SOLID }
     enum class Marker { MONO, COLOR, NAME, HIDDEN }
 
     private lateinit var prefs: SharedPreferences
-    var material by mutableStateOf(Material.LIQUID)
+    var effects by mutableStateOf(false)
         private set
     var marker by mutableStateOf(Marker.MONO)
         private set
@@ -30,19 +29,24 @@ internal object ModernUi {
     fun init(context: Context) {
         prefs = context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
         economical = Build.VERSION.SDK_INT < 29 || context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
-        val savedMaterial = prefs.getString("chat_material", null)
+        // The old wallpaper blur is unrelated. Only migrate the chat surface choice once.
+        val initial = !economical && Build.VERSION.SDK_INT >= 33 &&
+            prefs.getString("chat_material", "LIQUID") == "LIQUID"
+        effects = prefs.getBoolean("chat_effects", initial)
+        if (!prefs.contains("chat_effects")) prefs.edit().putBoolean("chat_effects", initial).apply()
         val savedMarker = prefs.getString("chat_agent_marker", null)
-        material = Material.entries.firstOrNull { it.name == savedMaterial } ?: Material.LIQUID
         marker = Marker.entries.firstOrNull { it.name == savedMarker } ?: Marker.MONO
         monochromeFilters = prefs.getBoolean("chat_monochrome_filters", false)
         compact = prefs.getBoolean("chat_compact_agents", true)
         artwork = prefs.getBoolean("chat_welcome_art", true)
     }
 
-    fun chooseMaterial(value: Material) {
-        material = value
-        prefs.edit().putString("chat_material", value.name).apply()
+    fun useEffects(value: Boolean) {
+        effects = value
+        prefs.edit().putBoolean("chat_effects", value).apply()
     }
+
+    fun effectsAvailable(view: android.view.View) = Build.VERSION.SDK_INT >= 33 && view.isHardwareAccelerated
 
     fun chooseMarker(value: Marker) {
         marker = value

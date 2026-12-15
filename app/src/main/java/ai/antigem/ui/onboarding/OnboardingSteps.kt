@@ -7,12 +7,8 @@ import ai.antigem.i18n.L
 import ai.antigem.i18n.LanguageManager
 import ai.antigem.i18n.LanguageRepo
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.ChatWallpaper
-import ai.antigem.theme.AppTheme
 import ai.antigem.theme.ThemeManager
-import ai.antigem.theme.themeCardWallpaper
 import ai.antigem.theme.isAppInDarkTheme
-import ai.antigem.theme.themeHasWallpaper
 import ai.antigem.ui.agents.AgentMark
 import ai.antigem.ui.agents.AgentSelector
 import ai.antigem.ui.components.AppPermissionsCard
@@ -402,31 +398,8 @@ internal fun LookStep(
             }
         }
 
-        // themes of the side on screen
         SetupSectionTitle(L.common.theme, Modifier.padding(top = 10.dp).staggerIn(3))
-        val dark = isAppInDarkTheme()
-        val custom = ThemeManager.customThemes
-        val themes = remember(dark, custom) { ThemeManager.all().filter { it.dark == dark } }
-        val selectedId = if (dark) ThemeManager.darkId else ThemeManager.lightId
-        val listState = rememberLazyListState(initialFirstVisibleItemIndex = themes.indexOfFirst { it.id == selectedId }.coerceAtLeast(0))
-        LazyRow(
-            state = listState,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-            modifier = Modifier.fillMaxWidth().selectableGroup().staggerIn(4)
-        ) {
-            items(themes, key = { it.id }) { t ->
-                ThemeTile(t, selected = t.id == selectedId) {
-                    ThemeManager.select(t, switchMode = false)
-                    // a theme's wallpaper shows only on "Theme's" (Settings → Themes → Chat wallpaper)
-                    if (themeHasWallpaper(t) && ChatWallpaper.mode == ChatWallpaper.Mode.NONE) ChatWallpaper.select(ChatWallpaper.Mode.THEME)
-                }
-            }
-        }
-        // a row that shows three themes must not look like all there are
-        ThemeRowScrollbar(listState, Modifier.fillMaxWidth().padding(horizontal = 4.dp).staggerIn(4))
-        Spacer(Modifier.height(6.dp))
-        Text(L.onboarding.steps.lookWallpaperNote, fontSize = 11.5.sp, lineHeight = 16.sp, color = AppColors.textSecondary, modifier = Modifier.fillMaxWidth().staggerIn(4))
+        ai.antigem.ui.settings.ThemeGallery(AppColors.card)
 
         // Gemmy
         SetupSectionTitle(L.onboarding.steps.lookBuddy, Modifier.padding(top = 10.dp).staggerIn(5))
@@ -482,154 +455,6 @@ internal fun LookStep(
                 }
             }
         }
-    }
-}
-
-/**
- * A thin scrollbar under the theme row: the thumb shows how much of the row is on screen and where, so there are
- * clearly more themes to the side. Drag it or tap the track to scroll. Hidden when every theme fits; TalkBack skips
- * it (the row itself scrolls for TalkBack). Drawn in the draw phase, so scrolling does not recompose it.
- */
-@Composable
-private fun ThemeRowScrollbar(state: LazyListState, modifier: Modifier = Modifier) {
-    val canScroll by remember(state) { derivedStateOf { state.canScrollForward || state.canScrollBackward } }
-    if (!canScroll) return
-    val thumbColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val scope = rememberCoroutineScope()
-    Box(
-        modifier
-            .height(16.dp)
-            .clearAndSetSemantics { }
-            .pointerInput(state, rtl) {
-                detectTapGestures { tap ->
-                    val m = state.rowScroll() ?: return@detectTapGestures
-                    val w = size.width.toFloat()
-                    val thumb = m.thumbWidth(w, 28.dp.toPx())
-                    if (w <= thumb) return@detectTapGestures
-                    val x = if (rtl) w - tap.x else tap.x
-                    val target = ((x - thumb / 2) / (w - thumb)).coerceIn(0f, 1f) * (m.content - m.viewport)
-                    scope.launch { state.animateScrollBy(target - m.scrolled) }
-                }
-            }
-            .pointerInput(state, rtl) {
-                detectHorizontalDragGestures { change, dx ->
-                    val m = state.rowScroll() ?: return@detectHorizontalDragGestures
-                    change.consume()
-                    // the thumb follows the finger
-                    state.dispatchRawDelta((if (rtl) -dx else dx) * m.content / size.width)
-                }
-            }
-            .drawBehind {
-                val m = state.rowScroll() ?: return@drawBehind
-                val h = 5.dp.toPx()
-                val top = (size.height - h) / 2
-                val radius = CornerRadius(h / 2)
-                drawRoundRect(trackColor, Offset(0f, top), Size(size.width, h), radius)
-                val thumb = m.thumbWidth(size.width, 28.dp.toPx())
-                val progress = when {
-                    !state.canScrollBackward -> 0f
-                    !state.canScrollForward -> 1f
-                    else -> m.progress
-                }
-                val x = (size.width - thumb) * progress
-                drawRoundRect(thumbColor, Offset(if (rtl) size.width - x - thumb else x, top), Size(thumb, h), radius)
-            }
-    )
-}
-
-/** Where a row of same-width items is scrolled, in pixels: its whole length, the part on screen and how far it is in. */
-private class RowScroll(val content: Float, val viewport: Float, val scrolled: Float) {
-    val progress get() = (scrolled / (content - viewport)).coerceIn(0f, 1f)
-    fun thumbWidth(track: Float, min: Float) = (track * viewport / content).coerceIn(minOf(min, track), track)
-}
-
-private fun LazyListState.rowScroll(): RowScroll? {
-    val info = layoutInfo
-    val items = info.visibleItemsInfo
-    if (items.isEmpty()) return null
-    val step = items.sumOf { it.size }.toFloat() / items.size + info.mainAxisItemSpacing
-    val content = info.totalItemsCount * step - info.mainAxisItemSpacing + info.beforeContentPadding + info.afterContentPadding
-    val viewport = info.viewportSize.width.toFloat()
-    if (content <= viewport) return null
-    return RowScroll(content, viewport, firstVisibleItemIndex * step + firstVisibleItemScrollOffset)
-}
-
-/**
- * A theme as a small phone screen: its whole wallpaper (when it has one) on its background, a reply card, your
- * bubble and the input bar in its colors. The picked one is lifted a little and ticked. (The setup itself also shows
- * the picked theme's wallpaper behind every page.)
- */
-@Composable
-private fun ThemeTile(t: AppTheme, selected: Boolean, onClick: () -> Unit) {
-    val c = remember(t) { ThemeManager.resolvedColors(t).mapValues { Color(it.value.toInt()) } }
-    fun col(k: String, d: Color = Color.Gray) = c[k] ?: d
-    val accent = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(18.dp)
-    val lift by animateFloatAsState(if (selected) 1f else 0.95f, spring(dampingRatio = 0.6f), label = "tileLift")
-    val edge by animateDpAsState(if (selected) 2.5.dp else 1.dp, label = "tileEdge")
-    Column(
-        Modifier
-            .width(112.dp)
-            .graphicsLayer { scaleX = lift; scaleY = lift }
-            .clip(RoundedCornerShape(20.dp))
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            Modifier
-                .width(108.dp)
-                .height(192.dp)
-                .clip(shape)
-                .background(col("background"))
-                .themeCardWallpaper(t)
-                .border(edge, if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), shape)
-                .padding(9.dp)
-        ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                // the top bar
-                Box(Modifier.width(44.dp).height(6.dp).clip(RoundedCornerShape(50)).background(col("on_background").copy(alpha = 0.75f)))
-                Spacer(Modifier.height(4.dp))
-                // your message
-                Box(
-                    Modifier.align(Alignment.End).width(54.dp).height(16.dp)
-                        .clip(RoundedCornerShape(8.dp)).background(col("user_bubble", col("surface_variant")))
-                )
-                // the agent's reply
-                Column(
-                    Modifier.fillMaxWidth(0.86f).clip(RoundedCornerShape(9.dp)).background(col("card", col("surface")).copy(alpha = 0.94f)).padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(Modifier.fillMaxWidth(0.9f).height(4.dp).clip(RoundedCornerShape(50)).background(col("on_background")))
-                    Box(Modifier.fillMaxWidth(0.65f).height(4.dp).clip(RoundedCornerShape(50)).background(col("text_secondary", col("on_surface_variant"))))
-                    Box(Modifier.width(26.dp).height(9.dp).clip(RoundedCornerShape(50)).background(col("primary")))
-                }
-            }
-            // the input bar
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(18.dp)
-                    .clip(RoundedCornerShape(50)).background(col("card", col("surface")).copy(alpha = 0.94f))
-            )
-            if (selected) {
-                Box(
-                    Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(accent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            t.name,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

@@ -1,5 +1,6 @@
 package ai.antigem.ui.components
 
+import ai.antigem.theme.ChatType
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.expandVertically
@@ -22,8 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,16 +110,14 @@ fun ThinkingAccordion(
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = L.components.thinkingAccordion.thinking,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = androidx.compose.ui.text.TextStyle(fontSize = 13.5.sp),
                     color = ClaudeTerracotta
                 )
             } else {
                 val title = if (durationMs != null && durationMs > 0) L.components.thinkingAccordion.thoughtForFormatduration(formatDuration(durationMs)) else L.components.thinkingAccordion.thinkingProcess
                 Text(
                     text = title,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = androidx.compose.ui.text.TextStyle(fontSize = 13.5.sp),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                 )
 
@@ -168,18 +165,38 @@ fun ThinkingAccordion(
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = thoughtText,
-                        fontFamily = FontFamily.SansSerif,
-                        fontSize = 12.sp,
-                        lineHeight = 17.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // the time is in the header already ("Thought for 3.8s"): not repeated under the thought
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ThoughtContent(thoughtText, isStreaming)
                 }
+            }
+        }
+    }
+}
+
+// Keep thoughts read-only. Never run embedded apps, load media or create tools from reasoning text.
+@Composable
+private fun ThoughtContent(text: String, streaming: Boolean) {
+    val type = ChatType.thinking
+    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = if (ai.antigem.theme.isAppInDarkTheme()) .66f else .56f)
+    val blocks = remember(text, streaming) {
+        if (streaming || !text.contains("```") && '#' !in text && '|' !in text) null
+        else parseMarkdownBlocks(text).takeIf { parts ->
+            parts.isNotEmpty() && parts.all { it is MarkdownBlock.Header || it is MarkdownBlock.Table ||
+                it is MarkdownBlock.Code || it is MarkdownBlock.Paragraph }
+        }
+    }
+    if (blocks == null) {
+        Text(text, style = type.body, color = ink, modifier = Modifier.fillMaxWidth())
+        return
+    }
+    CompositionLocalProvider(ai.antigem.theme.LocalChatType provides type) {
+        blocks.forEach { block ->
+            when (block) {
+                is MarkdownBlock.Header -> Text(block.text, style = type.heading(block.level), color = ink)
+                is MarkdownBlock.Code -> Text(block.code, style = type.code, color = ink)
+                is MarkdownBlock.Table -> MarkdownTableView(block)
+                is MarkdownBlock.Paragraph -> Text(block.text, style = type.body, color = ink)
+                else -> Unit
             }
         }
     }

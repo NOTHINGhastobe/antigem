@@ -1,6 +1,6 @@
 package ai.antigem.ui.drawer
 
-import ai.antigem.theme.pageWallpaper
+import ai.antigem.theme.ChatType
 import ai.antigem.theme.ModernUi
 import ai.antigem.ui.components.ChatContextMenu
 import ai.antigem.ui.components.ChatDropdownMenu
@@ -685,19 +685,10 @@ fun ChatHistoryDrawer(
         )
     }
 
-    // Draw the cached wallpaper on an opaque base so chat text never shows through session titles.
-    val sidebarWallpaper = ai.antigem.theme.hasThemeWallpaper() && ModernUi.material != ModernUi.Material.SOLID
-    val drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
     ModalDrawerSheet(
-        modifier = modifier
-            .fillMaxWidth(0.82f)
-            .then(if (sidebarWallpaper) Modifier.clip(drawerShape).pageWallpaper(dense = true) else Modifier),
-        drawerShape = drawerShape,
-        drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = when {
-            !sidebarWallpaper -> 1f
-            ModernUi.material == ModernUi.Material.FROSTED -> .58f
-            else -> .28f
-        }),
+        modifier = modifier.fillMaxWidth(0.82f),
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp
     ) {
@@ -1611,10 +1602,8 @@ private fun DateSectionHeader(section: DateSection, first: Boolean) {
         }
         Text(
             text = section.label(),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.3.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .80f)
+            style = ChatType.section,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         HorizontalDivider(
             modifier = Modifier.weight(1f).padding(start = 10.dp),
@@ -1698,7 +1687,7 @@ private fun SessionTime(updatedAt: Long, isSubagent: Boolean = false) {
             time,
             modifier = Modifier.widthIn(min = 24.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            fontSize = if (isSubagent) 10.5.sp else 11.sp,
+            style = ChatType.subtitle,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -1814,8 +1803,8 @@ private fun ChatHistoryItemRow(
             ) {
                 Text(
                     text = rowTitle,
-                    fontSize = if (isSubagent) 12.8.sp else 13.5.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else if (isSubagent) FontWeight.Medium else FontWeight.Normal,
+                    style = ChatType.history,
+                    fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = if (isSubagent && isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface,
@@ -2984,8 +2973,8 @@ private fun TeamChatDrawerRow(
         ) {
             Text(
                 text = chat.title,
-                fontSize = 13.5.sp,
-                fontWeight = if (isSelected || unread > 0) FontWeight.SemiBold else FontWeight.Normal,
+                style = ChatType.history,
+                fontWeight = if (isSelected || unread > 0) FontWeight.Medium else FontWeight.Normal,
                 color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

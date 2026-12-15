@@ -6,7 +6,6 @@ import ai.antigem.data.updater.AppUpdateInfo
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.themeWallpaper
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.components.PermissionUtils
 import androidx.activity.compose.BackHandler
@@ -156,9 +155,6 @@ fun OnboardingHost(
         Box(
             Modifier
                 .fillMaxSize()
-                // the picked theme's wallpaper behind every page, as behind the chat (tapping a theme on "Make it yours"
-                // shows it at once); nothing for a theme without one
-                .themeWallpaper()
                 .background(Brush.verticalGradient(listOf(glow, Color.Transparent, Color.Transparent)))
         ) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {

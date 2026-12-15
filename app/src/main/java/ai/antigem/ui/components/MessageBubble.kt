@@ -1,5 +1,6 @@
 package ai.antigem.ui.components
 
+import ai.antigem.theme.ChatType
 import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.feedselect.isInFeedSelection
 import ai.antigem.ui.components.feedselect.rememberFeedText
@@ -185,8 +186,7 @@ fun MessageBubble(
                     val userText: @Composable () -> Unit = {
                         Text(
                             text = message.content,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
+                            style = ChatType.user,
                             color = MaterialTheme.colorScheme.onSurface,
                             onTextLayout = { userFeed?.onTextLayout?.invoke(it) },
                             modifier = userFeed?.modifier ?: Modifier
@@ -567,8 +567,7 @@ fun UserMessageBubble(
                         val userText: @Composable () -> Unit = {
                             Text(
                                 text = styledContent,
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp,
+                                style = ChatType.user,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = if (isTextExpanded) Int.MAX_VALUE else 6,
                                 overflow = TextOverflow.Ellipsis,

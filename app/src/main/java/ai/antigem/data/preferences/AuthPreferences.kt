@@ -27,6 +27,35 @@ private val Context.dataStore by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { e -> AuthPreferences.rebuildSettings(settingsContext, e) },
 )
 
+/** Read mode without constructing the rest of AuthPreferences during theme initialization. */
+internal fun readThemeModeSync(context: Context): String {
+    val syncPrefs = context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
+    val cached = syncPrefs.getString("app_theme_mode", null)
+    if (cached != null && (cached == "DARK" || cached == "LIGHT" || cached == "SYSTEM")) return cached
+
+    // Fast fallback: parse datastore pb file directly if syncPrefs not yet populated
+    try {
+        val pbFile = java.io.File(context.filesDir, "datastore/auth_prefs.preferences_pb")
+        if (pbFile.exists()) {
+            val content = pbFile.readBytes().toString(Charsets.ISO_8859_1)
+            val key = "app_theme_mode"
+            val idx = content.indexOf(key)
+            if (idx != -1) {
+                val sub = content.substring(idx + key.length, minOf(content.length, idx + key.length + 30))
+                val mode = when {
+                    sub.contains("LIGHT") -> "LIGHT"
+                    sub.contains("DARK") -> "DARK"
+                    else -> "SYSTEM"
+                }
+                syncPrefs.edit().putString("app_theme_mode", mode).apply()
+                return mode
+            }
+        }
+    } catch (_: Exception) {}
+
+    return "SYSTEM"
+}
+
 class AuthPreferences(private val context: Context) {
 
     data class PcOverride(
@@ -512,32 +541,7 @@ class AuthPreferences(private val context: Context) {
     val subscriptionTier: Flow<String?> = context.dataStore.data.map { it[SUBSCRIPTION_TIER] ?: "pro" }
     val userEmail: Flow<String?> = context.dataStore.data.map { it[USER_EMAIL] }
 
-    fun getThemeModeSync(): String {
-        val cached = syncPrefs.getString("app_theme_mode", null)
-        if (cached != null) return cached
-
-        // Fast fallback: parse datastore pb file directly if syncPrefs not yet populated
-        try {
-            val pbFile = java.io.File(context.filesDir, "datastore/auth_prefs.preferences_pb")
-            if (pbFile.exists()) {
-                val content = pbFile.readBytes().toString(Charsets.ISO_8859_1)
-                val key = "app_theme_mode"
-                val idx = content.indexOf(key)
-                if (idx != -1) {
-                    val sub = content.substring(idx + key.length, minOf(content.length, idx + key.length + 30))
-                    val mode = when {
-                        sub.contains("LIGHT") -> "LIGHT"
-                        sub.contains("DARK") -> "DARK"
-                        else -> "SYSTEM"
-                    }
-                    syncPrefs.edit().putString("app_theme_mode", mode).apply()
-                    return mode
-                }
-            }
-        } catch (_: Exception) {}
-
-        return "DARK"
-    }
+    fun getThemeModeSync(): String = readThemeModeSync(context)
 
     val enabledModelIds: Flow<Set<String>?> = context.dataStore.data.map { it[ENABLED_MODELS] }
     val isDevModeEnabled: Flow<Boolean> = context.dataStore.data.map { it[IS_DEV_MODE_ENABLED] ?: false }
@@ -549,7 +553,8 @@ class AuthPreferences(private val context: Context) {
     /** Wavy-line dividers in chats: a new day ("Sat, Oct 10") and model switches ("Switched to …"). */
     val chatDividersEnabled: Flow<Boolean> = context.dataStore.data.map { it[CHAT_DIVIDERS_ENABLED] ?: true }
     val themeMode: Flow<String> = context.dataStore.data.map { prefs ->
-        val mode = prefs[APP_THEME_MODE] ?: "DARK"
+        val saved = prefs[APP_THEME_MODE] ?: syncPrefs.getString("app_theme_mode", null)
+        val mode = saved?.takeIf { it == "DARK" || it == "LIGHT" } ?: "SYSTEM"
         if (syncPrefs.getString("app_theme_mode", null) != mode) {
             syncPrefs.edit().putString("app_theme_mode", mode).apply()
         }

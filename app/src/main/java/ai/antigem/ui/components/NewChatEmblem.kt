@@ -2,7 +2,6 @@ package ai.antigem.ui.components
 
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ModernUi
-import ai.antigem.theme.hasThemeWallpaper
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +22,7 @@ import kotlin.random.Random
 /** Artwork for the empty screen only. All paths and gradients are built once per size/theme. */
 @Composable
 internal fun NewChatEmblem() {
-    if (!ModernUi.artwork || hasThemeWallpaper()) return
+    if (!ModernUi.artwork) return
     val dark = isAppInDarkTheme()
     val blue = lerp(AppColors.info, Color(0xFF71DEFF), .68f)
     val violet = lerp(AppColors.accentAlt, Color(0xFFB0A0FF), .66f)

@@ -1,5 +1,6 @@
 package ai.antigem.ui.components
 
+import ai.antigem.theme.ChatType
 import android.Manifest
 import android.content.Intent
 import android.media.MediaRecorder
@@ -664,7 +665,7 @@ fun ChatInputBar(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = ai.antigem.theme.chatPartBackground()
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -983,7 +984,7 @@ fun ChatInputBar(
                         placeholder = {
                             Text(
                                 text = L.components.chatInputBar.replyToValue(agent.label()),
-                                fontSize = 15.sp,
+                                style = ChatType.editor,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
                             )
                         },
@@ -1003,10 +1004,7 @@ fun ChatInputBar(
                             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                             cursorColor = ClaudeTerracotta
                         ),
-                        textStyle = TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 21.sp
-                        ),
+                        textStyle = ChatType.editor,
                         // expanded: as tall as the box, longer text scrolls inside
                         lineLimits = if (expanded) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                         onTextLayout = { getResult -> textLineCount = getResult()?.lineCount ?: 0 },
@@ -1294,7 +1292,7 @@ fun ChatInputBar(
                                 }
                                 Text(
                                     text = selectedModel.displayName,
-                                    fontSize = 12.sp,
+                                    style = ChatType.effort,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -1428,7 +1426,7 @@ fun ChatInputBar(
                                     Icon(
                                         imageVector = if (addingToQueue) Icons.AutoMirrored.Filled.PlaylistAdd else Icons.Default.ArrowUpward,
                                         contentDescription = if (addingToQueue) L.queue.add else L.common.send,
-                                        tint = if (sendBlocked) ai.antigem.theme.AppColors.textSecondary else if (isBackgroundActive) ai.antigem.theme.AppColors.onBackground else AppColors.background,
+                                        tint = if (sendBlocked) MaterialTheme.colorScheme.onSurfaceVariant else if (isBackgroundActive) ai.antigem.theme.AppColors.onBackground else MaterialTheme.colorScheme.background,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -1448,7 +1446,7 @@ fun ChatInputBar(
                                     Icon(
                                         imageVector = Icons.Default.ArrowUpward,
                                         contentDescription = L.common.send,
-                                        tint = ai.antigem.theme.AppColors.textSecondary,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -1456,7 +1454,7 @@ fun ChatInputBar(
                         } else {
                             // Claude-style Microphone Voice Recorder Button
                             val voiceBgColor = actionColor
-                            val voiceIconColor = AppColors.background
+                            val voiceIconColor = MaterialTheme.colorScheme.background
 
                             Surface(
                                 onClick = {

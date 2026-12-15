@@ -81,15 +81,12 @@ Notes and to-do lists are on the notes screen and in the floating bubble. Agents
 (add the Notes preset in MCP settings).
 """.trim()),
             Entry("appearance", listOf("theme", "dark", "light", "font", "size", "appearance", "look", "bubble", "switcher", "floating"), """
-Settings → Themes: the mode (Light, Dark or Auto), and a gallery to pick one light theme and one dark theme (light:
-Porcelain (default), Lavender, Sky (these three recommended), Sakura, Mint, Linen, Paper, Solarized Light; dark: Discord (default),
-Obsidian, Midnight Aurora (these three recommended), Graphite, Midnight, High Contrast, Amber Night (AntiGem's original dark look), Mocha, Neon City,
-Aurora, Nord, Dracula, Velvet, Deep Ocean, Ember, Forest, Sunset, Solarized Dark, plus custom ones; the chat, the IDE editor, the terminal and the code blocks all follow it). Settings → Appearance: chat font size, Group Agent Steps (on by default: runs of thinking and tool calls fold into one
+Settings → Themes lets you select System, Light or Dark. Turn on Monet to pick a palette, accent and pure black in dark mode.
+Settings → Appearance includes app and chat font size, Group Agent Steps (on by default: runs of thinking and tool calls fold into one
 progress pill once a run has "Fold after" steps, 2+ by default, 1+ = every run; off: every step is a tile), message stats (token/cache/time under replies) on or off, the chat header icons, the floating switcher (always on: its layout, items and their order) and the separate terminal app icon.
 "Vibrate when a chat finishes" is in Settings → Agents. Grouping the chat list by project is the folder icon at the top of the
 chat list sidebar (next to Search).
-Jarvis switches with jarvis_set_setting key=theme (or theme_mode) when the user allowed app settings. New themes are made by any chat
-with the Theme MCP (Theme preset in Settings → Antigravity → MCP Servers or Claude Code → MCP): "create a neon cyberpunk dark theme".
+When app settings are allowed, use jarvis_set_setting with theme_mode for SYSTEM, LIGHT or DARK.
 """.trim()),
             Entry("backups", listOf("backup", "restore", "rootfs", "uninstall", "clear data", "update", "apk"), """
 Settings → Backups & Restore backs up and restores the Linux rootfs (saved in a folder the user picks), projects and the chats

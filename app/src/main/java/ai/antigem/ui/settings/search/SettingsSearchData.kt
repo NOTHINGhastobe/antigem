@@ -85,15 +85,9 @@ internal object SettingsSearchData {
         return SettingsSearchIndex(out)
     }
 
-    /** Things the app has now: themes, languages, pets and the Antigravity MCP servers ([mcpNames]). */
+    /** Things the app has now: languages, pets and the Antigravity MCP servers ([mcpNames]). */
     fun dynamic(context: Context, mcpNames: List<String>): List<SettingsIndexEntry> {
         val out = ArrayList<SettingsIndexEntry>()
-        runCatching {
-            for (t in ai.antigem.theme.ThemeManager.all()) {
-                out += SettingsIndexEntry("theme:${t.id}", SettingsSection.THEMES, null, t.name, t.about.ifBlank { null }, "theme",
-                    null, Kind.ITEM, path(SettingsSection.THEMES, null))
-            }
-        }
         runCatching {
             for (l in ai.antigem.i18n.LanguageManager.languages) {
                 out += SettingsIndexEntry("lang:${l.id}", SettingsSection.LANGUAGE, null, l.name,

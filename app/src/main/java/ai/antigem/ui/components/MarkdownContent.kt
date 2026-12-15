@@ -113,6 +113,8 @@ import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import ai.antigem.data.remote.HubMediaResolver
 import ai.antigem.theme.ClaudeTerracotta
+import ai.antigem.theme.LocalChatType
+import ai.antigem.theme.ThemeManager
 import ai.antigem.theme.GeminiBlue
 import ai.antigem.theme.QuotaGreen
 import kotlinx.coroutines.flow.map
@@ -336,7 +338,7 @@ fun MarkdownBlockView(
             FormattedInlineText(
                 text = block.text,
                 feedPart = 0L,
-                style = TextStyle(
+                style = LocalChatType.current?.heading(block.level)?.copy(color = MaterialTheme.colorScheme.onSurface) ?: TextStyle(
                     fontSize = fontSize,
                     fontWeight = FontWeight.Bold,
                     color = if (block.level <= 3) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
@@ -358,9 +360,8 @@ fun MarkdownBlockView(
                     text = if (block.indent == 0) "• " else "◦ ",
                     fontWeight = FontWeight.Bold,
                     color = ClaudeTerracotta,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    style = TextStyle(
+                    style = LocalChatType.current?.body ?: TextStyle(
+                        fontSize = 14.sp, lineHeight = 21.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                         lineHeightStyle = LineHeightStyle(
                             alignment = LineHeightStyle.Alignment.Center,
@@ -397,9 +398,8 @@ fun MarkdownBlockView(
                     text = "${block.number} ",
                     fontWeight = FontWeight.Bold,
                     color = ClaudeTerracotta,
-                    fontSize = 13.5.sp,
-                    lineHeight = 21.sp,
-                    style = TextStyle(
+                    style = LocalChatType.current?.body ?: TextStyle(
+                        fontSize = 13.5.sp, lineHeight = 21.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                         lineHeightStyle = LineHeightStyle(
                             alignment = LineHeightStyle.Alignment.Center,
@@ -507,38 +507,29 @@ private fun NumberedItemOneText(block: MarkdownBlock.Numbered, modifier: Modifie
     val isDark = isAppInDarkTheme()
     val density = LocalDensity.current
     val fileLinkHandler = LocalFileLinkHandler.current
-    val body = remember(block.text, isDark, density, fileLinkHandler) {
+    val body = remember(block.text, isDark, density, fileLinkHandler, ThemeManager.colors) {
         MarkdownTextCache.getOrCompute(block.text, false, isDark, density, fileLinkHandler)
     }
-    // FormattedInlineText's default style; the number as in the Row: bold terracotta 13.5sp
-    val style = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-        lineHeightStyle = LineHeightStyle(
-            alignment = LineHeightStyle.Alignment.Center,
-            trim = LineHeightStyle.Trim.None
-        ),
-        color = MaterialTheme.colorScheme.onSurface
-    )
+    val markerSize = LocalChatType.current?.body?.fontSize ?: 13.5.sp
+    val style = inlineBodyStyle()
     val prefix = "${block.number} "
     val textMeasurer = rememberTextMeasurer()
     // the number's width: the text's wrapped lines start there
-    val indent = remember(prefix, density, textMeasurer) {
+    val indent = remember(prefix, density, textMeasurer, style, markerSize) {
         val width = textMeasurer.measure(
             AnnotatedString(prefix),
-            style = style.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 13.5.sp))
+            style = style.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = markerSize))
         ).size.width
         with(density) { width.toSp() }
     }
-    val text = remember(body.annotatedString, prefix, indent) {
+    val text = remember(body.annotatedString, prefix, indent, markerSize, ClaudeTerracotta) {
         val all = body.annotatedString
         // a <br> starts a new paragraph, whose first line would start under the number: the text after the first one
         // is its own paragraph indented throughout (the first line break becomes that paragraph boundary)
         val br = all.text.indexOf('\n')
         buildAnnotatedString {
             withStyle(ParagraphStyle(textIndent = TextIndent(firstLine = 0.sp, restLine = indent))) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ClaudeTerracotta, fontSize = 13.5.sp)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ClaudeTerracotta, fontSize = markerSize)) {
                     append(prefix)
                 }
                 append(if (br < 0) all else all.subSequence(0, br))
@@ -2250,12 +2241,12 @@ fun MarkdownTableView(
     }
 
     // Memoize cell AnnotatedStrings so table layout & scrolling takes 0.00ms
-    val cachedHeaders = remember(normalizedHeaders, isDark, density) {
+    val cachedHeaders = remember(normalizedHeaders, isDark, density, ThemeManager.colors) {
         normalizedHeaders.map { header ->
             buildRichAnnotatedString(header, false, isDark, density)
         }
     }
-    val cachedRows = remember(normalizedRows, isDark, density) {
+    val cachedRows = remember(normalizedRows, isDark, density, ThemeManager.colors) {
         normalizedRows.map { row ->
             row.map { cell ->
                 buildRichAnnotatedString(cell, false, isDark, density)
@@ -2375,9 +2366,8 @@ fun MarkdownTableView(
                                         collectionItemInfo = CollectionItemInfo(rowIndex = 0, rowSpan = 1, columnIndex = colIdx, columnSpan = 1)
                                     } else Modifier
                                 ).then(headerFeed?.modifier ?: Modifier),
-                                style = TextStyle(
+                                style = (LocalChatType.current?.table ?: TextStyle(fontSize = 13.sp)).copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = textAlign
                                 )
@@ -2435,9 +2425,7 @@ fun MarkdownTableView(
                                             collectionItemInfo = CollectionItemInfo(rowIndex = rowIdx + 1, rowSpan = 1, columnIndex = colIdx, columnSpan = 1)
                                         } else Modifier
                                     ).then(cellFeed?.modifier ?: Modifier),
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        lineHeight = 19.sp,
+                                    style = (LocalChatType.current?.table ?: TextStyle(fontSize = 13.sp, lineHeight = 19.sp)).copy(
                                         color = MaterialTheme.colorScheme.onSurface,
                                         textAlign = textAlign
                                     )
@@ -2539,7 +2527,10 @@ object MarkdownTextCache {
     private const val MAX_BYTES = 8 * 1024 * 1024
 
     /** The exact text and style flags (not a hash: two texts whose hashes collide never share a result). */
-    private data class Key(val text: String, val isDark: Boolean, val isStrikethrough: Boolean)
+    private data class Key(
+        val text: String, val isDark: Boolean, val isStrikethrough: Boolean,
+        val colors: ai.antigem.theme.ThemeColors, val density: Density?
+    )
 
     private val cache = object : android.util.LruCache<Key, FormattedInlineResult>(MAX_BYTES) {
         override fun sizeOf(key: Key, value: FormattedInlineResult): Int {
@@ -2580,7 +2571,9 @@ object MarkdownTextCache {
             return FormattedInlineResult(str, emptyMap())
         }
 
-        val cacheKey = Key(text, isDark, isStrikethrough)
+        // Only inline math embeds pixel sizes. Preserve prewarmed entries for ordinary Markdown.
+        val mathDensity = if ('$' in text || "\\(" in text) density else null
+        val cacheKey = Key(text, isDark, isStrikethrough, ThemeManager.colors, mathDensity)
         return cache.get(cacheKey) ?: run {
             val res = buildRichAnnotatedString(text, isStrikethrough, isDark, density, fileLinkHandler)
             cache.put(cacheKey, res)
@@ -2590,19 +2583,22 @@ object MarkdownTextCache {
 }
 
 @Composable
+private fun inlineBodyStyle(): TextStyle {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val type = LocalChatType.current
+    return if (type != null) type.body.copy(color = ink.copy(alpha = if (isAppInDarkTheme()) .88f else .86f))
+    else TextStyle(
+        fontSize = 14.sp, lineHeight = 21.sp, color = ink,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+    )
+}
+
+@Composable
 fun FormattedInlineText(
     text: String,
     modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        platformStyle = PlatformTextStyle(includeFontPadding = false),
-        lineHeightStyle = LineHeightStyle(
-            alignment = LineHeightStyle.Alignment.Center,
-            trim = LineHeightStyle.Trim.None
-        ),
-        color = MaterialTheme.colorScheme.onSurface
-    ),
+    style: TextStyle = inlineBodyStyle(),
     isStrikethrough: Boolean = false,
     // the chat's text selection: this text's part number in its block (-1 = takes no part) and what goes before it
     // when copied after the block's previous text (see rememberFeedText)
@@ -2614,7 +2610,7 @@ fun FormattedInlineText(
     val fileLinkHandler = LocalFileLinkHandler.current
     val feedText = if (feedPart >= 0L) rememberFeedText(feedPart, feedJoin) else null
 
-    val result = remember(text, isStrikethrough, isDark, density, fileLinkHandler) {
+    val result = remember(text, isStrikethrough, isDark, density, fileLinkHandler, ThemeManager.colors) {
         MarkdownTextCache.getOrCompute(text, isStrikethrough, isDark, density, fileLinkHandler)
     }
 

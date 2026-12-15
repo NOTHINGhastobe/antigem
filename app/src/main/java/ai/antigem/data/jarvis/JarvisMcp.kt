@@ -1496,8 +1496,8 @@ object JarvisMcp {
         listOf(
             // ---- app (only when the user allowed it)
             choice("theme_mode", "Light, dark or follow the system", false, listOf("LIGHT", "DARK", "SYSTEM"), { vm.themeMode.value }, { vm.setThemeMode(it) }),
-            Setting("theme", "Color theme by id or name (switches the app to its light or dark side). Creating themes: the theme_mcp tools.",
-                ai.antigem.theme.BuiltInThemes.all.joinToString("|") { it.id } + "|or a custom theme's name", false,
+            Setting("theme", "Eta light or dark. Use theme_mode to follow the system.",
+                "eta_light|eta_dark", false,
                 get = { ai.antigem.theme.ThemeManager.current.let { "${it.id} (${it.name}, ${if (it.dark) "dark" else "light"})" } },
                 set = { v ->
                     val t = ai.antigem.theme.ThemeManager.find(v)

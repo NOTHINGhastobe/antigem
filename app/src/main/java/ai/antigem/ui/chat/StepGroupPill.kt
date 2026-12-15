@@ -90,7 +90,7 @@ fun StepGroupPill(group: ChatFeedItem.StepGroup, onToggle: () -> Unit, modifier:
     val onSurface = MaterialTheme.colorScheme.onSurface
     // tabular digits: the clock does not change width (and push the counts) as the seconds go by
     val titleStyle = remember(onSurface) {
-        TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = onSurface, fontFeatureSettings = "tnum")
+        TextStyle(fontSize = 13.5.sp, color = onSurface, fontFeatureSettings = "tnum")
     }
 
     val rotation by animateFloatAsState(

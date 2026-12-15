@@ -34,15 +34,10 @@ internal fun ModernUiCard(cardBg: Color, cardBorder: BorderStroke) {
                 modifier = Modifier.searchableSetting(SettingsSection.APPEARANCE, L.settings.modern.title, keywords = "glass chat design")
                     .semantics { heading() }.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
             )
-            SearchableSetting(SettingsSection.APPEARANCE, L.settings.modern.surfaces, keywords = "liquid glass frosted solid transparency blur") {
-                AppearanceChoice(
-                    L.settings.modern.surfaces, ModernUi.material,
-                    listOf(
-                        ModernUi.Material.LIQUID to L.settings.modern.liquid,
-                        ModernUi.Material.FROSTED to L.settings.modern.frosted,
-                        ModernUi.Material.SOLID to L.settings.modern.solid
-                    ), ModernUi::chooseMaterial
-                )
+            val available = ModernUi.effectsAvailable(androidx.compose.ui.platform.LocalView.current)
+            SearchableSetting(SettingsSection.APPEARANCE, L.settings.eta.effects, hint = L.settings.eta.effectsHint, keywords = "glass blur liquid frosted solid") {
+                AppearanceSwitch(L.settings.eta.effects, available && ModernUi.effects, ModernUi::useEffects,
+                    enabled = available, hint = if (available) L.settings.eta.effectsHint else L.settings.eta.unavailable)
             }
             SearchableSetting(SettingsSection.APPEARANCE, L.settings.modern.picker, keywords = "compact switch agents icon row") {
                 AppearanceChoice(
@@ -85,7 +80,7 @@ internal fun ModernUiCard(cardBg: Color, cardBorder: BorderStroke) {
 }
 
 @Composable
-private fun <T> AppearanceChoice(title: String, value: T, options: List<Pair<T, String>>, onChoose: (T) -> Unit) {
+internal fun <T> AppearanceChoice(title: String, value: T, options: List<Pair<T, String>>, onChoose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }

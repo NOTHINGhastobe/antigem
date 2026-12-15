@@ -158,7 +158,7 @@ val apkSuffix = when {
 android {
     namespace = "ai.antigem"
     compileSdk = 37
-    compileSdkMinor = 1
+    compileSdkMinor = 2
     ndkVersion = libs.versions.androidNdk.get()
     defaultConfig {
         applicationId = "ai.antigem"
@@ -284,6 +284,7 @@ kotlin {
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
+  implementation(libs.miuix.ui)
   androidTestImplementation(composeBom)
 
   // Core Android dependencies

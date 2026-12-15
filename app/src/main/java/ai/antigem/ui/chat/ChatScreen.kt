@@ -1,6 +1,9 @@
 package ai.antigem.ui.chat
 
-import ai.antigem.theme.themeWallpaper
+import ai.antigem.theme.ChatType
+import ai.antigem.theme.EtaSurface
+import ai.antigem.theme.LocalBaseScheme
+import ai.antigem.theme.LocalChatScheme
 import ai.antigem.ui.components.chatGlass
 import ai.antigem.ui.components.ChatDropdownMenu
 import ai.antigem.ui.components.ChatMenuRow
@@ -2117,8 +2120,7 @@ fun ChatScreen(
         androidx.compose.ui.platform.LocalUriHandler provides safeUriHandler,
         ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
     ) {
-        // the theme's wallpaper behind the whole chat screen (TEST: only a few themes have one, see ThemeExtras)
-        Box(modifier = Modifier.fillMaxSize().themeWallpaper()) {
+        ChatSurfaceBox {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // While the artifacts panel or floating terminal is open, keep TalkBack and D-pad focus out of the chat behind it.
@@ -2389,8 +2391,7 @@ fun ChatScreen(
                             ) { chatTitle ->
                                 Text(
                                     text = chatTitle,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = ChatType.title,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -2516,8 +2517,7 @@ fun ChatScreen(
                                     }
                                     Text(
                                         text = displayedProjectName,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        style = ChatType.project,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isChatStarted) 0.65f else 0.8f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -2702,12 +2702,11 @@ fun ChatScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        // see-through over the theme's wallpaper (TEST, see ThemeExtras)
-                        containerColor = ai.antigem.theme.chatPartBackground()
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
             },
-            containerColor = ai.antigem.theme.chatPartBackground(),
+            containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = WindowInsets.statusBars
         ) { paddingValues ->
             // Synchronized container that moves seamlessly with the IME keyboard
@@ -3036,6 +3035,7 @@ fun ChatScreen(
 
                         CompositionLocalProvider(
                             androidx.compose.ui.platform.LocalDensity provides customDensity,
+                            ai.antigem.theme.LocalChatType provides ChatType.answer,
                             ai.antigem.ui.components.LocalQuestionPanelActive provides true,
                             ai.antigem.ui.components.LocalChatWebViewCache provides chatWebViewCache
                         ) {
@@ -4040,6 +4040,7 @@ fun ChatScreen(
         ) + fadeOut(animationSpec = tween(200)),
         modifier = Modifier.fillMaxSize()
     ) {
+        EtaSurface(LocalBaseScheme.current) {
         SettingsDialog(
             userEmail = userEmail,
             projectId = projectId,
@@ -4217,6 +4218,7 @@ fun ChatScreen(
                 ai.antigem.ui.dsh.DshScreen.settingsPage = null
             }
         )
+        }
     }
 
     if (showClaudeLogin) {
@@ -4985,9 +4987,16 @@ fun ChatScreen(
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(9999f)
         )
     }
-    } // End of Box
+        } // Chat, drawer and their popups
     } // End of CompositionLocalProvider
 } // End of fun ChatScreen
+
+@Composable
+private fun ChatSurfaceBox(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    EtaSurface(LocalChatScheme.current) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), content = content)
+    }
+}
 
 /** Loading and retry notices grow upward, leaving the agent picker and its chip row together. */
 @Composable

@@ -2,7 +2,7 @@ package ai.antigem.ui.components
 
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ModernUi
-import ai.antigem.theme.hasThemeWallpaper
+import androidx.compose.ui.platform.LocalView
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,36 +69,31 @@ internal enum class ChatSurface { SELECTOR, COMPOSER, FLOATING, MENU }
  */
 @Composable
 internal fun Modifier.chatGlass(shape: Shape, kind: ChatSurface = ChatSurface.SELECTOR): Modifier {
-    val material = ModernUi.material
     val base = AppColors.card
     val ink = MaterialTheme.colorScheme.onSurface
-    if (material == ModernUi.Material.SOLID) {
+    if (!ModernUi.effects || !ModernUi.effectsAvailable(LocalView.current)) {
         return clip(shape).background(base.copy(alpha = 1f)).border(1.dp, ink.copy(alpha = .13f), shape)
     }
 
     val dark = isAppInDarkTheme()
-    val liquid = material == ModernUi.Material.LIQUID
-    val wallpaper = hasThemeWallpaper()
     val composer = kind == ChatSurface.COMPOSER
     val fill = base.copy(alpha = when {
         // Keep the glass rim and reflection, but never blend chat text into menu labels.
         kind == ChatSurface.MENU -> 1f
-        !liquid -> .96f
         // These controls can cover code or selected text while the user moves them.
         kind == ChatSurface.FLOATING -> .94f
-        wallpaper -> if (composer) .82f else .76f
         else -> .9f
     })
     // White on white loses the outline. Use a fine neutral keyline and lift in light themes.
-    val rim = remember(dark, liquid) {
+    val rim = remember(dark) {
         val edge = if (dark) Color.White else Color.Black
         Brush.verticalGradient(
-            0f to edge.copy(alpha = if (dark && liquid) .34f else .12f),
+            0f to edge.copy(alpha = if (dark) .34f else .12f),
             .42f to edge.copy(alpha = if (dark) .12f else .095f),
             1f to edge.copy(alpha = if (dark) .18f else .16f)
         )
     }
-    val raised = if (dark || !liquid || ModernUi.economical) this else shadow(
+    val raised = if (dark || ModernUi.economical) this else shadow(
         elevation = if (composer) 4.dp else 2.dp,
         shape = shape,
         clip = false,
@@ -106,7 +101,6 @@ internal fun Modifier.chatGlass(shape: Shape, kind: ChatSurface = ChatSurface.SE
         spotColor = Color.Black.copy(alpha = .36f)
     )
     val lens = raised.clip(shape).background(fill).border(.75.dp, rim, shape)
-    if (!liquid) return lens
 
     // Observe presses without consuming a down, text selection, scroll or long press.
     val shine = remember { mutableFloatStateOf(.23f) }

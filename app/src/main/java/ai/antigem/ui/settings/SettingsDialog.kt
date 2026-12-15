@@ -1,6 +1,5 @@
 package ai.antigem.ui.settings
 
-import ai.antigem.theme.pageWallpaper
 import ai.antigem.theme.chatPartBackground
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -295,7 +294,7 @@ fun SettingsDialog(
     summaryModelId: String = "always_ask",
     isDevModeEnabled: Boolean = false,
     chatFontScale: Float = 1.0f,
-    themeMode: String = "DARK",
+    themeMode: String = "SYSTEM",
     agyHubUrl: String = ai.antigem.data.preferences.AuthPreferences.currentHubUrl,
     agyBridgeHttpUrl: String = ai.antigem.data.preferences.AuthPreferences.currentBridgeHttpUrl,
     isServerOnline: Boolean = true,
@@ -649,9 +648,8 @@ fun SettingsDialog(
 
     // every list in settings bounces at its ends like iOS instead of Android's stretch
     ai.antigem.ui.components.ProvideBouncyOverscroll {
-    // the chat's wallpaper behind Settings too (Settings → Chat wallpaper); the page and its top bar then let it show
     Surface(
-        modifier = Modifier.fillMaxSize().pageWallpaper(),
+        modifier = Modifier.fillMaxSize(),
         color = chatPartBackground()
     ) {
         Column(
@@ -809,7 +807,6 @@ fun SettingsDialog(
                     SettingsSection.THEMES -> ThemesSubScreen(
                         themeMode = themeMode,
                         cardBg = cardBg,
-                        cardBorder = cardBorder,
                         onSetThemeMode = onSetThemeMode
                     )
 
@@ -1228,7 +1225,6 @@ fun SettingsDialog(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .pageWallpaper()
                     .background(chatPartBackground())
                     // touches stop here, not on the page underneath
                     .pointerInput(Unit) { detectTapGestures { } }
@@ -1911,7 +1907,6 @@ private fun TermuxApiStatusRow(title: String, detail: String, installed: Boolean
 private fun ThemesSubScreen(
     themeMode: String,
     cardBg: Color,
-    cardBorder: BorderStroke,
     onSetThemeMode: (String) -> Unit
 ) {
     Column(
@@ -1979,8 +1974,7 @@ private fun ThemesSubScreen(
             }
         }
 
-        // Which light theme and which dark theme (built-in and custom ones)
-        ThemeGallery(cardBg = cardBg, themeMode = themeMode, onSetThemeMode = onSetThemeMode)
+        ThemeGallery(cardBg)
     }
 }
 
@@ -2012,6 +2006,8 @@ private fun AppearanceSubScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        ThemeGallery(cardBg)
+
         // App text size: the app's own screens, menus, lists and dialogs (not chat messages). The slider only moves the
         // sample line; Apply saves it and restarts the screen, so every popup window takes it too (see AppFontScale)
         val appFontScale = ai.antigem.theme.LocalAppFontScale.current
@@ -5887,37 +5883,6 @@ private fun TerminalSubScreen(
                         checked = terminalAppTheme,
                         modifier = Modifier.mergedIntoRow(),
                         onCheckedChange = { ai.antigem.theme.ThemeTerminal.changeUseAppTheme(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-
-                // The theme's wallpaper (or the user's picture) behind the terminal's text: only with the app theme
-                Row(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.wallpaperInTheTerminal, hint = L.settings.dialog.theThemesWallpaperOrYourPicture,
-                        keywords = "background picture image"
-                    ).fillMaxWidth().graphicsLayer { alpha = if (terminalAppTheme) 1f else 0.45f }
-                        .toggleRowSemantics(ai.antigem.theme.ChatWallpaper.inTerminal, { ai.antigem.theme.ChatWallpaper.changeInTerminal(it) }, enabled = terminalAppTheme),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(L.settings.dialog.wallpaperInTheTerminal, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.theThemesWallpaperOrYourPicture,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = ai.antigem.theme.ChatWallpaper.inTerminal,
-                        enabled = terminalAppTheme,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = { ai.antigem.theme.ChatWallpaper.changeInTerminal(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = ClaudeTerracotta

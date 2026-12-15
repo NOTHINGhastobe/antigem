@@ -1,5 +1,6 @@
 
 ## For every AI agent (all models)
+- Do not run compile checks, builds, tests, lint, Gradle tasks, installs or other verification commands unless the user explicitly requests that specific action in the current prompt. Permission applies only to that prompt and never carries over.
 - Never use emulator in the system for testing(only if user said you in prompt to start and run inside)
 ### Settings search: tag every new Settings row
 Settings has a search (`app/src/main/java/ai/antigem/ui/settings/search/`). Pages are found automatically (the
@@ -44,6 +45,5 @@ modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.a.b.title)
 
 - "Dont do gralew install or any install relelated command(Only applies to gemini models)
 
--  if need then just do compile checkS
 
 - If you are not 100% sure for someting how to do, never try to do, always ask user for direction this case without understanding what user want.
