@@ -276,7 +276,7 @@ object ChatFeedCache {
                 }
             }
             MessageRole.ASSISTANT -> {
-                val durTag = if (msg.thoughtDurationMs != null && msg.thoughtDurationMs > 0) ":${msg.thoughtDurationMs}" else ""
+                val durTag = msg.thoughtDurationMs?.takeIf { it > 0 }?.let { ":$it" }.orEmpty()
                 val contentToParse = if (!msg.thoughtText.isNullOrEmpty() && !msg.content.contains("<!-- thought") && !msg.content.contains("<thought")) {
                     "<!-- thought$durTag -->\n${msg.thoughtText}\n<!-- /thought -->\n${msg.content}"
                 } else {
@@ -428,13 +428,14 @@ object ChatFeedCache {
                 lastPromptAt = msg.createdAt
                 promptStart = result.size
             }
-            if (dividers && msg.role == MessageRole.ASSISTANT && msg.modelId != null) {
+            val modelId = msg.modelId
+            if (dividers && msg.role == MessageRole.ASSISTANT && modelId != null) {
                 val previous = lastModel
-                if (previous != null && msg.modelId != previous) {
-                    val divider = ChatFeedItem.Divider("model_${msg.id}", L.chat.feedCache.switchedToModelname(modelName(msg.modelId)))
+                if (previous != null && modelId != previous) {
+                    val divider = ChatFeedItem.Divider("model_${msg.id}", L.chat.feedCache.switchedToModelname(modelName(modelId)))
                     if (seenKeys.add(divider.key)) result.add(if (promptStart >= 0) promptStart else result.size, divider)
                 }
-                lastModel = msg.modelId
+                lastModel = modelId
             }
             // only the first reply after a prompt may put a divider before that prompt
             if (msg.role == MessageRole.ASSISTANT) promptStart = -1
@@ -450,7 +451,7 @@ object ChatFeedCache {
                 val hasActiveRunningTool = msg.toolCalls.any {
                     it.status == "RUNNING" || it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE"
                 }
-                val durTag = if (msg.thoughtDurationMs != null && msg.thoughtDurationMs > 0) ":${msg.thoughtDurationMs}" else ""
+                val durTag = msg.thoughtDurationMs?.takeIf { it > 0 }?.let { ":$it" }.orEmpty()
                 val contentToParse = if (!msg.thoughtText.isNullOrEmpty() && !msg.content.contains("<!-- thought") && !msg.content.contains("<thought")) {
                     if (msg.content.isBlank()) {
                         "<!-- thought:streaming$durTag -->\n${msg.thoughtText}"

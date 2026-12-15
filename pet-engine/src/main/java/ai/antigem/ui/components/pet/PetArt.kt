@@ -23,7 +23,7 @@ import kotlin.random.Random
  */
 
 /** Where the face sits and how it looks, in body radii (r = 1) around the body center. */
-internal class FaceSpec(
+class FaceSpec(
     val eyeY: Float = -0.12f,
     val eyeDX: Float = 0.36f,
     val eyeW: Float = 0.23f, // half width
@@ -41,7 +41,7 @@ internal class FaceSpec(
     val ink: Color = Color(0xFF2E2A6B)
 )
 
-internal abstract class PetArt(val d: Float) {
+abstract class PetArt(val d: Float) {
     val r = 24f * d
 
     abstract val face: FaceSpec
@@ -264,7 +264,7 @@ internal inline fun DrawScope.unit(x: Float, y: Float, size: Float, rot: Float =
  * The whole frame: ground shadow, the pet with its bob / squash / tilt, the falling treat, then the particles
  * ([particles] false: not them; over other apps they go in a window of their own, see PetFloating).
  */
-internal fun DrawScope.drawPet(s: PetSim, a: PetArt, particles: Boolean = true) {
+fun DrawScope.drawPet(s: PetSim, a: PetArt, particles: Boolean = true) {
     val d = a.d
     val r = a.r
     val t = s.animT
@@ -336,7 +336,7 @@ internal fun DrawScope.drawWaitingBadge(n: Int, x: Float, y: Float, rad: Float) 
 }
 
 /** [ox]/[oy]: where this canvas' origin sits in overlay coordinates (particles live in overlay coordinates). */
-internal fun DrawScope.drawParticles(s: PetSim, a: PetArt, ox: Float, oy: Float) {
+fun DrawScope.drawParticles(s: PetSim, a: PetArt, ox: Float, oy: Float) {
     for (i in 0 until MAX_PARTICLES) {
         val life = s.pLife[i]
         if (life <= 0f) continue

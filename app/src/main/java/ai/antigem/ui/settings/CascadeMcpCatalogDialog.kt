@@ -313,8 +313,10 @@ private fun CascadePluginCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                if (plugin.local != null && plugin.local.commands.isNotEmpty()) {
-                    val cmd = plugin.local.commands.values.firstOrNull()?.template
+                val commands = plugin.local?.commands.orEmpty()
+                val remoteTemplate = plugin.remote?.template
+                if (commands.isNotEmpty()) {
+                    val cmd = commands.values.firstOrNull()?.template
                     Text(
                         text = "⚡ Stdio: ${cmd?.command ?: "CLI"} ${(cmd?.args ?: emptyList()).take(2).joinToString(" ")}...",
                         fontSize = 11.sp,
@@ -324,9 +326,9 @@ private fun CascadePluginCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                } else if (plugin.remote != null && plugin.remote.template != null) {
+                } else if (remoteTemplate != null) {
                     Text(
-                        text = "🌐 Remote: ${plugin.remote.template.serverUrl}",
+                        text = "🌐 Remote: ${remoteTemplate.serverUrl}",
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = GeminiBlue,

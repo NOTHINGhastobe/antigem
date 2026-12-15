@@ -2120,7 +2120,8 @@ fun ChatScreen(
         androidx.compose.ui.platform.LocalUriHandler provides safeUriHandler,
         ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
     ) {
-        ChatSurfaceBox {
+        EtaSurface(LocalChatScheme.current) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // While the artifacts panel or floating terminal is open, keep TalkBack and D-pad focus out of the chat behind it.
@@ -4987,16 +4988,10 @@ fun ChatScreen(
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(9999f)
         )
     }
-        } // Chat, drawer and their popups
+            } // Chat, drawer and their popups
+        } // Chat theme
     } // End of CompositionLocalProvider
 } // End of fun ChatScreen
-
-@Composable
-private fun ChatSurfaceBox(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
-    EtaSurface(LocalChatScheme.current) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), content = content)
-    }
-}
 
 /** Loading and retry notices grow upward, leaving the agent picker and its chip row together. */
 @Composable

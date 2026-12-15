@@ -365,9 +365,10 @@ fun AgentToolCallCard(
             }
 
             // Duration
-            if (toolCall.durationMs != null && toolCall.durationMs > 0) {
+            val duration = toolCall.durationMs
+            if (duration != null && duration > 0) {
                 Text(
-                    text = formatDuration(toolCall.durationMs),
+                    text = formatDuration(duration),
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),

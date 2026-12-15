@@ -2118,7 +2118,7 @@ class AgyChatBackend(
                 }
             }
             // Most images have a local URI. A data-only image needs a cache file, off the UI thread.
-            updatedList = if (currentAtts.any { !it.base64.isNullOrBlank() && (it.localUri.isNullOrBlank() || it.localUri.startsWith("data:")) }) {
+            updatedList = if (currentAtts.any { !it.base64.isNullOrBlank() && it.localUri.let { uri -> uri.isNullOrBlank() || uri.startsWith("data:") } }) {
                 backendScope.async(Dispatchers.IO) { showPrompt().await() }
             } else showPrompt()
         }
@@ -2158,20 +2158,22 @@ class AgyChatBackend(
                     continue
                 }
                 var hostPath = if (!att.reference && att.path.isNotBlank() && !att.path.startsWith("/data/") && !att.path.startsWith("content://")) att.path else ""
+                val localUri = att.localUri
+                val mime = att.mimeType
                 val b64 = when {
                     !att.base64.isNullOrBlank() -> att.base64
                     att.path.isNotBlank() && java.io.File(att.path).exists() -> {
                         android.util.Base64.encodeToString(java.io.File(att.path).readBytes(), android.util.Base64.NO_WRAP)
                     }
-                    !att.localUri.isNullOrBlank() && java.io.File(android.net.Uri.parse(att.localUri).path ?: "").exists() -> {
-                        android.util.Base64.encodeToString(java.io.File(android.net.Uri.parse(att.localUri).path ?: "").readBytes(), android.util.Base64.NO_WRAP)
+                    !localUri.isNullOrBlank() && java.io.File(android.net.Uri.parse(localUri).path ?: "").exists() -> {
+                        android.util.Base64.encodeToString(java.io.File(android.net.Uri.parse(localUri).path ?: "").readBytes(), android.util.Base64.NO_WRAP)
                     }
                     else -> null
                 }
 
                 val ext = (att.name.ifBlank { hostPath }).substringAfterLast('.', "").lowercase()
                 val resolvedMime = when {
-                    !att.mimeType.isNullOrBlank() -> att.mimeType
+                    !mime.isNullOrBlank() -> mime
                     att.isAudio -> "audio/mp4"
                     att.isImage -> android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "image/jpeg"
                     else -> android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"

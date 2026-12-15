@@ -1,3 +1,5 @@
+import ai.antigem.build.StrictJson
+
 // ---------------------------------------------------------------------------------------------------- version.json
 // version.json has the stable release at the top level and, for testers, a beta in "beta" (version_code, version_name
 // like 2.0.4-beta.1, changelog). Every release, beta or stable, takes the next version_code: the biggest one in the
@@ -102,7 +104,6 @@ plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
-  alias(libs.plugins.wire)
 }
 
 // The CPU the APK is built for. The normal build is arm64 (phones); `-Pabi=x86_64` makes the x86_64 one (emulators,
@@ -369,9 +370,11 @@ dependencies {
   androidTestImplementation(libs.androidx.test.runner)
   androidTestImplementation(libs.androidx.test.espresso.core)
 
-  // Wire Protobuf & gRPC runtime
-  implementation(libs.wire.runtime)
-  implementation(libs.wire.grpc.client)
+  implementation(project(":wire-proto"))
+  implementation(project(":i18n-core"))
+  implementation(project(":chat-models"))
+  implementation(project(":chat-engine"))
+  implementation(project(":pet-engine"))
 
   // Navigation
   implementation(libs.androidx.navigation3.ui)
@@ -379,20 +382,11 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 }
 
+val okhttpVersion = libs.versions.okhttp.get()
 configurations.all {
   resolutionStrategy {
-    force("com.squareup.okhttp3:okhttp:4.12.0")
-    force("com.squareup.okhttp3:okhttp-android:4.12.0")
-  }
-}
-
-wire {
-  sourcePath {
-    srcDir("src/main/proto")
-  }
-  kotlin {
-    rpcRole = "client"
-    rpcCallStyle = "suspending"
+    force("com.squareup.okhttp3:okhttp:$okhttpVersion")
+    force("com.squareup.okhttp3:okhttp-android:$okhttpVersion")
   }
 }
 
@@ -767,130 +761,9 @@ val generateChangelog = tasks.register<GenerateChangelogTask>("generateChangelog
     outputDir.set(layout.buildDirectory.dir("generated/changelog/kotlin"))
 }
 
-// App languages: every text the app shows is a key in src/main/assets/i18n/en.json (English, the source). This writes
-// ai.antigem.i18n.L from it: one accessor per key (L.settings.dialog.themes), numbered in the file's order. English is
-// the literal inside the accessor, so in English nothing is looked up; another language is one array read
-// (ai.antigem.i18n.I18n). Keys: segments of letters and digits, starting lowercase, at least two ("area.name").
-// A value is a text ("Show more ({left} left)": {left} becomes a parameter) or plural forms
-// ({"one": "{count} file", "other": "{count} files"}: a function taking count first). The same en.json ships in the
-// APK: the language editor, language_mcp and the loader of other languages read the keys from it.
-// Adding texts: scripts/i18n/extract_strings.py (see its header).
-abstract class GenerateStringsTask : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val englishJson: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    private fun kotlinString(s: String) = "\"" + s
-        .replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
-        .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
-
-    private class Node(val name: String) {
-        val children = LinkedHashMap<String, Node>()
-        val leaves = ArrayList<String>()
-    }
-
-    @TaskAction
-    fun generate() {
-        val file = englishJson.get().asFile
-        fun fail(message: String): Nothing = throw GradleException("${file.name}: $message")
-        val root = StrictJson.parse(file.readText()) as? Map<*, *> ?: fail("must be a JSON object")
-        val strings = root["strings"] as? Map<*, *> ?: fail("needs a \"strings\" object")
-        val keywords = setOf("as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface",
-            "is", "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof",
-            "val", "var", "when", "while")
-        val segment = Regex("[a-z][A-Za-z0-9]*")
-        val placeholder = Regex("\\{([A-Za-z_][A-Za-z0-9_]*)\\}")
-        val forms = listOf("zero", "one", "two", "few", "many", "other")
-
-        val top = Node("L")
-        val members = LinkedHashMap<String, String>() // full key -> member source
-        val fingerprintSource = StringBuilder()
-        strings.entries.forEachIndexed { index, (rawKey, value) ->
-            val key = rawKey.toString()
-            val parts = key.split('.')
-            if (parts.size < 2) fail("\"$key\": a key needs an area and a name, like \"chat.send\"")
-            parts.forEach { p ->
-                if (!segment.matches(p)) fail("\"$key\": \"$p\" must start with a lowercase letter and have only letters and digits")
-                if (p in keywords) fail("\"$key\": \"$p\" is a Kotlin keyword or reserved here, pick another name")
-            }
-            var node = top
-            parts.dropLast(1).forEach { p ->
-                if (p in node.leaves) fail("\"$key\": \"$p\" is already a text, it can't also hold texts")
-                node = node.children.getOrPut(p) { Node(p) }
-            }
-            val leaf = parts.last()
-            if (leaf in node.children) fail("\"$key\": \"$leaf\" already holds texts, it can't also be a text")
-            node.leaves += leaf
-            fun params(text: String) = placeholder.findAll(text).map { it.groupValues[1] }.distinct().toList().onEach {
-                if (it in keywords) fail("\"$key\": the placeholder {$it} is a Kotlin keyword, pick another name")
-            }
-            fun call(fn: String, head: String, names: List<String>): String {
-                val sig = names.joinToString(", ") { "$it: Any?" }
-                val args = names.joinToString(", ") { "${kotlinString(it)}, $it" }
-                return if (names.size <= 3) "fun $leaf($sig): String = I18n.$fn($head, $args)"
-                else "fun $leaf($sig): String = I18n.${fn}v($head, arrayOf(${names.joinToString(", ") { kotlinString(it) }}), arrayOf(${names.joinToString(", ")}))"
-            }
-            members[key] = when (value) {
-                is String -> {
-                    fingerprintSource.append(key).append('\n')
-                    val names = params(value)
-                    if (names.isEmpty()) "val $leaf: String get() = I18n.s($index, ${kotlinString(value)})"
-                    else call("f", "$index, ${kotlinString(value)}", names)
-                }
-                is Map<*, *> -> {
-                    fingerprintSource.append(key).append("#\n")
-                    value.keys.forEach { if (it !in forms) fail("\"$key\": plural forms are ${forms.joinToString()}, not \"$it\"") }
-                    val other = value["other"] as? String ?: fail("\"$key\": plural forms need \"other\"")
-                    val one = value["one"] as? String ?: other
-                    val names = value.values.flatMap { params(it.toString()) }.distinct().filter { it != "count" }
-                    val sig = (listOf("count: Int") + names.map { "$it: Any?" }).joinToString(", ")
-                    val args = names.joinToString("") { ", ${kotlinString(it)}, $it" }
-                    "fun $leaf($sig): String = I18n.p($index, count, ${kotlinString(one)}, ${kotlinString(other)}$args)"
-                }
-                else -> fail("\"$key\": a text or an object of plural forms, not $value")
-            }
-        }
-
-        // FNV-1a over the key list: changes when a key is added, removed, moved or changes kind
-        var h = -0x340d631b7bdddcdbL
-        fingerprintSource.toString().forEach { c -> h = (h xor c.code.toLong()) * 0x100000001b3L }
-        val fingerprint = "%016x".format(h)
-        val out = StringBuilder()
-        out.append("package ai.antigem.i18n\n\n")
-        out.append("// Generated by the generateStrings Gradle task from src/main/assets/i18n/en.json. Do not edit.\n")
-        out.append("@Suppress(\"ClassName\", \"unused\", \"FunctionName\", \"ObjectPropertyName\")\n")
-        fun write(node: Node, path: String, indent: String) {
-            node.leaves.forEach { out.append(indent).append(members.getValue(if (path.isEmpty()) it else "$path.$it")).append('\n') }
-            node.children.values.forEach { child ->
-                out.append(indent).append("object ${child.name} {\n")
-                write(child, if (path.isEmpty()) child.name else "$path.${child.name}", "$indent    ")
-                out.append(indent).append("}\n")
-            }
-        }
-        out.append("object L {\n")
-        out.append("    /** How many texts the app has (the size of a language's table). */\n")
-        out.append("    const val COUNT: Int = ${strings.size}\n")
-        out.append("    /** Changes when a key is added, removed, moved or changes between text and plural (cached tables are then rebuilt). */\n")
-        out.append("    const val FINGERPRINT: String = \"$fingerprint\"\n")
-        write(top, "", "    ")
-        out.append("}\n")
-
-        val target = outputDir.get().asFile.resolve("ai/antigem/i18n/L.kt")
-        outputDir.get().asFile.walkBottomUp()
-            .filter { it != target && it != outputDir.get().asFile && !target.startsWith(it) }
-            .forEach { it.delete() }
-        target.parentFile.mkdirs()
-        val source = out.toString()
-        if (!target.exists() || target.readText() != source) target.writeText(source)
-    }
-}
-
-val generateStrings = tasks.register<GenerateStringsTask>("generateStrings") {
-    englishJson.set(layout.projectDirectory.file("src/main/assets/i18n/en.json"))
-    outputDir.set(layout.buildDirectory.dir("generated/i18n/kotlin"))
+// Keep the existing task path for callers that generate the strings without compiling the app.
+tasks.register("generateStrings") {
+    dependsOn(":i18n-core:generateStrings")
 }
 
 /**
@@ -1143,7 +1016,6 @@ tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(checkVersionJ
 androidComponents {
     onVariants { variant ->
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateChangelog, GenerateChangelogTask::outputDir)
-        variant.sources.kotlin?.addGeneratedSourceDirectory(generateStrings, GenerateStringsTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::outputDir)
 
         // Debug builds are their own app, ai.antidev ("AntiGem Dev"), so they install next to the release one. It must
@@ -1175,141 +1047,6 @@ androidComponents {
                 rawEngine.set(netcapRaw)
             }
             variant.sources.assets?.addGeneratedSourceDirectory(engineAsset, NetcapAssetTask::outputDir)
-        }
-    }
-}
-
-// A strict JSON reader for version.json: unlike a lenient parser it stops at what the phones' org.json or CI's Python
-// would refuse or read differently (a key written twice, a comma before } or ], comments, single quotes), and says
-// where. Objects are Map<String, Any?>, arrays List<Any?>, whole numbers Long, other numbers Double.
-object StrictJson {
-    fun parse(text: String): Any? = Reader(text).run {
-        space()
-        val result = value()
-        space()
-        if (i < s.length) fail("unexpected text after the end")
-        result
-    }
-
-    private class Reader(val s: String) {
-        var i = 0
-
-        fun fail(message: String): Nothing {
-            val before = s.substring(0, minOf(i, s.length))
-            val line = before.count { it == '\n' } + 1
-            val column = before.length - before.lastIndexOf('\n')
-            throw IllegalArgumentException("line $line, column $column: $message")
-        }
-
-        fun space() {
-            while (i < s.length && s[i] in " \t\r\n") i++
-        }
-
-        fun value(): Any? {
-            if (i >= s.length) fail("unexpected end of the file")
-            return when (val c = s[i]) {
-                '{' -> obj()
-                '[' -> array()
-                '"' -> string()
-                't' -> word("true", true)
-                'f' -> word("false", false)
-                'n' -> word("null", null)
-                else -> if (c == '-' || c.isDigit()) number() else fail("unexpected '$c'")
-            }
-        }
-
-        fun word(word: String, value: Any?): Any? {
-            if (!s.startsWith(word, i)) fail("unexpected '${s[i]}'")
-            i += word.length
-            return value
-        }
-
-        fun obj(): Map<String, Any?> {
-            i++ // {
-            val map = LinkedHashMap<String, Any?>()
-            space()
-            if (i < s.length && s[i] == '}') { i++; return map }
-            while (true) {
-                space()
-                if (i >= s.length) fail("missing '}'")
-                if (s[i] == '}') fail("comma before '}'")
-                if (s[i] != '"') fail("expected a key in double quotes")
-                val at = i
-                val key = string()
-                if (key in map) { i = at; fail("\"$key\" is written twice") }
-                space()
-                if (i >= s.length || s[i] != ':') fail("expected ':' after \"$key\"")
-                i++
-                space()
-                map[key] = value()
-                space()
-                if (i >= s.length) fail("missing '}'")
-                when (s[i]) {
-                    ',' -> i++
-                    '}' -> { i++; return map }
-                    else -> fail("expected ',' or '}'")
-                }
-            }
-        }
-
-        fun array(): List<Any?> {
-            i++ // [
-            val list = ArrayList<Any?>()
-            space()
-            if (i < s.length && s[i] == ']') { i++; return list }
-            while (true) {
-                space()
-                if (i < s.length && s[i] == ']') fail("comma before ']'")
-                list += value()
-                space()
-                if (i >= s.length) fail("missing ']'")
-                when (s[i]) {
-                    ',' -> i++
-                    ']' -> { i++; return list }
-                    else -> fail("expected ',' or ']'")
-                }
-            }
-        }
-
-        fun string(): String {
-            i++ // "
-            val out = StringBuilder()
-            while (true) {
-                if (i >= s.length) fail("missing closing '\"'")
-                val c = s[i]
-                when {
-                    c == '"' -> { i++; return out.toString() }
-                    c == '\\' -> {
-                        if (i + 1 >= s.length) fail("missing closing '\"'")
-                        when (val e = s[i + 1]) {
-                            '"', '\\', '/' -> out.append(e)
-                            'b' -> out.append('\b')
-                            'f' -> out.append('\u000C')
-                            'n' -> out.append('\n')
-                            'r' -> out.append('\r')
-                            't' -> out.append('\t')
-                            'u' -> {
-                                val hex = s.substring(i + 2, minOf(i + 6, s.length))
-                                if (hex.length != 4 || !hex.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) fail("bad \\u escape")
-                                out.append(hex.toInt(16).toChar())
-                                i += 4
-                            }
-                            else -> fail("bad escape '\\$e'")
-                        }
-                        i += 2
-                    }
-                    c < ' ' -> fail("a line break or control character inside a string (write \\n)")
-                    else -> { out.append(c); i++ }
-                }
-            }
-        }
-
-        fun number(): Any {
-            val start = i
-            while (i < s.length && (s[i].isDigit() || s[i] in "+-.eE")) i++
-            val text = s.substring(start, i)
-            if (!Regex("""-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?""").matches(text)) { i = start; fail("bad number '$text'") }
-            return text.toLongOrNull() ?: text.toDouble()
         }
     }
 }

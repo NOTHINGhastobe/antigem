@@ -113,9 +113,11 @@ object InlineMediaStore {
 
     /** A display copy only. Keep the caller's upload (including a reference image's shrunk data) intact. */
     fun forDisplay(att: ChatAttachment): ChatAttachment {
-        if (att.base64.isNullOrBlank()) return att
-        if (!att.localUri.isNullOrBlank() && !att.localUri.startsWith("data:")) return att.copy(base64 = null)
-        val file = fileFor(att.base64, att.mimeType) ?: return att
+        val data = att.base64
+        val uri = att.localUri
+        if (data.isNullOrBlank()) return att
+        if (!uri.isNullOrBlank() && !uri.startsWith("data:")) return att.copy(base64 = null)
+        val file = fileFor(data, att.mimeType) ?: return att
         return att.copy(base64 = null, localUri = "file://$file")
     }
 

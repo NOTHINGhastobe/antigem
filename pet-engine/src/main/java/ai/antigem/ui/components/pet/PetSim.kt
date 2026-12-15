@@ -29,21 +29,21 @@ import kotlin.random.Random
  */
 
 internal const val PI_F = 3.1415927f
-internal const val MAX_PARTICLES = 48
-internal const val P_HEART = 0
-internal const val P_SPARKLE = 1
-internal const val P_Z = 2
+const val MAX_PARTICLES = 48
+const val P_HEART = 0
+const val P_SPARKLE = 1
+const val P_Z = 2
 internal const val P_FX = 3 // the pet's own effect (foxfire, snowflake, bubble...): which one is the particle's variant
 
 /** "Never" for times in seconds (still far from Float's limits when added to the clock). */
-internal const val NEVER_S = 1e8f
+const val NEVER_S = 1e8f
 
 enum class Mood { NORMAL, HAPPY, LOVE, SURPRISED, DIZZY, SLEEP, ANGRY, THINKING }
 
 enum class Trick { NONE, WANDER, WAVE, HOP, SPIN, DANCE, LOOK_AROUND, YAWN, SPECIAL, EAT }
 
 /** The user's Settings → Pets choices that change how a pet behaves (not how it looks). */
-internal class PetTuning(
+class PetTuning(
     val restAfterS: Float = 5f, // NEVER_S: never goes still
     val sleepAfterS: Float = 50f, // NEVER_S: never falls asleep by itself
     val trickEvery: Float = 1f, // multiplies the 18–42 s gap between idle tricks; 0 = no tricks of its own
@@ -58,7 +58,7 @@ internal class PetTuning(
 )
 
 /** A damped spring on one value (semi-implicit Euler). */
-internal class Spring1 {
+class Spring1 {
     var v = 0f
     var vel = 0f
     private var target = 0f
@@ -83,7 +83,7 @@ internal class Spring1 {
  * Plain fields on purpose: [frame] is the only per-frame snapshot state, read only by draw and placement.
  * [d] is px per dp times the user's size, so a bigger pet is simply drawn and moved at a bigger scale.
  */
-internal class PetSim(d0: Float) {
+class PetSim(d0: Float) {
     var d = d0
     var frame by mutableLongStateOf(0L)
     var speechText by mutableStateOf("")
@@ -1177,24 +1177,7 @@ internal class PetSim(d0: Float) {
     }
 }
 
-/**
- * The single frame loop: fixed 1/60 s sub-steps, then one state write that redraws/re-places the pet.
- * Paces itself to the pet's wanted frame rate and parks with no frames at all while it rests (see the header).
- */
-internal suspend fun runPetLoop(sim: PetSim) {
-    // pet_play / Try it reach every pet on screen through here
-    val remote: (ai.antigem.ui.components.pet.pack.PackRemote.Command) -> Unit = { c -> sim.remote(c.what, c.ms) }
-    ai.antigem.ui.components.pet.pack.PackRemote.listen(remote)
-    sim.art?.attach(sim)
-    try {
-        petLoop(sim)
-    } finally {
-        ai.antigem.ui.components.pet.pack.PackRemote.unlisten(remote)
-        sim.art?.detach(sim)
-    }
-}
-
-private suspend fun petLoop(sim: PetSim) {
+suspend fun petLoop(sim: PetSim) {
     var last = 0L
     while (true) {
         val now = withFrameNanos { it }

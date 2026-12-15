@@ -46,7 +46,11 @@ object TrajectoryParser {
     /**
      * Parses steps JSON payload into chronological ChatMessages.
      */
-    fun parseStepsToChatMessages(stepsJson: String, conversationId: String): List<ChatMessage> {
+    fun parseStepsToChatMessages(
+        stepsJson: String,
+        conversationId: String,
+        attachedFiles: (String, String) -> List<ChatAttachment>
+    ): List<ChatMessage> {
         try {
             val root = JSONObject(stepsJson)
             val steps = root.optJSONArray("steps")
@@ -56,7 +60,7 @@ object TrajectoryParser {
                 ?: return emptyList()
 
             val status = root.optJSONObject("update")?.optString("status", "") ?: root.optString("status", "")
-            return parseStepsArrayToChatMessages(steps, conversationId, status)
+            return parseStepsArrayToChatMessages(steps, conversationId, status, attachedFiles)
         } catch (e: Exception) {
             Log.e(TAG, "parseStepsToChatMessages error: ${e.message}")
             return emptyList()
@@ -69,7 +73,8 @@ object TrajectoryParser {
     fun parseStepsArrayToChatMessages(
         steps: JSONArray,
         conversationId: String,
-        cascadeStatus: String = ""
+        cascadeStatus: String = "",
+        attachedFiles: (String, String) -> List<ChatAttachment>
     ): List<ChatMessage> {
         val messages = mutableListOf<ChatMessage>()
         try {
@@ -184,7 +189,7 @@ object TrajectoryParser {
                     }
                     // files sent by path are listed in the message's hidden text: shown as cards (the text keeps the
                     // list, hidden on screen, so editing the message brings the files back)
-                    userAttachments.addAll(ai.antigem.data.files.AttachedFiles.extract(userText, "att_${conversationId}_$stepIndex").second)
+                    userAttachments.addAll(attachedFiles(userText, "att_${conversationId}_$stepIndex"))
                     if (userText.isNotBlank() || userAttachments.isNotEmpty()) {
                         messages.add(
                             ChatMessage(

@@ -437,10 +437,11 @@ private fun QuestionBlockView(
             }
         }
 
-        if (!question.description.isNullOrBlank()) {
+        val description = question.description
+        if (!description.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = question.description,
+                text = description,
                 fontSize = 11.5.sp,
                 color = ai.antigem.theme.AppColors.textSecondary,
                 modifier = Modifier.padding(start = 24.dp)

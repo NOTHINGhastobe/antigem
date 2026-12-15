@@ -140,9 +140,10 @@ fun MessageBubble(
         val hasActiveRunningTool = message.toolCalls.any { it.status == "RUNNING" || it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE" }
 
         // Thinking block (for assistant responses)
-        if (!isUser && !message.thoughtText.isNullOrEmpty()) {
+        val thoughtText = message.thoughtText
+        if (!isUser && !thoughtText.isNullOrEmpty()) {
             ThinkingAccordion(
-                thoughtText = message.thoughtText,
+                thoughtText = thoughtText,
                 durationMs = message.thoughtDurationMs,
                 isStreaming = message.isStreaming && !hasActiveRunningTool
             )
@@ -150,8 +151,9 @@ fun MessageBubble(
         }
 
         // Context Compaction / Summary Banner (if this turn contains a summary)
-        if (!message.contextSummary.isNullOrBlank() && message.contextSummary != "null") {
-            ContextSummaryCheckpointBanner(summaryText = message.contextSummary)
+        val summary = message.contextSummary
+        if (!summary.isNullOrBlank() && summary != "null") {
+            ContextSummaryCheckpointBanner(summaryText = summary)
         }
 
         // Message Content Bubble
@@ -308,10 +310,11 @@ fun MessageBubble(
                             .padding(top = 6.dp)
                     ) {
                         // Token & Cache Telemetry Badge (Displayed just above action icons)
-                        if (showStats && message.tokenUsage != null) {
+                        val usage = message.tokenUsage
+                        if (showStats && usage != null) {
                             val payloadToShow = message.rawContent ?: message.rawPayload
                             TokenUsageTelemetryPill(
-                                usage = message.tokenUsage,
+                                usage = usage,
                                 onViewPayload = if (!payloadToShow.isNullOrBlank()) {
                                     { onViewRawPayload?.invoke(payloadToShow) }
                                 } else null
@@ -440,8 +443,9 @@ fun UserMessageBubble(
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.End
     ) {
-        if (!message.contextSummary.isNullOrBlank() && message.contextSummary != "null") {
-            ContextSummaryCheckpointBanner(summaryText = message.contextSummary)
+        val summary = message.contextSummary
+        if (!summary.isNullOrBlank() && summary != "null") {
+            ContextSummaryCheckpointBanner(summaryText = summary)
         }
 
         // After "Show less" on a message taller than the screen, the list would otherwise be left
@@ -796,10 +800,11 @@ fun AssistantMessageFooter(
             .padding(horizontal = 16.dp, vertical = 2.dp)
     ) {
         // Token & Cache Telemetry Badge (Displayed just above action icons)
-        if (showStats && message.tokenUsage != null) {
+        val usage = message.tokenUsage
+        if (showStats && usage != null) {
             val payloadToShow = message.rawContent ?: message.rawPayload
             TokenUsageTelemetryPill(
-                usage = message.tokenUsage,
+                usage = usage,
                 onViewPayload = if (!payloadToShow.isNullOrBlank()) {
                     { onViewRawPayload?.invoke(payloadToShow) }
                 } else null
@@ -1208,9 +1213,11 @@ private fun formatUserDisplayContent(content: String): String {
 /** Where a picture attachment is read from: its local copy, its bridge address, or its path. */
 internal fun attachmentRawUri(attachment: ai.antigem.domain.model.ChatAttachment, includeData: Boolean = true): String {
     val path = attachment.path
+    val localUri = attachment.localUri
+    val url = attachment.url
     return when {
-        !attachment.localUri.isNullOrBlank() -> attachment.localUri
-        !attachment.url.isNullOrBlank() -> ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(attachment.url)
+        !localUri.isNullOrBlank() -> localUri
+        !url.isNullOrBlank() -> ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(url)
         path.startsWith("data:image/") || path.startsWith("http://") || path.startsWith("https://") || path.startsWith("content://") -> path
         path.startsWith("file://") -> path
         path.isNotBlank() -> "file://$path"
@@ -1408,17 +1415,18 @@ private fun UserMessageDocumentItem(
                     }
                     return@clickable
                 }
+                val localUri = attachment.localUri
                 if (isText) {
                     val targetPath = when {
                         attachment.path.isNotBlank() -> attachment.path
-                        !attachment.localUri.isNullOrBlank() -> attachment.localUri
+                        !localUri.isNullOrBlank() -> localUri
                         else -> attachment.name
                     }
                     fileLinkHandler.onOpenFile(targetPath)
                 } else {
                     try {
                         val uri = when {
-                            !attachment.localUri.isNullOrBlank() -> Uri.parse(attachment.localUri)
+                            !localUri.isNullOrBlank() -> Uri.parse(localUri)
                             attachment.path.isNotBlank() && File(attachment.path).exists() -> {
                                 val file = File(attachment.path)
                                 androidx.core.content.FileProvider.getUriForFile(

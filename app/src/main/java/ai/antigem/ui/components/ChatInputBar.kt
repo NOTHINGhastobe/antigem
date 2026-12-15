@@ -1072,10 +1072,12 @@ fun ChatInputBar(
                                 val isImg = isImageAttachment(att)
                                 val copyProgress = attachmentProgress[att.id]
 
+                                val localUri = att.localUri
+                                val attachmentUrl = att.url
                                 val imgSource = remember(att) {
                                     when {
-                                        !att.localUri.isNullOrBlank() -> att.localUri
-                                        !att.url.isNullOrBlank() -> att.url
+                                        !localUri.isNullOrBlank() -> localUri
+                                        !attachmentUrl.isNullOrBlank() -> attachmentUrl
                                         att.path.isNotBlank() -> if (att.path.startsWith("file://") || att.path.startsWith("http")) att.path else "file://${att.path}"
                                         else -> null
                                     }
@@ -1112,14 +1114,14 @@ fun ChatInputBar(
                                                     } else if (isText) {
                                                         val targetPath = when {
                                                             att.path.isNotBlank() -> att.path
-                                                            !att.localUri.isNullOrBlank() -> att.localUri
+                                                            !localUri.isNullOrBlank() -> localUri
                                                             else -> att.name
                                                         }
                                                         fileLinkHandler.onOpenFile(targetPath)
                                                     } else {
                                                         try {
                                                             val uri = when {
-                                                                !att.url.isNullOrBlank() && (att.url.startsWith("content://") || att.url.startsWith("file://")) -> Uri.parse(att.url)
+                                                                !attachmentUrl.isNullOrBlank() && (attachmentUrl.startsWith("content://") || attachmentUrl.startsWith("file://")) -> Uri.parse(attachmentUrl)
                                                                 att.path.isNotBlank() && File(att.path).exists() -> {
                                                                     val file = File(att.path)
                                                                     androidx.core.content.FileProvider.getUriForFile(
@@ -1128,7 +1130,7 @@ fun ChatInputBar(
                                                                         file
                                                                     )
                                                                 }
-                                                                !att.url.isNullOrBlank() -> Uri.parse(att.url)
+                                                                !attachmentUrl.isNullOrBlank() -> Uri.parse(attachmentUrl)
                                                                 else -> null
                                                             }
                                                             if (uri != null) {
