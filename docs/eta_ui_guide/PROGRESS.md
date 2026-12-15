@@ -2,13 +2,13 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Phase 1 phone test.** Await the user's results before Phase 2. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Phase 2 sidebar and empty-chat retest.** Check the sidebar fade behind the status icons and compare a fresh chat with the first message on the updated build, then resume the Phase 2 phone checklist. Phase 1 phone results are still unreported. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
 | [0 · Baseline](00-baseline.md) | Complete | User requested Phase 1 after retest |
 | [1 · Appearance and type](01-appearance.md) | Awaiting phone test | Pending, uncompiled |
-| [2 · Glass and interactions](02-glass-and-interactions.md) | Not started | Pending |
+| [2 · Glass and interactions](02-glass-and-interactions.md) | In progress | Pending sidebar and empty-chat retest |
 | [3 · Chat frame and header](03-chat-frame.md) | Not started | Pending |
 | [4 · Message rendering](04-messages.md) | Not started | Pending |
 | [5 · Composer and footer](05-composer.md) | Not started | Pending |
@@ -57,7 +57,54 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 3. In Settings → Appearance change app and chat text sizes separately. Check a popup, the editor and history against the messages. Inspect a heading, a table, an expanded thought and code containing `!=`, `->`, wide characters and emoji.
 4. Restart twice. Expect saved mode, sizes, palette and agent choices to persist. On an upgrade, the old wallpaper should stay hidden. Search for “accent color” and confirm it leads to the control or the Monet switch.
 
-**User result** — Awaiting reply. Record issues and retest before Phase 2.
+**User result** — The user requested Phase 2 without reporting individual phone results.
+
+### 2026-12-15 · Phase 2 glass and interactions
+
+- **Control and compatibility.** Reused the migrated `chat_effects` preference in `ModernUi.kt`. The searchable Appearance switch now says **Blur effects**. Added the pinned Miuix glass, blur and material modules in the catalog and app dependencies, and the blur-only manifest override. API 33, window acceleration and runtime shader support gate live rendering. The saved choice remains independent of the current window.
+- **Rendering.** `ChatBackdrop.kt`, `ChatGlass.kt`, `ChatScreen.kt`, `ChatHistoryDrawer.kt` and `PromptNavigator.kt` measure the existing bars, extend the lists under them and account for the covered rows. Chat and history use separate page sources. The window records a scene below the menu host on demand. Menu and sheet lifetimes signal demand directly, with a single 350 ms idle timeout and immediate disposal on blur-off. `MainActivity.kt` and `FloatingChatActivity.kt` report when chat is hidden. `ChatWebViewCache.kt`, `CodeBlock.kt`, `MarkdownContent.kt` and `VideoPlayerUi.kt` mark embedded content for local fallback.
+- **Interactions.** `ChatMenuHost.kt`, `ChatMenu.kt`, `ChatChoices.kt`, `ChatInputBar.kt`, `AttachmentSelectorBottomSheet.kt`, `ModernUiCard.kt`, `ThemeGallery.kt` and the agent control strips and model pickers share anchored actions and selection feedback. Large, grouped or restricted model lists retain their full picker. Short lists offer the full picker as well. Basic menus use Compose scale and fade because the library can blur transitions even without a backdrop. Existing Material dialogs stay solid. `BouncyOverscroll.kt` uses the existing fling remainder for chat and history. Successful copy feedback covers messages, code, feed selection and conversation IDs.
+- **Reference.** Adapted the layer separation, on-demand scene and band treatment from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), `ui/components/GlassBackdrop.kt` and `TopBarBackdrop.kt`, on 2026-12-15. The implementation uses AntiGem’s existing Material scaffold and picker callbacks. Miuix 0.9.5-rc06 is covered by the existing [Apache 2.0 notice](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt).
+- **Verification outstanding.** No verification commands or device runs. The production manifest merge, full debug build, API 24 cold launch, shader-free basic-mode trace, sheet sampling across windows, popup focus and fling feedback are unverified. The phase 0 probe does not cover these app changes. Keep minimum-API compatibility as a release blocker.
+
+**Phone checklist for AntiGem Dev**
+
+1. In Settings → Appearance, enable **Blur effects** on a supported Android 13+ phone. Scroll a long chat and open history. Text should soften behind the header, composer and history bars. Controls, caret and system icons should stay sharp. A short history should have no active edge bands.
+2. Leave a draft and scroll up during a reply. Turn blur off, then return. Check the same reading position, draft and legible solid controls. Reopen the app and check persistence. On older or unsupported devices expect a disabled switch with an explanation and usable menus.
+3. With the keyboard up, tap **+**, model and effort. Check the selected value, scrolling and access to full pickers. Try header More, long-press a history row and change an Appearance value. Dismiss by tapping outside, Back or Escape. Check D-pad focus return and repeat with animations disabled.
+4. Copy a selection, change a switch and fling into each list edge. With system feedback enabled, expect one cue per action and no repeated buzzing. Repeat in the floating chat. If both windows are available, toggle blur in one with a menu open in the other and check selection and focus.
+
+**User result** — Awaiting reply. Record failures and retest before continuing to Phase 3.
+
+### 2026-12-15 · Phase 2 debug manifest failure
+
+- The user reported `NOT_FOUND_ERR` in `:app:processDebugMainManifest`. The existing daemon log contains no stack trace.
+- Removed the comment directly above `<uses-sdk>` in `app/src/main/AndroidManifest.xml`. With the empty debug overlay as the merge root, the imported comment can become the first child. Manifest merger 32.5.1's `PostValidator.reOrderUsesSdk` can then remove its own insertion reference. Keep the blur override as the first child without a leading comment. SDK levels and the debug shared-user rule are unchanged.
+- No Gradle or verification commands run. Retest `:app:processDebugMainManifest` first, then resume the Phase 2 build and phone checklist.
+
+### 2026-12-15 · Phase 2 D8 failure
+
+- The user's next debug build reached `:app:dexBuilderDebug`. D8 rejected a `NON_LOCAL_RETURN` marker with the method name `<anonymous>` in `ChatMenuHostKt.class`.
+- Replaced the two labeled returns in `ChatMenuHost.kt` with conditional rendering around the anchor and panel measurement steps. The exact source of the marker and the fix remain unconfirmed.
+- No verification commands run. The next affected task is `:app:dexBuilderDebug`.
+
+### 2026-12-15 · Phase 2 chat startup crash
+
+- AntiGem Dev launched on the user's Android 16 OnePlus CPH2487 and crashed while creating `ChatScreenKt$$ExternalSyntheticLambda82` at the outer `CompositionLocalProvider` in `ChatScreen.kt:2143`. OpenCode was the active agent.
+- Split the main chat into a separate composable lambda alongside the drawer content. This reduces the number of values passed to each generated constructor while retaining the same providers, drawer and overlay order. An oversized constructor is the suspected cause.
+- No build or runtime verification performed. On the updated debug build, start with the same OpenCode chat, open history and Settings, then return to chat. If startup succeeds, resume the Phase 2 checklist.
+
+### 2026-12-15 · Phase 2 new-chat comparison
+
+- Captured Eta first and AntiGem Dev second in the dark theme on the OnePlus CPH2487. The running Dev app showed the OpenCode welcome screen. This does not establish a cold-start result. The original 1240 × 2772 screenshots and comparison viewer are local in `output/eta-ui/comparison-KXiCkz/`.
+- The user reported good blur but flatter buttons and input. Eta’s `AgentChatBody.kt` records the chat canvas before choosing empty or populated content. AntiGem’s `ChatScreen.kt` required a nonempty message list and attached the page source only to the list. Updated it and `ChatBackdrop.kt` to give welcome, setup, error and empty loading states the same glass source while preserving the current insets. Source reference is Mangi-11’s Eta revision `0fbbd4b` in the ignored `.references/Eta/` checkout.
+- Phase 3 still owns the circular side buttons and centered title and project. Eta’s empty screen actually shows a centered model pill and More. Adapt those slots for AntiGem’s project, agent dot and New chat action. Phase 5 owns the input shape, gradient, padding and action icons while retaining the taller editor.
+- The screenshots predate the change. No build, install or post-change verification. On a supported phone, enable Blur effects and compare the editor rim and project pill before and after the first message. Turn blur off and confirm that both use the solid fallback without moving the welcome content.
+
+### 2026-12-15 · Phase 2 sidebar status bar
+
+- The user saw the history blur stop below the status bar. In `ChatHistoryDrawer.kt` the drawer now handles only the side and bottom insets. In `ChatBackdrop.kt` the measured header controls take the safe top inset and existing 3 dp gap. The list and blur extend behind the system icons, following Mangi-11’s Eta revision `0fbbd4b` in `ConversationPaneChrome.kt` and `ConversationPanePanel.kt`.
+- No verification commands or device run. With blur enabled, scroll a long history behind the clock. Expect a continuous fade, sharp system icons and controls below the status bar. Return to the top and confirm the first row remains clear of the header.
 
 ### Entry template
 

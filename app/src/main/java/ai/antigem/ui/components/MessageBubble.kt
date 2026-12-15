@@ -1,7 +1,6 @@
 package ai.antigem.ui.components
 
 import ai.antigem.theme.ChatType
-import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.feedselect.isInFeedSelection
 import ai.antigem.ui.components.feedselect.rememberFeedText
 import android.content.Context
@@ -99,6 +98,7 @@ fun MessageBubble(
     showStats: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
 
     if (message.role == MessageRole.SUMMARY) {
@@ -170,7 +170,7 @@ fun MessageBubble(
                             heading()
                             customActions = buildList {
                                 add(CustomAccessibilityAction(L.common.copy) {
-                                    if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                                    if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                                     true
                                 })
                                 add(CustomAccessibilityAction(L.components.messageBubble.editPrompt) { onEdit(message); true })
@@ -211,7 +211,7 @@ fun MessageBubble(
                         // Copy Prompt
                         IconButton(
                             onClick = {
-                                if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                                if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                                 showUserActions = false
                             },
                             modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
@@ -329,7 +329,7 @@ fun MessageBubble(
                         ) {
                             IconButton(
                                 onClick = {
-                                    if (SafeClipboard.copy(context, "Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
+                                    if (copyText("Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
                             ) {
@@ -416,6 +416,7 @@ fun UserMessageBubble(
     onRestoreCheckpoint: ((ChatMessage) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
     var showUserActions by remember { mutableStateOf(false) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
@@ -471,7 +472,7 @@ fun UserMessageBubble(
                     heading()
                     customActions = buildList {
                         add(CustomAccessibilityAction(L.common.copy) {
-                            if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                            if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                             true
                         })
                         add(CustomAccessibilityAction(L.components.messageBubble.viewFullPrompt) { showFullPrompt = true; true })
@@ -674,7 +675,7 @@ fun UserMessageBubble(
                 // Copy Prompt
                 IconButton(
                     onClick = {
-                        if (SafeClipboard.copy(context, "Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
+                        if (copyText("Copied Prompt", message.content)) Toast.makeText(context, L.components.messageBubble.copiedPrompt, Toast.LENGTH_SHORT).show()
                         showUserActions = false
                     },
                     modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
@@ -793,6 +794,7 @@ fun AssistantMessageFooter(
     showStats: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
     Column(
         modifier = modifier
@@ -819,7 +821,7 @@ fun AssistantMessageFooter(
         ) {
             IconButton(
                 onClick = {
-                    if (SafeClipboard.copy(context, "Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
+                    if (copyText("Copied Response", MemoryBlocks.strip(message.content))) Toast.makeText(context, L.components.messageBubble.copiedResponse, Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
             ) {

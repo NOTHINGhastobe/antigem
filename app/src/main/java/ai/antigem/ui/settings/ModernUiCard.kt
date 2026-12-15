@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import ai.antigem.ui.components.ChatDropdownMenu
+import ai.antigem.ui.components.ChatMenuRow
+import ai.antigem.ui.components.chatAnchor
+import ai.antigem.ui.components.chatAnchorValue
+import ai.antigem.ui.components.rememberChatAnchor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,13 +26,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun ModernUiCard(cardBg: Color, cardBorder: BorderStroke) {
+    val feedback = LocalHapticFeedback.current
     Surface(shape = RoundedCornerShape(14.dp), color = cardBg, border = cardBorder) {
         Column(Modifier.fillMaxWidth()) {
             Text(
@@ -65,7 +71,10 @@ internal fun ModernUiCard(cardBg: Color, cardBorder: BorderStroke) {
             }
             Row(
                 Modifier.searchableSetting(SettingsSection.APPEARANCE, L.settings.modern.art, hint = L.settings.modern.artHint, keywords = "welcome diamond waves")
-                    .fillMaxWidth().toggleable(ModernUi.artwork, role = Role.Switch, onValueChange = ModernUi::showArtwork)
+                    .fillMaxWidth().toggleable(ModernUi.artwork, role = Role.Switch, onValueChange = {
+                        ModernUi.showArtwork(it)
+                        feedback.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    })
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -81,26 +90,32 @@ internal fun ModernUiCard(cardBg: Color, cardBorder: BorderStroke) {
 
 @Composable
 internal fun <T> AppearanceChoice(title: String, value: T, options: List<Pair<T, String>>, onChoose: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    val anchor = rememberChatAnchor(title)
+    val feedback = LocalHapticFeedback.current
+    var open by remember(anchor) { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }
-            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().chatAnchor(anchor, valueRow = true).clickable(role = Role.Button) {
+            if (!open) {
+                open = true
+                feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
+            }
+        }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, Modifier.weight(1f).padding(end = 8.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Box(Modifier.weight(1f, fill = false)) {
-            Text(options.first { it.first == value }.second, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                options.forEach { (item, label) ->
-                    DropdownMenuItem(
-                        text = { Text(label, fontSize = 14.sp) },
-                        modifier = Modifier.semantics { selected = value == item },
-                        trailingIcon = { if (item == value) Icon(Icons.Default.Check, null, Modifier.size(18.dp)) },
-                        onClick = { open = false; onChoose(item) }
-                    )
+        Row(Modifier.weight(1f, fill = false).chatAnchorValue(anchor), verticalAlignment = Alignment.CenterVertically) {
+            Text(options.first { it.first == value }.second, Modifier.weight(1f, fill = false),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp))
+        }
+        ChatDropdownMenu(anchor, open, { open = false }, valueRow = true) {
+            options.forEach { (item, label) ->
+                ChatMenuRow(label, active = item == value) {
+                    open = false
+                    onChoose(item)
+                    feedback.performHapticFeedback(HapticFeedbackType.Confirm)
                 }
             }
         }
-        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp))
     }
 }

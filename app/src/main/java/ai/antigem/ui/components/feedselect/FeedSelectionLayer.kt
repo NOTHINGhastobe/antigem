@@ -84,7 +84,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.audio.ChatReadAloud
-import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.ChatSurface
 import ai.antigem.ui.components.LocalTalkBackOn
@@ -221,6 +220,7 @@ fun FeedSelectionLayer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
     val density = LocalDensity.current
     state.haptic = LocalHapticFeedback.current
@@ -249,7 +249,7 @@ fun FeedSelectionLayer(
 
     fun copySelection() {
         val text = state.selectedText()
-        if (text.isNotEmpty() && SafeClipboard.copy(context, "Copied text", text)) {
+        if (text.isNotEmpty() && copyText("Copied text", text)) {
             Toast.makeText(context, L.common.copied, Toast.LENGTH_SHORT).show()
         }
     }

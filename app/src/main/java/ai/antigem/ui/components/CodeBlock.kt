@@ -1,6 +1,5 @@
 package ai.antigem.ui.components
 
-import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.feedselect.isInFeedSelection
 import ai.antigem.ui.components.feedselect.rememberFeedText
 import android.annotation.SuppressLint
@@ -208,6 +207,7 @@ fun CodeBlock(
     language: String = "",
     modifier: Modifier = Modifier
 ) {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
     var isCopied by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(0) } // 0 = Code, 1 = Preview
@@ -374,7 +374,7 @@ fun CodeBlock(
             // Copy Button
             IconButton(
                 onClick = {
-                    if (SafeClipboard.copy(context, "Copied Code", code)) {
+                    if (copyText("Copied Code", code)) {
                         isCopied = true
                         Toast.makeText(context, L.components.codeBlock.codeCopiedToClipboard, Toast.LENGTH_SHORT).show()
                     }
@@ -447,7 +447,7 @@ fun CodeBlock(
                                 loadDataWithBaseURL("https://localhost", previewHtml, "text/html", "UTF-8", null)
                             }
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().nativeChatContent()
                     )
                     PreviewLinkDialog(previewLink) { previewLink = null }
                 }
@@ -602,7 +602,7 @@ fun CodeBlock(
 
                             IconButton(
                                 onClick = {
-                                    if (SafeClipboard.copy(context, "Copied Code", code)) {
+                                    if (copyText("Copied Code", code)) {
                                         modalCopied = true
                                         Toast.makeText(context, L.components.codeBlock.codeCopiedToClipboard, Toast.LENGTH_SHORT).show()
                                     }

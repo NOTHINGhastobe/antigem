@@ -234,11 +234,13 @@ fun CodexControlsStrip(backend: CodexChatBackend) {
                 highlighted = plan,
                 onClick = { backend.setPlanMode(!plan) }
             )
-            if (efforts.isNotEmpty()) ControlChip(
+            if (efforts.isNotEmpty()) ai.antigem.ui.components.EffortControl(
                 text = L.codex.chatUi.reasoningCodexeffortlabel(codexEffortLabel(effort)),
                 icon = Icons.Outlined.Psychology,
                 color = CodexAccent,
                 highlighted = effort == "high" || effort == "xhigh" || effort == "max" || effort == "ultra",
+                options = efforts, selected = effort,
+                label = ::codexEffortLabel, select = { backend.selectEffort(it) },
                 onClick = { effortSheet = true }
             )
             ControlChip(
@@ -252,6 +254,7 @@ fun CodexControlsStrip(backend: CodexChatBackend) {
         }
     }
     if (effortSheet) {
+        val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
         ai.antigem.ui.claude.ClaudePickerSheet(L.common.reasoning, L.codex.chatUi.howLongCodexThinksBeforeAnswering, { effortSheet = false }, agent = AgentKind.CODEX) {
             efforts.forEach { e ->
                 ai.antigem.ui.claude.PickerOption(
@@ -265,7 +268,11 @@ fun CodexControlsStrip(backend: CodexChatBackend) {
                     color = CodexAccent,
                     selected = e == effort,
                     icon = Icons.Outlined.Psychology,
-                    onClick = { backend.selectEffort(e); effortSheet = false }
+                    onClick = {
+                        backend.selectEffort(e)
+                        confirmChoice()
+                        effortSheet = false
+                    }
                 )
             }
             SheetNote(L.codex.chatUi.appliesToTheNextMessageAnd)
@@ -369,6 +376,7 @@ fun codexQuotaWindows(limits: ai.antigem.data.agent.codex.CodexRateLimits?): Lis
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CodexModelSheet(backend: CodexChatBackend, apiModelsOnly: Boolean, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val availableModels by backend.availableModels.collectAsState()
     val models = remember(availableModels, apiModelsOnly) {
         if (apiModelsOnly) availableModels.filter { ai.antigem.data.agent.codex.codexProviderOf(it.id).isNotEmpty() } else availableModels
@@ -440,6 +448,7 @@ fun CodexModelSheet(backend: CodexChatBackend, apiModelsOnly: Boolean, onOpenSet
                     ).show()
                 } else {
                     backend.selectModel(id)
+                    confirmChoice()
                     onDismiss()
                 }
             }

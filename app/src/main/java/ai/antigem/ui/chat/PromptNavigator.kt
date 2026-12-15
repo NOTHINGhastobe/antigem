@@ -108,7 +108,7 @@ private fun isAtEnd(list: LazyListState): Boolean {
     val info = list.layoutInfo
     val total = info.totalItemsCount
     if (total <= 1) return true
-    val last = info.visibleItemsInfo.lastOrNull() ?: return false
+    val last = info.lastUncoveredItem() ?: return false
     return last.index >= total - 2
 }
 

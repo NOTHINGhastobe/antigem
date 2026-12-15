@@ -235,6 +235,7 @@ fun FloatingChatWindow(
                             ChatScreen(
                                 viewModel = viewModel,
                                 isInFloatingWindow = true,
+                                windowVisible = currentViewMode == AppViewMode.CHAT,
                                 onOpenFullScreen = onOpenFullApp,
                                 onMinimizeWindow = onMinimize,
                                 onNavigateToIde = { currentViewMode = AppViewMode.IDE },

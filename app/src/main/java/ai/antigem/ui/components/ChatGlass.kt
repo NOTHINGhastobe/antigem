@@ -6,8 +6,10 @@ import androidx.compose.ui.platform.LocalView
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,16 +51,30 @@ internal fun ChatPickerSheet(
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val host = LocalChatOverlays.current
+    DisposableEffect(host) {
+        if (host != null) host.sheets++
+        onDispose { if (host != null) host.sheets-- }
+    }
+    val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        shape = shape,
         containerColor = AppColors.card.copy(alpha = 1f),
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        contentWindowInsets = contentWindowInsets,
-        content = content
-    )
+        contentWindowInsets = contentWindowInsets
+    ) {
+        // Paint inside the moving sheet. Do not include its own controls in the scene.
+        val scene = LocalChatScene.current
+        val paint = if (scene != null && ModernUi.effectsAvailable(LocalView.current)) {
+            Modifier.livePanel(scene, RoundedCornerShape(0.dp)).background(AppColors.card.copy(alpha = .68f))
+        } else Modifier
+        CompositionLocalProvider(LocalChatPage provides null) {
+            Column(Modifier.fillMaxWidth().then(paint), content = content)
+        }
+    }
 }
 
 internal enum class ChatSurface { SELECTOR, COMPOSER, FLOATING, MENU }
@@ -68,11 +84,15 @@ internal enum class ChatSurface { SELECTOR, COMPOSER, FLOATING, MENU }
  * clear of the draft and icons. No activity capture, frame clock or blur of the editing layer.
  */
 @Composable
-internal fun Modifier.chatGlass(shape: Shape, kind: ChatSurface = ChatSurface.SELECTOR): Modifier {
+internal fun Modifier.chatGlass(shape: Shape, kind: ChatSurface = ChatSurface.SELECTOR, opacity: Float = 1f): Modifier {
     val base = AppColors.card
     val ink = MaterialTheme.colorScheme.onSurface
-    if (!ModernUi.effects || !ModernUi.effectsAvailable(LocalView.current)) {
-        return clip(shape).background(base.copy(alpha = 1f)).border(1.dp, ink.copy(alpha = .13f), shape)
+    val page = LocalChatPage.current
+    if (page != null && shape is CornerBasedShape && ModernUi.effectsAvailable(LocalView.current)) {
+        return livePanel(page, shape, opacity)
+    }
+    if (LocalChatOverlays.current != null || !ModernUi.effects || !ModernUi.effectsAvailable(LocalView.current)) {
+        return clip(shape).background(base.copy(alpha = opacity)).border(1.dp, ink.copy(alpha = .13f), shape)
     }
 
     val dark = isAppInDarkTheme()

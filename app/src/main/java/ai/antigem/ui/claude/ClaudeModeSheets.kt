@@ -201,6 +201,7 @@ fun ClaudeEffortSheet(
     color: Color = ClaudeAccent,
     detail: String = L.claude.modeSheets.howMuchWorkClaudePutsInto
 ) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     ClaudePickerSheet(L.claude.modeSheets.effort, detail, onDismiss, agent = agent) {
         (listOf<String?>(null) + levels).forEachIndexed { index, level ->
             PickerOption(
@@ -214,6 +215,7 @@ fun ClaudeEffortSheet(
                 },
                 onClick = {
                     onSelect(level)
+                    confirmChoice()
                     onDismiss()
                 }
             )

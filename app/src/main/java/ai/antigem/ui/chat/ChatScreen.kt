@@ -4,6 +4,14 @@ import ai.antigem.theme.ChatType
 import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalBaseScheme
 import ai.antigem.theme.LocalChatScheme
+import ai.antigem.ui.components.chatAnchor
+import ai.antigem.ui.components.chatAnchorContent
+import ai.antigem.ui.components.rememberChatAnchor
+import androidx.compose.foundation.focusable
+import ai.antigem.ui.components.ChatWindow
+import ai.antigem.ui.components.ChatHeaderBand
+import ai.antigem.ui.components.LocalChatEdges
+import ai.antigem.ui.components.ChatSurface
 import ai.antigem.ui.components.chatGlass
 import ai.antigem.ui.components.ChatDropdownMenu
 import ai.antigem.ui.components.ChatMenuRow
@@ -307,6 +315,10 @@ private fun ChatFeedItem.messageIdOrNull(): String? = when (this) {
     else -> null
 }
 
+// LazyColumn includes rows underneath the composer in visibleItemsInfo.
+internal fun androidx.compose.foundation.lazy.LazyListLayoutInfo.lastUncoveredItem() =
+    visibleItemsInfo.lastOrNull { it.offset < viewportEndOffset - afterContentPadding }
+
 /** A jump to the newest message that stays within reach while the reader is away from the end. */
 @Composable
 private fun BoxScope.ChatJumpButton(
@@ -358,11 +370,10 @@ private fun BoxScope.ChatJumpButton(
                 .a11yMinTouchTarget(talkBackOn)
                 .size(38.dp)
                 .graphicsLayer { alpha = buttonAlpha }
-                .clip(CircleShape)
+                .chatGlass(CircleShape, ChatSurface.FLOATING, config.defaultOpacity)
                 .clickable(role = Role.Button) { onJump() },
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp).copy(alpha = config.defaultOpacity),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+            color = Color.Transparent
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -386,6 +397,7 @@ private fun BoxScope.ChatJumpButton(
 fun ChatScreen(
     viewModel: ChatViewModel = viewModel(),
     isInFloatingWindow: Boolean = false,
+    windowVisible: Boolean = true,
     onOpenFullScreen: () -> Unit = {},
     onMinimizeWindow: () -> Unit = {},
     onNavigateToIde: () -> Unit = {},
@@ -654,7 +666,7 @@ fun ChatScreen(
     val isNetworkConnected by viewModel.isNetworkConnectedState.collectAsState()
     val isAnyGenerationOrTaskActive by viewModel.isAnyGenerationOrTaskActive.collectAsState()
     val screenAwakeReasons by viewModel.screenAwakeReasons.collectAsState()
-    var screenAwakeInfoOpen by remember { mutableStateOf(false) }
+    var screenAwakeInfoOpen by remember(currentConv?.id) { mutableStateOf(false) }
 
     DisposableEffect(isAnyGenerationOrTaskActive) {
         val window = (context as? Activity)?.window
@@ -674,7 +686,7 @@ fun ChatScreen(
         }
     }
 
-    var showModelSelector by remember { mutableStateOf(false) }
+    var showModelSelector by remember(currentConv?.id) { mutableStateOf(false) }
     val openChatModelSelector: () -> Unit = {
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
@@ -700,7 +712,7 @@ fun ChatScreen(
             showSettingsDialog = true
         }
     }
-    var showAttachmentSelector by remember { mutableStateOf(false) }
+    var showAttachmentSelector by remember(currentConv?.id) { mutableStateOf(false) }
     var showAttachFromFiles by remember { mutableStateOf(false) }
     var showProjectPickerDialog by remember { mutableStateOf(false) }
     var showGitCloneDialog by remember { mutableStateOf(false) }
@@ -1474,7 +1486,7 @@ fun ChatScreen(
             val totalItems = layoutInfo.totalItemsCount
             if (totalItems <= 1) true
             else {
-                val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()
+                val lastVisibleItem = layoutInfo.lastUncoveredItem()
                 if (lastVisibleItem == null) false
                 else {
                     lastVisibleItem.index >= totalItems - 2
@@ -1493,7 +1505,7 @@ fun ChatScreen(
     LaunchedEffect(listState, newestMessageFirstRow) {
         snapshotFlow {
             // nothing laid out yet counts as on screen: updates are never held back while a chat opens
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: Int.MAX_VALUE
+            val lastVisible = listState.layoutInfo.lastUncoveredItem()?.index ?: Int.MAX_VALUE
             lastVisible < newestMessageFirstRow
         }.collect { readingOlder.value = it }
     }
@@ -1766,6 +1778,15 @@ fun ChatScreen(
             family = ai.antigem.domain.model.ModelFamily.OTHER
         )
     } else AiModel.findInList(enabledModels, selectedModelId, preferredModelName)
+    // Signed-out provider lists and model families need the full picker and its eligibility rules.
+    val pickerModels = if (isClaudeChat) claudeModelList else enabledModels
+    val quickModels = remember(pickerModels, apiModelsOnly, isClaudeChat, claudeState.needsSignIn) {
+        pickerModels.takeIf { choices ->
+            !apiModelsOnly && !(isClaudeChat && claudeState.needsSignIn) && choices.size in 1..6 &&
+                choices.all { it.groupKey.isBlank() && it.displayName.length <= 36 } &&
+                choices.distinctBy { it.displayName }.size == choices.size
+        }.orEmpty()
+    }
     val currentQuota = quotas.find { it.modelId == selectedModelId }
 
     val activeChatProject by IdeDaemonManager.activeProject.collectAsState()
@@ -2114,20 +2135,9 @@ fun ChatScreen(
         )
     }
 
-    CompositionLocalProvider(
-        LocalFileLinkHandler provides fileLinkHandler,
-        ai.antigem.ui.components.LocalChatWorkspace provides currentConv?.workspaceUri?.takeIf { it.isNotBlank() }?.let { ai.antigem.data.remote.HostFileUri.toPath(it) },
-        androidx.compose.ui.platform.LocalUriHandler provides safeUriHandler,
-        ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
-    ) {
-        EtaSurface(LocalChatScheme.current) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-            ModalNavigationDrawer(
-                drawerState = drawerState,
-                // While the artifacts panel or floating terminal is open, keep TalkBack and D-pad focus out of the chat behind it.
-                modifier = Modifier.hiddenWhileOffscreen(!showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow)),
-                drawerContent = drawerContent
-            ) {
+    // Define this outside the window providers. Otherwise their generated DEX constructors
+    // capture the entire feed and composer in addition to settings and all the overlays.
+    val chatContent: @Composable (String?) -> Unit = { activeTeamChatId ->
         ai.antigem.ui.agents.BridgeVersionDialog()
         if (pendingLoginUrl != null) {
             val targetUrl = pendingLoginUrl!!
@@ -2289,14 +2299,13 @@ fun ChatScreen(
                 } else null
             )
         }
-        val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
         BackHandler(enabled = !isInFloatingWindow && activeTeamChatId != null && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open) {
             ai.antigem.ui.teams.TeamsNav.closeMainChat()
         }
         if (!isInFloatingWindow && activeTeamChatId != null) {
             ai.antigem.ui.teams.TeamChatMainScaffold(
                 vm = viewModel,
-                chatId = activeTeamChatId!!,
+                chatId = activeTeamChatId,
                 isVisible = !drawerState.isOpen,
                 onOpenDrawer = { scope.launch { drawerState.open() } },
                 onNewChat = {
@@ -2311,29 +2320,9 @@ fun ChatScreen(
             topBar = topBar@{
                 // no bar while the text box is expanded: the box reaches the top of the screen
                 if (inputExpanded) return@topBar
-                // The chat's title on the left, the agents' status dot with the project on the right. A thin line shows
-                // under the bar only once messages scroll beneath it.
-                val scrolledUnder by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-                val topBarLineAlpha by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (scrolledUnder && messages.isNotEmpty()) 1f else 0f,
-                    animationSpec = tween(180),
-                    label = "top_bar_line"
-                )
-                val topBarLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                ChatHeaderBand(listState) {
                 TopAppBar(
-                    // shorter than Material's 64dp: one line of title and the small project pill need less
                     expandedHeight = 52.dp,
-                    modifier = Modifier.drawWithContent {
-                        drawContent()
-                        if (topBarLineAlpha > 0f) {
-                            drawLine(
-                                color = topBarLineColor.copy(alpha = topBarLineColor.alpha * topBarLineAlpha),
-                                start = androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f),
-                                end = androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f),
-                                strokeWidth = 1f
-                            )
-                        }
-                    },
                     title = {
                         val displayedChatTitle = remember(currentConv?.title, conversations, currentConv?.id) {
                             val fromList = conversations.firstOrNull { it.id == currentConv?.id }
@@ -2370,7 +2359,8 @@ fun ChatScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // long-press the title: this chat on the home screen (an icon, or a widget)
-                            var titleMenuOpen by remember { mutableStateOf(false) }
+                            val titleAnchor = rememberChatAnchor()
+                            var titleMenuOpen by remember(titleAnchor) { mutableStateOf(false) }
                             // same rule as the long-press below: TalkBack offers it as its long-press action
                             val titleConv = currentConv
                             val canPinTitle = titleConv != null && isChatStarted && !titleConv.readOnly && !isInFloatingWindow
@@ -2380,7 +2370,7 @@ fun ChatScreen(
                                 targetState = displayedChatTitle,
                                 animationSpec = tween(250),
                                 label = "chat_title",
-                                modifier = Modifier.pointerInput(currentConv?.id, isChatStarted) {
+                                modifier = Modifier.chatAnchor(titleAnchor).focusable(canPinTitle).pointerInput(currentConv?.id, isChatStarted) {
                                     detectTapGestures(onLongPress = {
                                         val conv = currentConv
                                         if (conv != null && isChatStarted && !conv.readOnly && !isInFloatingWindow) titleMenuOpen = true
@@ -2398,7 +2388,10 @@ fun ChatScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            ChatDropdownMenu(expanded = titleMenuOpen, onDismissRequest = { titleMenuOpen = false }) {
+                            ChatDropdownMenu(
+                                anchor = titleAnchor, expanded = titleMenuOpen, onDismissRequest = { titleMenuOpen = false },
+                                visual = { Text(displayedChatTitle, style = ChatType.title, maxLines = 1) }
+                            ) {
                                 ChatMenuRow(L.common.addToHomeScreen, Icons.Outlined.AppShortcut) {
                                     titleMenuOpen = false
                                     currentConv?.let { ai.antigem.data.homescreen.HomeShortcuts.pinChat(context, it.id, it.agent, displayedChatTitle) }
@@ -2453,8 +2446,9 @@ fun ChatScreen(
                                     }
                                     if (isAnyGenerationOrTaskActive) {
                                         // the screen is kept on (work is running): a sun, tap it to see why
+                                        val awakeAnchor = rememberChatAnchor()
                                         Box(
-                                            modifier = Modifier
+                                            modifier = Modifier.chatAnchor(awakeAnchor, 10.dp)
                                                 .a11yMinTouchTarget(LocalTalkBackOn.current)
                                                 .size(20.dp)
                                                 .clip(CircleShape)
@@ -2467,7 +2461,9 @@ fun ChatScreen(
                                                 tint = ai.antigem.theme.AppColors.warning,
                                                 modifier = Modifier.size(13.dp)
                                             )
-                                            DropdownMenu(
+                                            ChatDropdownMenu(
+                                                anchor = awakeAnchor,
+                                                visual = { Icon(Icons.Rounded.LightMode, null, Modifier.size(13.dp)) },
                                                 expanded = screenAwakeInfoOpen,
                                                 onDismissRequest = { screenAwakeInfoOpen = false }
                                             ) {
@@ -2561,9 +2557,11 @@ fun ChatScreen(
                                 ?.takeIf { ai.antigem.ui.drawer.conversationHasActions(it) }
                             var chatMenuOpen by remember(headerMenuConv?.id) { mutableStateOf(false) }
                             if (headerShortcuts.isNotEmpty()) Spacer(modifier = Modifier.width(4.dp))
+                            val moreAnchor = rememberChatAnchor(headerMenuConv?.id)
                             headerShortcuts.forEach { id ->
                                 Box(
                                     modifier = Modifier
+                                        .then(if (id == "more") Modifier.chatAnchor(moreAnchor, 17.dp) else Modifier)
                                         .a11yMinTouchTarget(LocalTalkBackOn.current)
                                         .size(34.dp)
                                         .clip(CircleShape)
@@ -2627,10 +2625,11 @@ fun ChatScreen(
                                             else -> L.chat.screen.newChat
                                         },
                                         tint = if (id == "run" && anyRunGoing) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(19.dp)
+                                        modifier = Modifier.size(19.dp).chatAnchorContent(moreAnchor.takeIf { id == "more" })
                                     )
                                     // same actions as a long press on the chat in the sidebar, as a dropdown under the button
                                     if (id == "more") ai.antigem.ui.drawer.ChatHeaderActionsMenu(
+                                        anchor = moreAnchor,
                                         conv = headerMenuConv,
                                         expanded = chatMenuOpen,
                                         onDismiss = { chatMenuOpen = false },
@@ -2702,14 +2701,14 @@ fun ChatScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    )
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
+                }
             },
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = WindowInsets.statusBars
         ) { paddingValues ->
+            val edges = LocalChatEdges.current
             // Synchronized container that moves seamlessly with the IME keyboard
             Column(
                 modifier = Modifier
@@ -2722,7 +2721,7 @@ fun ChatScreen(
                     modifier = Modifier
                         // the expanded text box takes the screen: the chat folds to nothing but stays loaded, so its
                         // scroll position is still there when the box shrinks back
-                        .then(if (inputExpanded) Modifier.height(0.dp) else Modifier.weight(1f))
+                        .then(if (inputExpanded) Modifier.height(0.dp).clip(androidx.compose.ui.graphics.RectangleShape) else Modifier.weight(1f))
                         .fillMaxWidth()
                         .onGloballyPositioned { coords ->
                             // This box ends where the input area starts; the jump button sits 12dp + 38dp above that.
@@ -2753,7 +2752,7 @@ fun ChatScreen(
 
                     if (isAgyChat && (needsSkippedBootstrap || isServerStopped) && messages.isEmpty()) {
                         BoxWithConstraints(
-                            modifier = Modifier.fillMaxSize()
+                            modifier = edges.emptyPageModifier()
                         ) {
                             val minHeight = maxHeight
                             Column(
@@ -2790,12 +2789,11 @@ fun ChatScreen(
                         }
                     } else if (isAgyChat && isServerInitializing && messages.isEmpty()) {
                         ai.antigem.ui.components.EngineWarmingUpView(
-                            modifier = Modifier.fillMaxSize().verticalScroll(emptyScrollState)
+                            modifier = edges.emptyPageModifier().verticalScroll(emptyScrollState)
                         )
                     } else if (!conversationError.isNullOrBlank() && messages.isEmpty() && (isExistingConversation || currentConv != null) && !agyMissingHere) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxSize()
+                            modifier = edges.emptyPageModifier()
                                 .verticalScroll(emptyScrollState)
                                 .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -2848,10 +2846,10 @@ fun ChatScreen(
                         }
                     } else if (isExistingChat) {
                         // an empty area first: rows that come within 150 ms (most opens) never flash the skeleton
-                        ai.antigem.ui.components.ConversationLoadingSkeleton(appearAfterMs = 150)
+                        ai.antigem.ui.components.ConversationLoadingSkeleton(modifier = edges.emptyPageModifier(), appearAfterMs = 150)
                     } else if (messages.isEmpty() && voiceCallItems.isEmpty()) {
                         BoxWithConstraints(
-                            modifier = Modifier.fillMaxSize()
+                            modifier = edges.emptyPageModifier()
                         ) {
                             val minHeight = maxHeight
                             Column(
@@ -3042,7 +3040,7 @@ fun ChatScreen(
                         ) {
                                 // iOS-style vertical bounce at the top and bottom (also for a short chat that cannot scroll);
                                 // only this list: code blocks and other sideways scrollers keep Android's own edge effect
-                                val chatBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
+                                val chatBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState, edgeFeedback = true)
                                 FeedSelectionLayer(
                                     state = feedSelection,
                                     listState = listState,
@@ -3050,8 +3048,8 @@ fun ChatScreen(
                                 ) {
                                 LazyColumn(
                                     state = listState,
-                                    modifier = Modifier.fillMaxSize().then(chatBounce.modifier),
-                                    contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                                    modifier = Modifier.fillMaxSize().then(edges.listModifier()).then(chatBounce.modifier),
+                                    contentPadding = edges.padding(8.dp, 12.dp),
                                     userScrollEnabled = chatBounce.userScrollEnabled,
                                     overscrollEffect = chatBounce.overscrollEffect
                                 ) {
@@ -3482,6 +3480,10 @@ fun ChatScreen(
                     }
                 }
 
+                Column(
+                    (if (inputExpanded) Modifier.weight(1f) else edges.measureBottom())
+                        .fillMaxWidth().background(MaterialTheme.colorScheme.surface.copy(alpha = .96f))
+                ) {
                 // Active Read Aloud Mini-Bar (Pause / Stop / Speed for both full replies and selected text)
                 ai.antigem.ui.components.ChatReadAloudBar(visible = !inputExpanded)
 
@@ -3823,6 +3825,7 @@ fun ChatScreen(
                     textFieldState = inputState,
                     onPasteUris = ::attachPastedUris,
                     onOpenModelSelector = openChatModelSelector,
+                    quickModelChoices = quickModels.isNotEmpty() && !isActivelyRunning,
                     onOpenThinkingSelector = {
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
@@ -3909,9 +3912,35 @@ fun ChatScreen(
                     onExpandedChange = { inputExpanded = it },
                     modifier = if (inputExpanded) Modifier.weight(1f) else Modifier
                 )
+                }
             }
         }
     }
+
+    CompositionLocalProvider(
+        LocalFileLinkHandler provides fileLinkHandler,
+        ai.antigem.ui.components.LocalChatWorkspace provides currentConv?.workspaceUri?.takeIf { it.isNotBlank() }?.let { ai.antigem.data.remote.HostFileUri.toPath(it) },
+        androidx.compose.ui.platform.LocalUriHandler provides safeUriHandler,
+        ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
+    ) {
+        EtaSurface(LocalChatScheme.current) {
+            val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
+            ChatWindow(
+                visible = windowVisible,
+                pageVisible = !showSettingsDialog && !showArtifactsDrawer && !inputExpanded &&
+                    !(showLocalTerminalDialog && isInFloatingWindow) &&
+                    (isInFloatingWindow || activeTeamChatId == null) && !feedNotReady,
+                conversation = convKey,
+                agent = currentConv?.agent ?: newChatAgent
+            ) {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    // Keep TalkBack and D-pad focus out of the chat behind these panels.
+                    modifier = Modifier.hiddenWhileOffscreen(!showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow)),
+                    drawerContent = drawerContent
+                ) {
+                    chatContent(activeTeamChatId)
+                }
 
     // Teams overlays (New Chat Teams picker, New Group dialog, Member DM picker)
     if (!isInFloatingWindow) {
@@ -4638,6 +4667,15 @@ fun ChatScreen(
             onDismiss = { showRawPayloadDialog = null }
         )
     }
+
+    ai.antigem.ui.components.ComposerMenus(
+        model = currentModel, models = quickModels, running = isActivelyRunning,
+        onSelect = { viewModel.selectModel(it) }, openModels = openChatModelSelector,
+        onPickImage = { photoPickerLauncher.launch("image/*") },
+        onTakePhoto = onTakePhotoClick,
+        onPickFile = { filePickerLauncher.launch("*/*") },
+        onPickFromFiles = { showAttachFromFiles = true }
+    )
 
     // Attachment Selector Bottom Sheet
     if (showAttachmentSelector) {

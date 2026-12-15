@@ -2002,7 +2002,7 @@ fun YouTubeVideoView(
                         (v.parent as? android.view.ViewGroup)?.removeView(v)
                         v
                     },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().nativeChatContent()
                 )
             }
         }

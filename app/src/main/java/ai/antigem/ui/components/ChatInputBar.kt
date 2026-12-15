@@ -62,8 +62,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -193,6 +191,7 @@ fun ChatInputBar(
     /** The typed text; the keyboard edits it directly, so typing never waits on the screen redrawing. */
     textFieldState: TextFieldState,
     onOpenModelSelector: () -> Unit,
+    quickModelChoices: Boolean = false,
     onOpenThinkingSelector: () -> Unit,
     isStreaming: Boolean,
     isBackgroundActive: Boolean = false,
@@ -249,8 +248,6 @@ fun ChatInputBar(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
     val coroutineScope = rememberCoroutineScope()
 
     // Audio recording & Speech-to-Text state
@@ -1273,17 +1270,12 @@ fun ChatInputBar(
                             .heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onAttachClick, modifier = Modifier.size(buttonSize)) {
-                            Icon(Icons.Outlined.Add, L.components.chatInputBar.addAttachments,
-                                tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
-                        }
+                        AttachButton(buttonSize, onAttachClick)
+                        val choices = LocalComposerChoices.current
                         Surface(
-                            onClick = {
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                onOpenModelSelector()
-                            },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            onClick = modelClick(quickModelChoices, onOpenModelSelector),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                .then(if (choices == null) Modifier else Modifier.chatAnchor(choices.model, 14.dp)),
                             shape = RoundedCornerShape(14.dp),
                             color = Color.Transparent
                         ) {

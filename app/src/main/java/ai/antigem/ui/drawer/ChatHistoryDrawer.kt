@@ -2,13 +2,17 @@ package ai.antigem.ui.drawer
 
 import ai.antigem.theme.ChatType
 import ai.antigem.theme.ModernUi
+import ai.antigem.ui.components.ChatAnchor
+import ai.antigem.ui.components.rememberChatAnchor
+import ai.antigem.ui.components.chatAnchor
+import ai.antigem.ui.components.HistoryBar
+import ai.antigem.ui.components.HistoryPage
 import ai.antigem.ui.components.ChatContextMenu
 import ai.antigem.ui.components.ChatDropdownMenu
 import ai.antigem.ui.components.ChatMenuDivider
 import ai.antigem.ui.components.ChatMenuRow
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
-import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.label
 import ai.antigem.ui.teams.MemberFace
@@ -687,16 +691,15 @@ fun ChatHistoryDrawer(
 
     ModalDrawerSheet(
         modifier = modifier.fillMaxWidth(0.82f),
+        // Let the list and header backdrop reach the top of the window.
+        windowInsets = DrawerDefaults.windowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surfaceVariant,
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
         drawerTonalElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 10.dp, end = 10.dp, bottom = 6.dp, top = 3.dp)
-        ) {
+        HistoryPage(isOpen, listState) { edges ->
+            HistoryBar(edges, listState) {
             SessionHeader(
                 searching = isSearchActive || searchQuery.isNotBlank(),
                 grouped = groupByWorkspace,
@@ -919,6 +922,8 @@ fun ChatHistoryDrawer(
                 )
             }
 
+            }
+
             val isEngineConnecting = agyEnabled && (systemConnectionState.status == ai.antigem.data.remote.SystemStatus.STARTING ||
                     systemConnectionState.status == ai.antigem.data.remote.SystemStatus.ACQUIRING_CSRF ||
                     (systemConnectionState.status == ai.antigem.data.remote.SystemStatus.OFFLINE && isInitialGracePeriod)) && conversations.isEmpty() && visibleTeamChats.isEmpty()
@@ -1003,12 +1008,14 @@ fun ChatHistoryDrawer(
 
                     else -> {
                         // iOS-style bounce at both ends, also when the chats fit and the list cannot scroll
-                        val chatListBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
+                        val chatListBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState, edgeFeedback = true)
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .then(edges.listModifier())
                                 .then(chatListBounce.modifier),
+                            contentPadding = edges.padding(),
                             userScrollEnabled = chatListBounce.userScrollEnabled,
                             overscrollEffect = chatListBounce.overscrollEffect
                         ) {
@@ -1341,7 +1348,7 @@ fun ChatHistoryDrawer(
                 }
             }
 
-            // Keep fixed actions separate from the scrolling sessions on the same background.
+            HistoryBar(edges, listState, bottom = true) {
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 8.dp),
                 thickness = Dp.Hairline,
@@ -1415,6 +1422,8 @@ fun ChatHistoryDrawer(
                         }
                     })
                 }
+            }
+
             }
 
             if (showProfileDialog) {
@@ -1523,10 +1532,11 @@ private fun SessionHeader(
         icon: androidx.compose.ui.graphics.vector.ImageVector,
         label: String,
         active: Boolean = false,
+        modifier: Modifier = Modifier,
         onClick: () -> Unit
     ) {
         Box(
-            Modifier.size(slot).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+            modifier.size(slot).clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -1554,10 +1564,14 @@ private fun SessionHeader(
             if (groupShortcut) Action(groupIcon, groupLabel, active = grouped, onClick = onToggleGrouping)
             Action(Icons.Outlined.AddComment, L.chat.screen.newChat, onClick = onNewChat)
             Box {
-                Action(Icons.Default.MoreVert, L.common.options, active = archived || (!groupShortcut && grouped)) {
+                val anchor = rememberChatAnchor()
+                Action(Icons.Default.MoreVert, L.common.options, active = archived || (!groupShortcut && grouped),
+                    modifier = Modifier.chatAnchor(anchor, slot / 2)) {
                     menuOpen = true
                 }
                 ChatDropdownMenu(
+                    anchor = anchor,
+                    visual = { Icon(Icons.Default.MoreVert, null, Modifier.size(20.dp)) },
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false }
                 ) {
@@ -1729,7 +1743,7 @@ private fun ChatHistoryItemRow(
     var showActions by remember(conv.id) { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     val hasActions = conversationHasActions(conv)
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val menuAnchor = rememberChatAnchor(conv.id)
     // Keep the member's name in the title even when the user hides all agent markers.
     val member = if (isSubagent || isJarvis) null else ai.antigem.data.teams.TeamCore.memberOfListedChat(conv.id)
     val agentLabel = conv.agent.label()
@@ -1741,6 +1755,7 @@ private fun ChatHistoryItemRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = if (isSubagent) 1.dp else 2.dp)
+                .chatAnchor(menuAnchor, 11.dp, active = showActions)
                 .clip(RoundedCornerShape(11.dp))
                 .background(chatRowBackground(isSelected, showActions))
                 .semantics {
@@ -1751,7 +1766,6 @@ private fun ChatHistoryItemRow(
                     onLongClickLabel = if (hasActions) L.common.options else null,
                     onLongClick = if (hasActions) {
                         {
-                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             showActions = true
                         }
                     } else null,
@@ -1925,25 +1939,26 @@ private fun ChatHistoryItemRow(
             }
         }
 
-        if (showActions) {
-            ChatContextMenu(
-                agentLabel = agentLabel,
-                icon = { AgentLogo(conv.agent, Modifier.size(16.dp)) },
-                onDismiss = { showActions = false }
-            ) {
-                val groups = chatActionGroups(
-                    conv = conv,
-                    scope = scope,
-                    isPinned = isPinned,
-                    onTogglePin = onTogglePin,
-                    claudeActions = claudeActions,
-                    onForkConversation = onForkConversation,
-                    onRequestDelete = onRequestDelete,
-                    onRename = { showRename = true },
-                    onClose = { showActions = false }
-                )
-                ChatMenuGroups(groups)
-            }
+        ChatContextMenu(
+            anchor = menuAnchor,
+            expanded = showActions,
+            title = rowTitle,
+            agentLabel = agentLabel,
+            icon = { AgentLogo(conv.agent, Modifier.size(16.dp)) },
+            onDismiss = { showActions = false }
+        ) {
+            val groups = chatActionGroups(
+                conv = conv,
+                scope = scope,
+                isPinned = isPinned,
+                onTogglePin = onTogglePin,
+                claudeActions = claudeActions,
+                onForkConversation = onForkConversation,
+                onRequestDelete = onRequestDelete,
+                onRename = { showRename = true },
+                onClose = { showActions = false }
+            )
+            ChatMenuGroups(groups)
         }
     }
 
@@ -2000,6 +2015,7 @@ internal fun chatActionGroups(
     onRename: () -> Unit,
     onClose: () -> Unit
 ): List<List<ChatAction>> {
+    val copyText = ai.antigem.ui.components.rememberChatCopy()
     val context = LocalContext.current
     val snackbarHostState = ai.antigem.ui.components.LocalSnackbarHostState.current
     val isClaudeConv = conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
@@ -2080,7 +2096,7 @@ internal fun chatActionGroups(
             }
         })
         add(action(Icons.Outlined.ContentCopy, L.drawer.chatHistoryDrawer.copyConversationId) {
-            if (SafeClipboard.copy(context, "Conversation ID", conv.id)) AppToastHelper.showToast(L.drawer.chatHistoryDrawer.conversationIdCopied, ChatToastType.SUCCESS)
+            if (copyText("Conversation ID", conv.id)) AppToastHelper.showToast(L.drawer.chatHistoryDrawer.conversationIdCopied, ChatToastType.SUCCESS)
         })
     }
     // a running subagent is still being written: the bridge refuses to delete it
@@ -2190,7 +2206,8 @@ private fun ChatMenuGroups(groups: List<List<ChatAction>>) {
  * after the dropdown closes, and share / export run on its scope.
  */
 @Composable
-fun ChatHeaderActionsMenu(
+internal fun ChatHeaderActionsMenu(
+    anchor: ChatAnchor,
     conv: Conversation?,
     expanded: Boolean,
     onDismiss: () -> Unit,
@@ -2213,6 +2230,8 @@ fun ChatHeaderActionsMenu(
     val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
     val isPinned = topLevel && conv.id in pinnedIds
     ChatDropdownMenu(
+        anchor = anchor,
+        visual = { Icon(Icons.Default.MoreVert, null, Modifier.size(19.dp)) },
         expanded = expanded,
         onDismissRequest = onDismiss
     ) {
@@ -2943,7 +2962,7 @@ private fun TeamChatDrawerRow(
     }
     val muted = chat.mutedUntil > System.currentTimeMillis()
     var showMenu by remember(chat.id) { mutableStateOf(false) }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val menuAnchor = rememberChatAnchor(chat.id)
     val hasActions = onTogglePin != null || onToggleMute != null || onRequestDelete != null || onOpenTeamsHub != null
 
     Box {
@@ -2951,6 +2970,7 @@ private fun TeamChatDrawerRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp)
+                .chatAnchor(menuAnchor, 11.dp, active = showMenu)
                 .clip(RoundedCornerShape(11.dp))
                 .background(chatRowBackground(isSelected, showMenu))
                 .semantics {
@@ -2962,7 +2982,6 @@ private fun TeamChatDrawerRow(
                     onLongClickLabel = if (hasActions) L.common.options else null,
                     onLongClick = if (hasActions) {
                         {
-                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             showMenu = true
                         }
                     } else null
@@ -3013,42 +3032,43 @@ private fun TeamChatDrawerRow(
             }
         }
 
-        if (showMenu) {
-            ChatContextMenu(
-                agentLabel = kindLabel,
-                icon = { TeamsEmblemIcon(16.dp) },
-                onDismiss = { showMenu = false }
-            ) {
-                if (onTogglePin != null) {
-                    ChatMenuRow(
-                        if (isPinned) L.drawer.chatHistoryDrawer.unpin else L.drawer.chatHistoryDrawer.pinToTop,
-                        Icons.Outlined.PushPin
-                    ) {
-                        showMenu = false
-                        onTogglePin()
-                    }
+        ChatContextMenu(
+            anchor = menuAnchor,
+            expanded = showMenu,
+            title = chat.title,
+            agentLabel = kindLabel,
+            icon = { TeamsEmblemIcon(16.dp) },
+            onDismiss = { showMenu = false }
+        ) {
+            if (onTogglePin != null) {
+                ChatMenuRow(
+                    if (isPinned) L.drawer.chatHistoryDrawer.unpin else L.drawer.chatHistoryDrawer.pinToTop,
+                    Icons.Outlined.PushPin
+                ) {
+                    showMenu = false
+                    onTogglePin()
                 }
-                if (onToggleMute != null) {
-                    ChatMenuRow(
-                        if (muted) L.teams.teamChat.unmute else L.teams.teamChat.muteUntilIUnmute,
-                        if (muted) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff
-                    ) {
-                        showMenu = false
-                        onToggleMute()
-                    }
+            }
+            if (onToggleMute != null) {
+                ChatMenuRow(
+                    if (muted) L.teams.teamChat.unmute else L.teams.teamChat.muteUntilIUnmute,
+                    if (muted) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsOff
+                ) {
+                    showMenu = false
+                    onToggleMute()
                 }
-                if (onOpenTeamsHub != null) {
-                    ChatMenuRow(L.teams.drawer.openTeams, Icons.Outlined.Groups) {
-                        showMenu = false
-                        onOpenTeamsHub()
-                    }
+            }
+            if (onOpenTeamsHub != null) {
+                ChatMenuRow(L.teams.drawer.openTeams, Icons.Outlined.Groups) {
+                    showMenu = false
+                    onOpenTeamsHub()
                 }
-                if (onRequestDelete != null) {
-                    if (onTogglePin != null || onToggleMute != null || onOpenTeamsHub != null) ChatMenuDivider()
-                    ChatMenuRow(L.teams.teamChat.deleteChat, Icons.Default.Delete, danger = true) {
-                        showMenu = false
-                        onRequestDelete()
-                    }
+            }
+            if (onRequestDelete != null) {
+                if (onTogglePin != null || onToggleMute != null || onOpenTeamsHub != null) ChatMenuDivider()
+                ChatMenuRow(L.teams.teamChat.deleteChat, Icons.Default.Delete, danger = true) {
+                    showMenu = false
+                    onRequestDelete()
                 }
             }
         }

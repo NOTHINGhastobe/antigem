@@ -171,12 +171,14 @@ fun ClaudeControlsStrip(
         // effort
         val levels = info?.supportedEffortLevels.orEmpty()
         if (levels.isNotEmpty()) {
-            ControlChip(
+            ai.antigem.ui.components.EffortControl(
                 // "Default" shows the level the process really runs when the CLI reported it
                 text = "Effort · ${effortLabel(effort)}" + if (effort == null && appliedEffort != null) " (${effortLabel(appliedEffort)})" else "",
                 icon = Icons.Outlined.Speed,
                 color = if (effort != null) ClaudeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                 highlighted = effort != null,
+                options = listOf<String?>(null) + levels, selected = effort,
+                label = ::effortLabel, select = { backend.setEffort(it) },
                 onClick = { effortMenu = true }
             )
         }
@@ -185,12 +187,16 @@ fun ClaudeControlsStrip(
         if (subagents.isNotEmpty()) SubagentsChip(subagents, onOpenSubagent)
 
         // thinking
+        val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
         ControlChip(
             text = if (thinking) L.common.thinking else L.claude.chatControls.noThinking,
             icon = Icons.Outlined.Lightbulb,
             color = if (thinking) ClaudeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             highlighted = thinking,
-            onClick = { backend.setThinking(!thinking) }
+            onClick = {
+                backend.setThinking(!thinking)
+                feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            }
         )
 
         // prompt cache
@@ -282,6 +288,7 @@ fun ClaudeModelSheet(
     apiModelsOnly: Boolean,
     onDismiss: () -> Unit
 ) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.modelInfos.collectAsState()
     val fallback by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
@@ -439,6 +446,7 @@ fun ClaudeModelSheet(
                             ).show()
                         } else {
                             backend.selectModel(value)
+                            confirmChoice()
                             onDismiss()
                         }
                     },

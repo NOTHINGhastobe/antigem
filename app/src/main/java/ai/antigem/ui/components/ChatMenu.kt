@@ -1,86 +1,44 @@
 package ai.antigem.ui.components
 
-import android.graphics.Rect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Keep Material's popup positioning, scrolling, Back handling and keyboard navigation. */
 @Composable
-internal fun ChatDropdownMenu(
+internal fun ChatContextMenu(
+    anchor: ChatAnchor,
     expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val shape = RoundedCornerShape(20.dp)
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = modifier.widthIn(min = 210.dp, max = 300.dp).chatGlass(shape, ChatSurface.MENU),
-        shape = shape,
-        containerColor = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        content = content
-    )
-}
-
-/**
- * The parent Box must contain only the pressed row. Measure just while the menu is open.
- * Material tries below, then above. Cap the menu to the larger space so it can scroll
- * instead of falling back to a position over the anchor.
- */
-@Composable
-internal fun BoxScope.ChatContextMenu(
     agentLabel: String,
+    title: String,
     icon: @Composable () -> Unit,
     onDismiss: () -> Unit,
     actions: @Composable () -> Unit
 ) {
-    val view = LocalView.current
-    val density = LocalDensity.current
-    val frame = remember { Rect() }
-    var limit by remember { mutableStateOf<DpSize?>(null) }
-    Spacer(Modifier.matchParentSize().onGloballyPositioned { row ->
-        view.getWindowVisibleDisplayFrame(frame)
-        val top = row.positionInWindow().y
-        val below = frame.height() - top - row.size.height
-        limit = with(density) {
-            // Allow for Material's 48 dp vertical menu margin and pixel rounding.
-            val available = maxOf(top, below).toDp() - 49.dp
-            DpSize(row.size.width.toDp(), available.coerceAtLeast(48.dp))
-        }
-    })
-    val bounds = limit ?: return
-    val showAgent = bounds.height >= 112.dp
     ChatDropdownMenu(
-        expanded = true,
+        anchor = anchor,
+        expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = bounds.width).heightIn(max = bounds.height)
-            .padding(vertical = if (showAgent) 4.dp else 0.dp)
+        visual = { Text(title, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp)) }
     ) {
+        val showAgent = LocalConfiguration.current.screenHeightDp >= 300
         // The pressed row supplies the title. In short windows give the space to the actions.
         if (showAgent) {
             Row(
@@ -112,7 +70,7 @@ internal fun ChatMenuDivider() {
 @Composable
 internal fun ChatMenuRow(
     label: String,
-    icon: ImageVector,
+    icon: ImageVector? = null,
     danger: Boolean = false,
     active: Boolean = false,
     onClick: () -> Unit
@@ -123,8 +81,18 @@ internal fun ChatMenuRow(
         active -> colors.primary
         else -> null
     }
+    val entry = LocalMenuEntry.current
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(active) { if (active) requester.bringIntoView() }
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().bringIntoViewRequester(requester)
+            .semantics { if (active) selected = true }
+            .clickable(role = Role.Button) {
+                if (entry == null || (entry.shown && !entry.accepted)) {
+                    entry?.accepted = true
+                    onClick()
+                }
+            }
             .a11yMinTouchTarget(LocalTalkBackOn.current).heightIn(min = 44.dp)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -134,6 +102,7 @@ internal fun ChatMenuRow(
             label, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 19.sp,
             color = accent ?: colors.onSurface
         )
-        Icon(icon, null, Modifier.size(19.dp), tint = accent ?: colors.onSurfaceVariant)
+        if (active) Icon(Icons.Default.Check, null, Modifier.size(19.dp), tint = colors.primary)
+        else if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = accent ?: colors.onSurfaceVariant)
     }
 }

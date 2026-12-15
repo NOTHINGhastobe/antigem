@@ -280,7 +280,7 @@ private fun VideoSurface(c: VideoPlayerController, slot: VideoSlot, modifier: Mo
             }
         },
         update = { it.keepScreenOn = c.isPlaying },
-        modifier = modifier
+        modifier = modifier.nativeChatContent()
     )
 }
 

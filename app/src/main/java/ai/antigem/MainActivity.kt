@@ -591,6 +591,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     ChatScreen(
                                         viewModel = chatViewModel,
+                                        windowVisible = currentViewMode == AppViewMode.CHAT && !showPageOverview,
                                         onNavigateToIde = {
                                             previousViewMode = currentViewMode
                                             currentViewMode = AppViewMode.IDE

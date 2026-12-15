@@ -56,6 +56,7 @@ import ai.antigem.i18n.L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
     val isRunning by backend.isCurrentChatActivelyRunning.collectAsState()
@@ -128,6 +129,7 @@ fun OpenCodeModelSheet(backend: OpenCodeChatBackend, onOpenSettings: () -> Unit,
                                     ).show()
                                 } else {
                                     backend.selectModel(m.id)
+                                    confirmChoice()
                                     onDismiss()
                                 }
                             }

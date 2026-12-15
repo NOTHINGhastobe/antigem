@@ -156,6 +156,7 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
     val canTurnOff = "none" in variants
     val levels = variants.filter { it != "none" }
     val thinkingOff = variant == "none"
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
     // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,11 +177,13 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
             )
             if (levels.isNotEmpty()) {
                 val level = variant?.takeIf { it != "none" }
-                ControlChip(
+                ai.antigem.ui.components.EffortControl(
                     text = "Effort · ${ai.antigem.ui.claude.effortLabel(level)}",
                     icon = Icons.Outlined.Speed,
                     color = if (level != null) OpenCodeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                     highlighted = level != null,
+                    options = listOf<String?>(null) + levels, selected = level,
+                    label = { ai.antigem.ui.claude.effortLabel(it) }, select = { backend.setVariant(it) },
                     onClick = { effortSheet = true }
                 )
             }
@@ -191,6 +194,9 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
                     color = if (thinkingOff) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f) else OpenCodeAccent,
                     highlighted = !thinkingOff,
                     onClick = {
+                        if (thinkingOff || canTurnOff) feedback.performHapticFeedback(
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+                        )
                         when {
                             // back on: the model's default level
                             thinkingOff -> backend.setVariant(null)

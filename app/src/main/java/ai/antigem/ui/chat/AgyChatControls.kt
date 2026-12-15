@@ -148,6 +148,7 @@ fun AgyControlsStrip(
     onCompact: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val security by viewModel.globalSecuritySettings.collectAsState()
     val projects by viewModel.projectsList.collectAsState()
     val models by viewModel.enabledModels.collectAsState()
@@ -199,12 +200,15 @@ fun AgyControlsStrip(
             )
         }
         if (model != null && levels.size > 1) {
-            ControlChip(
+            ai.antigem.ui.components.EffortControl(
                 text = model.tier?.ifBlank { null } ?: model.levelKey,
                 modifier = Modifier.semantics { contentDescription = L.chat.agyChatControls.thinkingLevel(model.tier?.ifBlank { null } ?: model.levelKey) },
                 icon = Icons.Outlined.Psychology,
                 color = AgyAccent,
                 highlighted = true,
+                options = levels, selected = model, enabled = !isRunning,
+                label = { it.tier?.ifBlank { null } ?: it.levelKey },
+                select = { viewModel.selectModel(it.id) },
                 onClick = { levelSheet = true }
             )
         }
@@ -274,6 +278,7 @@ fun AgyControlsStrip(
                         } else {
                             levelSheet = false
                             viewModel.selectModel(m.id)
+                            confirmChoice()
                         }
                     }
                 )

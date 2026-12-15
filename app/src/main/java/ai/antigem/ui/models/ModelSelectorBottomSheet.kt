@@ -89,6 +89,7 @@ fun ModelSelectorBottomSheet(
     onSelectModel: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val context = LocalContext.current
     remember { ModelGroupPrefs.init(context) }
     val overrides by ModelGroupPrefs.overrides(QuotaAgent.AGY).collectAsState()
@@ -101,6 +102,7 @@ fun ModelSelectorBottomSheet(
             android.widget.Toast.makeText(context, L.models.modelSelectorBottom.waitForReply, android.widget.Toast.LENGTH_SHORT).show()
         } else {
             onSelectModel(id)
+            confirmChoice()
             if (dismiss) onDismiss()
         }
     }

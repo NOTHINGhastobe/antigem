@@ -30,10 +30,12 @@ internal object ModernUi {
         prefs = context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
         economical = Build.VERSION.SDK_INT < 29 || context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
         // The old wallpaper blur is unrelated. Only migrate the chat surface choice once.
-        val initial = !economical && Build.VERSION.SDK_INT >= 33 &&
-            prefs.getString("chat_material", "LIQUID") == "LIQUID"
-        effects = prefs.getBoolean("chat_effects", initial)
-        if (!prefs.contains("chat_effects")) prefs.edit().putBoolean("chat_effects", initial).apply()
+        effects = if (prefs.contains("chat_effects")) prefs.getBoolean("chat_effects", false)
+        else {
+            val initial = !economical && shadersAvailable() && prefs.getString("chat_material", "LIQUID") == "LIQUID"
+            prefs.edit().putBoolean("chat_effects", initial).apply()
+            initial
+        }
         val savedMarker = prefs.getString("chat_agent_marker", null)
         marker = Marker.entries.firstOrNull { it.name == savedMarker } ?: Marker.MONO
         monochromeFilters = prefs.getBoolean("chat_monochrome_filters", false)
@@ -46,7 +48,10 @@ internal object ModernUi {
         prefs.edit().putBoolean("chat_effects", value).apply()
     }
 
-    fun effectsAvailable(view: android.view.View) = Build.VERSION.SDK_INT >= 33 && view.isHardwareAccelerated
+    private fun shadersAvailable() = Build.VERSION.SDK_INT >= 33 &&
+        top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
+
+    fun effectsAvailable(view: android.view.View) = !view.isInEditMode && view.isHardwareAccelerated && shadersAvailable()
 
     fun chooseMarker(value: Marker) {
         marker = value

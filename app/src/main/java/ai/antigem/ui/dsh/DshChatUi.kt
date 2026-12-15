@@ -234,11 +234,13 @@ fun DshControlsStrip(backend: DshChatBackend) {
                 highlighted = approvalMode == DshApprovals.FULL,
                 onClick = { approvalsSheet = true }
             )
-            if (efforts.isNotEmpty()) ControlChip(
+            if (efforts.isNotEmpty()) ai.antigem.ui.components.EffortControl(
                 text = L.dsh.chatUi.reasoningDsheffortlabel(dshEffortLabel(effort)),
                 icon = Icons.Outlined.Psychology,
                 color = DshAccent,
                 highlighted = effort == "high" || effort == "xhigh" || effort == "max",
+                options = listOf("") + efforts, selected = effort,
+                label = ::dshEffortLabel, select = { backend.selectEffort(it) },
                 onClick = { effortSheet = true }
             )
             val used = context.tokens
@@ -276,6 +278,7 @@ fun DshControlsStrip(backend: DshChatBackend) {
         }
     }
     if (effortSheet) {
+        val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
         ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.reasoning, L.dsh.chatUi.howLongTheModelThinksBefore, { effortSheet = false }, agent = AgentKind.DSH) {
             (listOf("") + efforts).forEach { e ->
                 ai.antigem.ui.claude.PickerOption(
@@ -290,7 +293,11 @@ fun DshControlsStrip(backend: DshChatBackend) {
                     color = DshAccent,
                     selected = e == effort,
                     icon = Icons.Outlined.Psychology,
-                    onClick = { backend.selectEffort(e); effortSheet = false }
+                    onClick = {
+                        backend.selectEffort(e)
+                        confirmChoice()
+                        effortSheet = false
+                    }
                 )
             }
             SheetNote(L.dsh.chatUi.appliesToTheChatsNextMessage)
@@ -534,6 +541,7 @@ fun DshBrowserDialog(backend: DshChatBackend, sessionId: String?, onDismiss: () 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
     val isRunning by backend.isCurrentChatActivelyRunning.collectAsState()
@@ -608,6 +616,7 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
                                 ).show()
                             } else {
                                 backend.selectModel(m.id)
+                                confirmChoice()
                                 onDismiss()
                             }
                         }

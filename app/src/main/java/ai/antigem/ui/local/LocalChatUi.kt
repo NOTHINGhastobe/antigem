@@ -379,6 +379,7 @@ fun localModelInputs(m: LocalLlmModel): String =
 /** The model picker of a Local chat: the downloaded models, what each reads, the one in memory (unload), more models. */
 @Composable
 fun LocalModelSheet(backend: LocalChatBackend, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
     val isRunning by backend.isStreaming.collectAsState()
@@ -415,6 +416,7 @@ fun LocalModelSheet(backend: LocalChatBackend, onOpenSettings: () -> Unit, onDis
                         ).show()
                     } else {
                         backend.selectModel(m.id)
+                        confirmChoice()
                         onDismiss()
                     }
                 }
