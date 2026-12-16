@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.BuildConfig
 import ai.antigem.data.debug.DeveloperOptions
 import ai.antigem.i18n.L
 import ai.antigem.i18n.LanguageManager
@@ -138,8 +139,7 @@ internal fun DeveloperOptionsScreen(
             }
         }
 
-        // updates
-        DevCard(cardBg, cardBorder) {
+        if (!BuildConfig.IS_ALPHA) DevCard(cardBg, cardBorder) {
             DevCardTitle(Icons.Outlined.NewReleases, L.settings.developer.updates)
             SearchableSetting(
                 SettingsSection.DEVELOPER, L.settings.developer.alwaysBeta, hint = L.settings.developer.alwaysBetaHint,

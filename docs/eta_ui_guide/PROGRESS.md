@@ -16,7 +16,7 @@
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 implemented | 8.2 and 8.3 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 
-[Alpha onboarding](#2026-12-16--alpha-onboarding) is a separate change. Source changes only, awaiting authorized verification.
+[Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
 ## Phase log
 
@@ -917,6 +917,18 @@ Added Appearance → Custom fonts (`CUSTOM_FONTS`) on request. Each of the four 
 3. From Terminal settings and search, open the same font controls. Try JetBrains Mono with a session open. Compare the terminal and a zoomed editor with unsaved edits, including line numbers and undo. Try a proportional font and check the warning. Return with Back in both windows and check the original caller and search position (N07, N08, N12, N18).
 
 Awaiting user feedback. Phase 8.4 remains paused.
+
+### 2026-12-17 · Alpha onboarding · First launch warning
+
+Alpha releases show a full-screen testing notice before onboarding. The primary action opens the AntiGem 2.0.9 release on GitHub. The testing action opens a Python output question. A correct answer saves a local acceptance flag independently of onboarding progress. Cancelling or opening GitHub leaves the app at the notice. Alternate launchers route to the notice while acceptance is pending.
+
+`AlphaPreviewScreen.kt` uses the existing scrolling setup body, glass footer and a scrollable dialog. The Welcome feature card in `OnboardingSteps.kt` shares the permissions card’s glass modifier and solid fallback. Its original logo, text and actions stay in place. Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components), GPLv3, in `GlassBackdrop.kt`, `AgentModelPicker.kt` and `chat/AgentChatInputBar.kt`. Floating actions sample the page. Inline cards and the dialog draw independently of their own content.
+
+Source changes only. No verification commands or device runs. The following phone checks await authorization.
+
+1. Open a fresh Alpha release. Follow the stable link and return, then try Cancel and a wrong answer. The notice should remain in place.
+2. Enter the printed number. Expect Welcome, then close and reopen during setup. The saved step should resume without the question. Check that Dev and stable skip the notice.
+3. Compare Welcome with Permissions in light and dark modes, with effects on and off. Try landscape, large text and the numeric keyboard. The question and actions should remain reachable.
 
 ### Entry template
 

@@ -1,5 +1,6 @@
 package ai.antigem.ui.miniapps
 
+import ai.antigem.redirectToAlphaPreview
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -27,6 +28,7 @@ import ai.antigem.i18n.L
 class MiniAppShareActivity : SafeComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         val type = intent.type ?: "*/*"
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)
         val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)

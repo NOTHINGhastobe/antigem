@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import ai.antigem.ui.navigation.*
+import ai.antigem.ui.onboarding.AlphaPreviewScreen
 import ai.antigem.ui.settings.SettingsSection
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -112,10 +113,11 @@ class MainActivity : ComponentActivity() {
         appFontScale = ai.antigem.theme.AppFontScale.applyTo(this, newBase)
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    private var mainReady by mutableStateOf(false)
+
+    /** Avoid creating the chat model, services and intent handlers until the preview is accepted. */
+    private fun prepareMain(savedInstanceState: Bundle?) {
         BackgroundRecovery.onUserOpened(this)
-        enableEdgeToEdge()
         instanceRef = java.lang.ref.WeakReference(this)
         ai.antigem.data.jarvis.JarvisPreferences.init(this)
         // new user (the first-launch setup shows) or not: read before the first frame
@@ -191,7 +193,7 @@ class MainActivity : ComponentActivity() {
         ai.antigem.ui.voice.AgyVoiceBubble.attach(this)
 
         // Back that no screen handles (the chat root) puts the app in the background instead of closing it, on every
-        // Android version. Registered before setContent, so every screen's own BackHandler still runs first.
+        // Android version. Registered before the main screens compose so their own BackHandlers run first.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 moveTaskToBack(true)
@@ -206,7 +208,27 @@ class MainActivity : ComponentActivity() {
             findViewById<android.view.View>(android.R.id.content).isFocusableInTouchMode = true
         }
 
+        mainReady = true
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as AntiGemApplication
+        if (!app.waitingForAlpha) prepareMain(savedInstanceState)
+
         setContent {
+            if (!mainReady) {
+                GeminiTheme {
+                    AlphaPreviewScreen(onConfirmed = {
+                        if (!mainReady) {
+                            app.acceptAlpha()
+                            prepareMain(null)
+                        }
+                    })
+                }
+                return@setContent
+            }
             val initialThemeMode = remember { chatViewModel.authPreferences.getThemeModeSync() }
             val themeMode by chatViewModel.themeMode.collectAsState(initial = initialThemeMode)
             val isSystemDark = ai.antigem.theme.isSystemInDarkThemeRobust()
@@ -1238,6 +1260,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!mainReady) return
         instanceRef = java.lang.ref.WeakReference(this)
         // the app text size was changed in the floating chat's Settings: start again with it
         if (ai.antigem.theme.AppFontScale.read(this) != appFontScaleSaved) {
@@ -1252,6 +1275,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!mainReady) {
+            // A launcher tap must not discard a pending file or share request.
+            if (intent.action != Intent.ACTION_MAIN) setIntent(intent)
+            return
+        }
         handleIncomingFileIntent(intent)
         handleJarvisIntent(intent)
         handleVoiceCallIntent(intent)

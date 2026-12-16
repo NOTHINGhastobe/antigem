@@ -1,96 +1,13 @@
+import ai.antigem.build.ReleaseConfig
 import ai.antigem.build.StrictJson
+import com.android.build.api.variant.ResValue
 
-// ---------------------------------------------------------------------------------------------------- version.json
-// version.json has the stable release at the top level and, for testers, a beta in "beta" (version_code, version_name
-// like 2.0.4-beta.1, changelog). Every release, beta or stable, takes the next version_code: the biggest one in the
-// file + 1. A build makes the newest of the two (the higher version_code): the beta while it is newer, else the stable
-// release (an older beta block just stays in the file and nobody gets it). Installed stable apps read only the top
-// level; a beta app reads both and updates to the newer one (data/updater/AppUpdateManager.kt). The same rule names the
-// APKs and the GitHub release (scripts/release_version.py) and gives the bridge its version (agy_ide_bridge/pkg/buildinfo).
-// The file's shape is checked here, when the build is configured; its version_codes against its git history by the
-// checkVersionJson task, before every build.
-val versionFile = rootProject.file("version.json")
-
-class ReleaseVersion(val code: Int, val name: String, val isBeta: Boolean)
-
-fun versionJsonError(message: String): Nothing = throw GradleException("version.json: $message")
-
-fun shown(value: Any?): String = if (value is String) "\"$value\"" else value.toString()
-
-/** The numbers of "2.0.4", or of the "2.0.4" in "2.0.4-beta.1". */
-fun versionNumbers(name: String): List<Int> = name.substringBefore('-').split('.').map { it.toInt() }
-
-fun compareNumbers(a: List<Int>, b: List<Int>): Int =
-    a.zip(b).map { (x, y) -> x.compareTo(y) }.firstOrNull { it != 0 } ?: a.size.compareTo(b.size)
-
-/** Checks one release of version.json (the top level, or the "beta" block) and reads its version. */
-fun readRelease(json: Map<*, *>, beta: Boolean): ReleaseVersion {
-    val where = if (beta) " in \"beta\"" else ""
-    val allowed = if (beta) listOf("version_code", "version_name", "changelog")
-    else listOf("version_code", "version_name", "min_supported_version_code", "changelog", "is_critical", "beta")
-    val unknown = json.keys.map { it.toString() }.filter { it !in allowed }
-    if (unknown.isNotEmpty()) versionJsonError(
-        "unknown ${unknown.joinToString { "\"$it\"" }}$where (a typo? the keys are ${allowed.joinToString()})")
-
-    val code = json["version_code"]
-    if (code !is Long || code !in 1L..2_100_000_000L) versionJsonError(
-        if (code == null) "\"version_code\" is missing$where"
-        else "\"version_code\"$where must be a whole number without quotes, not ${shown(code)}")
-
-    val name = json["version_name"]
-    val pattern = if (beta) Regex("""\d+\.\d+\.\d+-beta\.[1-9]\d*""") else Regex("""\d+\.\d+\.\d+""")
-    if (name !is String || !pattern.matches(name)) versionJsonError(
-        if (name == null) "\"version_name\" is missing$where"
-        else "\"version_name\"$where must look like ${if (beta) "2.0.4-beta.1" else "2.0.4"}, not ${shown(name)}")
-
-    val changelog = json["changelog"]
-    if (changelog !is List<*> || changelog.isEmpty()) versionJsonError(
-        if (changelog == null) "\"changelog\" is missing$where"
-        else "\"changelog\"$where must be a list of lines, like [\"Fixed X\", \"Added Y\"]")
-    changelog.forEachIndexed { i, line ->
-        if (line !is String || line.isBlank()) versionJsonError("line ${i + 1} of \"changelog\"$where must be text, not ${shown(line)}")
-    }
-
-    if (!beta) {
-        val min = json["min_supported_version_code"]
-        if (min != null && (min !is Long || min < 0 || min > code)) versionJsonError(
-            "\"min_supported_version_code\" must be a whole number from 0 to version_code ($code), not ${shown(min)}")
-        val critical = json["is_critical"]
-        if (critical != null && critical !is Boolean) versionJsonError("\"is_critical\" must be true or false, not ${shown(critical)}")
-    }
-    return ReleaseVersion(code.toInt(), name, beta)
-}
-
-val versionData: Map<*, *> = run {
-    if (!versionFile.exists()) versionJsonError("not found at ${versionFile.path}")
-    val parsed = try {
-        StrictJson.parse(versionFile.readText())
-    } catch (e: IllegalArgumentException) {
-        versionJsonError(e.message ?: "not valid JSON")
-    }
-    parsed as? Map<*, *> ?: versionJsonError("must be one JSON object, { … }")
-}
-val stableRelease = readRelease(versionData, beta = false)
-val betaRelease: ReleaseVersion? = when (val block = versionData["beta"]) {
-    null -> null
-    is Map<*, *> -> readRelease(block, beta = true)
-    else -> versionJsonError("\"beta\" must be a block like { \"version_code\": …, \"version_name\": …, \"changelog\": […] }, not ${shown(block)}")
-}
-
-/** What this build makes: the newer of the stable release and the beta. */
-val appRelease: ReleaseVersion = betaRelease?.let { beta ->
-    if (beta.code == stableRelease.code) versionJsonError(
-        "the beta and the stable release both have version_code ${beta.code}: every release takes its own number, the biggest one in the file + 1")
-    if (beta.code < stableRelease.code) stableRelease
-    else if (compareNumbers(versionNumbers(beta.name), versionNumbers(stableRelease.name)) <= 0) versionJsonError(
-        "the beta ${beta.name} is newer than the stable release ${stableRelease.name} (version_code ${beta.code} > ${stableRelease.code}), " +
-            "so it must be a beta of a later version than ${stableRelease.name}")
-    else beta
-} ?: stableRelease
-
-val appVersionCode = appRelease.code
-val appVersionName = appRelease.name
-val isBetaBuild = appRelease.isBeta
+// The highest version_code determines the build, the bridge version and the release assets.
+// ReleaseConfig validates the current file. CheckVersionJsonTask also checks its history.
+val releaseConfig = ReleaseConfig(project)
+val versionFile = releaseConfig.versionFile
+val isBetaBuild = releaseConfig.isBeta
+val isAlphaBuild = releaseConfig.isAlpha
 
 // The IDE bridge (Go) reports the same version as the app: its build embeds a copy of version.json, refreshed here on
 // every Gradle build so the two can never differ and nobody has to remember it (it picks the newer release the same way).
@@ -109,9 +26,8 @@ plugins {
 // The CPU the APK is built for. The normal build is arm64 (phones); `-Pabi=x86_64` makes the x86_64 one (emulators,
 // Intel/AMD Chromebooks). The local environment has to match it: the bridge (GOARCH), the bundled glibc
 // (src/abi/<abi>/assets) and the native libraries packaged.
-val targetAbi = (findProperty("abi") as String?)?.trim()?.ifEmpty { null } ?: "arm64"
-require(targetAbi == "arm64" || targetAbi == "x86_64") { "-Pabi must be arm64 or x86_64, not $targetAbi" }
-val isX86 = targetAbi == "x86_64"
+val targetAbi = releaseConfig.targetAbi
+val isX86 = releaseConfig.isX86
 
 // The rooted Ubuntu chroot runs a Linux build of the bridge (~4 MB), so the normal arm64 release leaves it out and the
 // chroot one carries it: `-Pchroot=true` (AntiGem-v<version>-chroot.apk). The x86_64 APK always has it (there is one
@@ -162,12 +78,12 @@ android {
     compileSdkMinor = 2
     ndkVersion = libs.versions.androidNdk.get()
     defaultConfig {
-        applicationId = "ai.antigem"
+        applicationId = releaseConfig.appId("release")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 28
-        versionCode = appVersionCode
-        versionName = appVersionName
+        versionCode = releaseConfig.versionCode
+        versionName = releaseConfig.versionName
         // The arm64 build's local environment (glibc, proot, IDE bridge, bootstrap) is arm64 only, but armeabi-v7a is
         // kept so 32-bit ARM phones can install the app and use server mode (bridge on a PC); x86/x86_64 copies of
         // dependency libraries stay out of it. The x86_64 build has only x86_64 ones.
@@ -181,14 +97,12 @@ android {
         buildConfigField("String", "NETCAP_URL", "\"$netcapUrl\"")
         buildConfigField("String", "NETCAP_SHA256", "\"${netcapSha256 ?: ""}\"")
         buildConfigField("long", "NETCAP_SIZE", "${netcapSize}L")
-        // a beta build (version.json's beta is newer than its stable release): its updater follows the betas too
         buildConfigField("boolean", "IS_BETA", "$isBetaBuild")
+        buildConfigField("boolean", "IS_ALPHA", "$isAlphaBuild")
     }
 
     // the glibc runtime of this build's CPU (assets/glibc-min-<abi>.tar.xz)
     sourceSets.getByName("main").assets.srcDir("src/abi/$targetAbi/assets")
-    // a beta release is "AntiGem Beta" on the home screen (src/beta/res); debug builds stay "AntiGem Dev"
-    if (isBetaBuild) sourceSets.getByName("release").res.srcDir("src/beta/res")
 
     signingConfigs {
         create("release") {
@@ -199,8 +113,8 @@ android {
         }
     }
 
-    // Local ports differ per app so they can all run side by side: the old com.termux build uses 1234/1235/8765,
-    // release (ai.antigem) 1236/1237/8767, debug (ai.antidev, see androidComponents below) 1238/1239/8768
+    // Separate port sets also keep the chroot, netcap and mini app offsets distinct.
+    val sideBySide = releaseConfig.appId("release") != ReleaseConfig.STABLE_APP_ID
     buildTypes {
         debug {
             buildConfigField("int", "BRIDGE_PORT", "1238")
@@ -210,9 +124,9 @@ android {
             buildConfigField("boolean", "HAS_CHROOT", "${hasChroot("debug")}")
         }
         release {
-            buildConfigField("int", "BRIDGE_PORT", "1236")
-            buildConfigField("int", "HUB_PORT", "1237")
-            buildConfigField("int", "BROWSER_MCP_PORT", "8767")
+            buildConfigField("int", "BRIDGE_PORT", if (sideBySide) "1240" else "1236")
+            buildConfigField("int", "HUB_PORT", if (sideBySide) "1241" else "1237")
+            buildConfigField("int", "BROWSER_MCP_PORT", if (sideBySide) "8769" else "8767")
             buildConfigField("boolean", "HAS_CHROOT", "${hasChroot("release")}")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -246,6 +160,7 @@ android {
       compose = true
       aidl = false
       buildConfig = true
+      resValues = true
       shaders = false
     }
 
@@ -577,7 +492,7 @@ tasks.named("preBuild").configure { dependsOn(bundleMiniAppDocs) }
 
 /**
  * am.apk: the Java code of the Linux system's `am` command (termux-am), built from the termux-am submodule
- * (termux/TermuxAm, see termux-am-build/build.gradle.kts) so that it sends intents as ai.antigem. Termux's own one says
+ * (termux/TermuxAm, see termux-am-build/build.gradle.kts) so it sends intents as the host app. Termux's own one says
  * com.termux, which Android refuses for this app; TermuxRelocation puts ours in place of it. Each app variant gets the
  * same build type of it (debug app: debug am.apk, release app: release am.apk) as assets/bin/am.apk, from its own
  * generated folder so variants built together can't mix them up.
@@ -652,9 +567,11 @@ abstract class NetcapAssetTask : DefaultTask() {
 // Changelog: the app's "What's new" page is built from the git history of version.json, one entry per version_code
 // (the newest commit of each wins, dated by that commit). The version.json being built is used for its own version, so
 // an uncommitted bump shows up too. Needs the full history: CI checks out with fetch-depth 0. Without git (or with a
-// shallow clone) only the current version is listed. Betas ("beta" in version.json) are listed only in a beta build,
-// and only the ones newer than its stable release (the current beta round): stable users never see them.
+// shallow clone) only the current file is listed. A prerelease build also shows its own channel since the last stable.
 abstract class GenerateChangelogTask : DefaultTask() {
+    @get:Input
+    abstract val activeChannel: Property<String>
+
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val versionJson: RegularFileProperty
@@ -701,11 +618,22 @@ abstract class GenerateChangelogTask : DefaultTask() {
     fun generate() {
         data class Entry(val code: Int, val name: String, val date: String?, val changes: List<String>)
         val byCode = LinkedHashMap<Int, Entry>()
-        val betas = LinkedHashMap<Int, Entry>()
-        fun betaOf(json: Map<String, Any?>, date: String?): Entry? {
-            val beta = json["beta"] as? Map<*, *> ?: return null
-            val code = (beta["version_code"] as? Number)?.toInt() ?: return null
-            return Entry(code, beta["version_name"]?.toString() ?: "?", date, changesOf(beta["changelog"]))
+        val channel = activeChannel.get()
+        val current = parse(versionJson.get().asFile.readText()) ?: throw GradleException("Cannot read version.json")
+        val stableCode = (current["version_code"] as Number).toInt()
+
+        fun add(json: Map<*, *>, date: String?) {
+            val code = (json["version_code"] as? Number)?.toInt() ?: return
+            if (date != null && code in byCode) return
+            byCode[code] = Entry(code, json["version_name"]?.toString() ?: "?", date ?: byCode[code]?.date, changesOf(json["changelog"]))
+        }
+
+        fun addReleases(json: Map<String, Any?>, date: String?) {
+            add(json, date)
+            if (channel == "stable") return
+            val prerelease = json[channel] as? Map<*, *> ?: return
+            val code = (prerelease["version_code"] as? Number)?.toInt() ?: return
+            if (code > stableCode) add(prerelease, date)
         }
 
         // newest first: the first commit seen for a version_code is its latest edit
@@ -716,19 +644,9 @@ abstract class GenerateChangelogTask : DefaultTask() {
             val sha = line.substringBefore(' ')
             val date = line.substringAfter(' ').take(10)
             val json = git("show", "$sha:version.json")?.let(::parse) ?: return@forEach
-            betaOf(json, date)?.let { if (it.code !in betas) betas[it.code] = it }
-            val code = (json["version_code"] as? Number)?.toInt() ?: return@forEach
-            if (code in byCode) return@forEach
-            byCode[code] = Entry(code, json["version_name"]?.toString() ?: "?", date, changesOf(json["changelog"]))
+            addReleases(json, date)
         }
-
-        parse(versionJson.get().asFile.readText())?.let { json ->
-            val code = (json["version_code"] as? Number)?.toInt() ?: return@let
-            byCode[code] = Entry(code, json["version_name"]?.toString() ?: "?", byCode[code]?.date, changesOf(json["changelog"]))
-            betaOf(json, null)?.let { betas[it.code] = it.copy(date = betas[it.code]?.date) }
-            // the betas after the stable release: none in a stable build, the betas of this round in a beta build
-            betas.values.filter { it.code > code }.forEach { byCode[it.code] = it }
-        }
+        addReleases(current, null)
 
         val body = byCode.values.sortedByDescending { it.code }.joinToString(",\n") { e ->
             "        ChangelogEntry(${e.code}, ${kotlinString(e.name)}, ${e.date?.let(::kotlinString) ?: "null"}, listOf(" +
@@ -757,6 +675,7 @@ abstract class GenerateChangelogTask : DefaultTask() {
 }
 
 val generateChangelog = tasks.register<GenerateChangelogTask>("generateChangelog") {
+    activeChannel.set(releaseConfig.channel)
     versionJson.set(versionFile)
     repoDir.set(rootProject.layout.projectDirectory)
     outputDir.set(layout.buildDirectory.dir("generated/changelog/kotlin"))
@@ -911,7 +830,7 @@ val generateSettingsIndex = tasks.register<GenerateSettingsIndexTask>("generateS
 
 // Checks version.json's version_codes against every version the file has had in git, so a release can't reuse a
 // number or go below one (the file's shape is checked when the build is configured, at the top of this file):
-//  - a new version_code must be higher than every one used before, betas included
+//  - a new version_code must be higher than every one used before, prereleases included
 //  - a version_code used before keeps its version_name (re-pushing the same version, e.g. to fix its changelog, is fine)
 //  - a version_name already released (its tag v<name> exists, made by the release workflow) keeps its version_code:
 //    its GitHub release would be overwritten. Only tags: a push whose release build failed was never released.
@@ -946,9 +865,9 @@ abstract class CheckVersionJsonTask : DefaultTask() {
         null
     }
 
-    /** (version_code, version_name) of the top level and of the "beta" block of one version.json. */
+    /** (version_code, version_name) of every channel in one version.json. */
     private fun releasesOf(json: Map<String, Any?>): List<Pair<Int, String>> =
-        listOfNotNull<Map<*, *>>(json, json["beta"] as? Map<*, *>).mapNotNull { r ->
+        listOfNotNull<Map<*, *>>(json, json["beta"] as? Map<*, *>, json["alpha"] as? Map<*, *>).mapNotNull { r ->
             val code = (r["version_code"] as? Number)?.toInt() ?: return@mapNotNull null
             val name = r["version_name"] as? String ?: return@mapNotNull null
             code to name
@@ -992,7 +911,11 @@ abstract class CheckVersionJsonTask : DefaultTask() {
         val newest = namesOfCode.keys.maxOrNull()
         val next = ((namesOfCode.keys + mine.map { it.first }).maxOrNull() ?: 0) + 1
         mine.forEach { (code, name) ->
-            val what = if ("-beta" in name) "the beta $name" else name
+            val what = when {
+                "-alpha" in name -> "the alpha $name"
+                "-beta" in name -> "the beta $name"
+                else -> name
+            }
             val used = namesOfCode[code]
             if (used != null && name !in used) fail(
                 "$what has version_code $code, which ${used.first()} already used. Every release takes a new number: use $next.")
@@ -1019,21 +942,20 @@ androidComponents {
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateChangelog, GenerateChangelogTask::outputDir)
         variant.sources.kotlin?.addGeneratedSourceDirectory(generateSettingsIndex, GenerateSettingsIndexTask::outputDir)
 
-        // Debug builds are their own app, ai.antidev ("AntiGem Dev"), so they install next to the release one. It must
-        // have the length of com.termux (10): the Termux packages are rewritten for it byte for byte.
-        // TEMPORARY: x86_64 debug builds stay ai.antigem while the x86_64 rootfs is made on the emulator (its backup
-        // must have ai.antigem paths). Remove `&& !isX86` once that rootfs is hosted.
-        if (variant.buildType == "debug" && !isX86) variant.applicationId.set("ai.antidev")
+        val buildType = variant.buildType ?: "release"
+        variant.applicationId.set(releaseConfig.appId(buildType))
+        // Escape Android resource string syntax so overrides such as "Sam's Alpha" stay literal.
+        val label = releaseConfig.appName(buildType).replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'")
+        variant.resValues.put(variant.makeResValueKey("string", "app_name"), ResValue(label, null))
 
-        val amBuildType = if (variant.buildType == "release") "release" else "debug"
         val termuxAm = tasks.register<TermuxAmAssetTask>("termuxAm${variant.name.replaceFirstChar { it.uppercase() }}") {
-            dependsOn(":termux-am:assemble${amBuildType.replaceFirstChar { it.uppercase() }}")
-            apkDir.set(project(":termux-am").layout.buildDirectory.dir("outputs/apk/$amBuildType"))
+            dependsOn(":termux-am:assemble${buildType.replaceFirstChar { it.uppercase() }}")
+            apkDir.set(project(":termux-am").layout.buildDirectory.dir("outputs/apk/$buildType"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(termuxAm, TermuxAmAssetTask::outputDir)
 
         // the Ubuntu chroot's Linux bridge: only in the builds with the chroot (the -chroot and x86_64 APKs, debug)
-        if (hasChroot(variant.buildType ?: "release")) {
+        if (hasChroot(buildType)) {
             val linuxBridge = tasks.register<LinuxBridgeAssetTask>("linuxBridgeAsset${variant.name.replaceFirstChar { it.uppercase() }}") {
                 dependsOn(buildAgyIdeBridgeLinux)
                 rawBridge.set(agyIdeBridgeLinuxRaw)
@@ -1042,7 +964,7 @@ androidComponents {
         }
 
         // the Network Interceptor engine: packed only into the builds that don't download it (debug by default)
-        if (bundlesNetcap(variant.buildType ?: "release")) {
+        if (bundlesNetcap(buildType)) {
             val engineAsset = tasks.register<NetcapAssetTask>("netcapAsset${variant.name.replaceFirstChar { it.uppercase() }}") {
                 dependsOn(buildNetcap)
                 rawEngine.set(netcapRaw)

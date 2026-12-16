@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings.search
 
+import ai.antigem.BuildConfig
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.i18n.LanguageManager
 import ai.antigem.ui.settings.chain
@@ -68,6 +69,9 @@ internal object SettingsSearchData {
         val lines = GeneratedSettingsIndex.DATA.split('\n')
         for (i in 0 until GeneratedSettingsIndex.COUNT) {
             val f = lines.getOrNull(i)?.split('\t') ?: continue
+            // The index scans source, including the two beta switches hidden on the Alpha channel.
+            if (BuildConfig.IS_ALPHA && (f[0] == "UPDATES/settings.updateSettings.getBetaUpdates2" ||
+                    f[0] == "DEVELOPER/settings.developer.alwaysBeta")) continue
             val section = GeneratedSettingsIndex.section(i)
             if (!available(section) || (chroot && section.termuxOnly) ||
                 (pcActive && section == SettingsSection.SERVERS)) continue

@@ -1,5 +1,6 @@
 package ai.antigem.ui.miniapps
 
+import ai.antigem.redirectToAlphaPreview
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -21,6 +22,7 @@ class MiniAppInstallActivity : SafeComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (redirectToAlphaPreview()) return
         source = sourceOf(intent)
         if (source == null) { finish(); return }
         setContent {

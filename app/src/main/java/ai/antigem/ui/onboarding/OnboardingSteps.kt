@@ -134,7 +134,7 @@ internal fun WelcomeStep(updateInfo: AppUpdateInfo?, onOpenUpdate: () -> Unit, o
             modifier = Modifier.padding(horizontal = 6.dp).staggerIn(1)
         )
         Spacer(Modifier.height(24.dp))
-        SetupCard(Modifier.staggerIn(2)) {
+        Column(Modifier.fillMaxWidth().staggerIn(2).chatGlass(SetupShape).padding(16.dp)) {
             FeatureRow(Icons.Outlined.SmartToy, L.onboarding.steps.featureAgentsTitle, L.onboarding.steps.featureAgentsText)
             Spacer(Modifier.height(14.dp))
             FeatureRow(Icons.Outlined.Terminal, L.onboarding.steps.featureLinuxTitle, L.onboarding.steps.featureLinuxText)
@@ -180,7 +180,7 @@ internal fun WelcomeStep(updateInfo: AppUpdateInfo?, onOpenUpdate: () -> Unit, o
 }
 
 @Composable
-private fun FeatureRow(icon: ImageVector, title: String, text: String) {
+internal fun FeatureRow(icon: ImageVector, title: String, text: String) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },

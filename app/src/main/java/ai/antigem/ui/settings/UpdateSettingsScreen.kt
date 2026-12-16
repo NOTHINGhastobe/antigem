@@ -74,7 +74,7 @@ internal fun UpdateSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
 
     var betaUpdates by remember { mutableStateOf(BetaUpdates.isEnabled(context)) }
     // Developer options → Always get beta updates: the switch stays on (it is changed there)
-    val alwaysBeta = remember { ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context) }
+    val alwaysBeta = remember { !BuildConfig.IS_ALPHA && ai.antigem.data.debug.DeveloperOptions.alwaysBeta(context) }
     // turned off by themselves when this stable version was installed (until the user turns them on or off here)
     var betaTurnedOff by remember { mutableStateOf(BetaUpdates.turnedOffByStable(context)) }
     var showBetaConfirm by remember { mutableStateOf(false) }
@@ -135,8 +135,7 @@ internal fun UpdateSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Beta updates
-        UpdatesCard(cardBg, cardBorder) {
+        if (!BuildConfig.IS_ALPHA) UpdatesCard(cardBg, cardBorder) {
             CardTitle(Icons.Outlined.NewReleases, L.settings.updateSettings.betaUpdates)
             SearchableSetting(
                 SettingsSection.UPDATES, L.settings.updateSettings.getBetaUpdates2, hint = L.settings.updateSettings.earlyVersionsWithNewFeaturesBefore,
