@@ -60,6 +60,15 @@ Keep `ai.antigem.ui.settings.SettingsSection` at its current package. The search
 - Use shared components for repeated presentation, including errors, confirmation, progress and output. Extract genuinely shared logic once. Preserve differences in agent capabilities, storage formats and confirmations. Introduce no new architecture dependency just to perform the split.
 - Preserve existing keys, defaults, APIs, serialized values, runtime restrictions, permission checks, restart rules and scope. Keep static search tags next to the rendered control with literal arguments per [the index contract](foundation.md#index-contract). Shared wrappers must not turn those literals into variables. Do not leave a second generated hit behind during a move.
 
+## Settings localization
+
+Use `L.…` for every piece of text AntiGem writes for Settings, including text users hear through TalkBack. Apply this to new code and fix existing hardcoded text as soon as you encounter it, even in a shared component or a page scheduled for a later slice.
+
+- Cover page titles and breadcrumbs, rows and choices, hints and placeholders, buttons, dialogs, previews, progress, errors, empty states, toasts and accessibility labels. Include conditional states and text assembled outside composables.
+- Reuse an existing key when its meaning matches. Otherwise add the user-facing text to [en.json](../../../app/src/main/assets/i18n/en.json) and use the generated `L.…` accessor. Use placeholders for values and plural forms for counts so translators can reorder the whole phrase.
+- Preserve user data, command syntax, raw tool output and stored identifiers verbatim. Localize the labels and explanations around them. Keep security-sensitive confirmation keys protected under [ProtectedTexts.kt](../../../app/src/main/java/ai/antigem/i18n/ProtectedTexts.kt).
+- Keep the visible row title and its [search tag](foundation.md#index-contract) on the same plain `L.…` key. Keep formatted values outside the tag. Never create a translation key solely for indexing.
+
 ## Extraction order
 
 | When | Move out of the old host | Evidence of separation |
@@ -77,6 +86,7 @@ Keep `ai.antigem.ui.settings.SettingsSection` at its current package. The search
 1. Record the old symbols, new owning files and which callers moved. Include related dialogs, sheets, validation and error paths.
 2. Deliver the redesign and extraction together. Separate rendering, state and effects. Remove redundant components, old page branches, unused arguments, stale callbacks and duplicate writes once their callers migrate. Keep intentional compatibility aliases.
 3. Account for search, direct links, accessibility, unsaved changes, return-to-caller behavior and hidden Back handlers. Follow the [navigation cases](navigation.md#return-cases) for any affected path.
-4. Record authorized checks, remaining risks and any temporary adapter with the slice that removes it. Mark unperformed checks pending. A redesigned page still using an unowned copy of the old implementation remains unfinished.
+4. Review the affected Settings UI for [hardcoded text](#settings-localization). Migrate every instance found, including existing labels, messages and accessibility text, before marking the slice complete.
+5. Record authorized checks, remaining risks and any temporary adapter with the slice that removes it. Mark unperformed checks pending. A redesigned page still using an unowned copy of the old implementation remains unfinished.
 
 **8.0A exit.** Route identity and the launch boundary are isolated. The migration ledger has an owner for the remaining code. Each subsequent slice can shrink the old host independently.

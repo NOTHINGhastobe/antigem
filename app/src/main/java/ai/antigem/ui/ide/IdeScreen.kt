@@ -337,6 +337,12 @@ fun IdeScreen(
     // The tree's shown folders are checked every 3 s only while the sidebar is open (an unchanged folder costs the
     // bridge one stat), and right away when it opens.
     val sidebarOpen = drawerState.targetValue == DrawerValue.Open
+    LaunchedEffect(isVisible) {
+        if (!isVisible) drawerState.snapTo(DrawerValue.Closed)
+    }
+    androidx.activity.compose.BackHandler(enabled = isVisible && (sidebarOpen || drawerState.isOpen)) {
+        coroutineScope.launch { drawerState.close() }
+    }
     LaunchedEffect(isVisible, sidebarOpen) {
         if (isVisible && sidebarOpen) {
             while (true) {

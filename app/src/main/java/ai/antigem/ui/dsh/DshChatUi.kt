@@ -93,9 +93,6 @@ import ai.antigem.domain.model.ChatMessage
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
 import ai.antigem.ui.components.DshAccent
-import ai.antigem.ui.settings.SettingsSection
-import ai.antigem.ui.settings.navigation.SettingsLaunch
-import ai.antigem.ui.settings.navigation.SettingsRoute
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 
@@ -567,12 +564,6 @@ private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
 // breaks the app at runtime. So ChatScreen reaches DeepSeek Harness through these, which read the app's one
 // ChatViewModel (or app-wide state) and capture nothing.
 
-/** Keep the requested page in the same delivery as its section. */
-fun openDshSettings(page: DshSettingsPage? = null) {
-    val launch = if (page == null) SettingsLaunch(SettingsSection.DSH) else SettingsLaunch(SettingsRoute.Dsh(page))
-    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.requestSettings(launch)
-}
-
 /** The chat on screen is a DeepSeek Harness chat. */
 @Composable
 fun isDshChatOnScreen(): Boolean =
@@ -607,14 +598,14 @@ fun DshModelPickerOnScreen(onDismiss: () -> Unit) {
  * A dsh "/" command of the app ("/model", "/settings", "/mcp", "/new") typed or picked in a dsh chat: done here.
  * [openModelPicker] shows the model menu. False when [text] is not one (or the chat on screen is not dsh's).
  */
-fun runDshAppCommand(text: String, openModelPicker: () -> Unit): Boolean {
+fun runDshAppCommand(text: String, openModelPicker: () -> Unit, openSettings: (DshSettingsPage?) -> Unit): Boolean {
     if (!dshChatOnScreenNow()) return false
     val vm = ai.antigem.ui.chat.ChatViewModelHolder.peek() ?: return false
     val cmd = vm.dshBackend.appCommand(text) ?: return false
     when (cmd) {
         DshChatBackend.AppCommand.MODEL_PICKER -> openModelPicker()
-        DshChatBackend.AppCommand.SETTINGS -> openDshSettings()
-        DshChatBackend.AppCommand.MCP -> openDshSettings(DshSettingsPage.MCP)
+        DshChatBackend.AppCommand.SETTINGS -> openSettings(null)
+        DshChatBackend.AppCommand.MCP -> openSettings(DshSettingsPage.MCP)
         DshChatBackend.AppCommand.NEW_CHAT -> vm.startNewChat(AgentKind.DSH)
     }
     return true
@@ -643,5 +634,6 @@ fun DshSetupPromptOnScreen(entry: ai.antigem.ui.agents.AgentStatusEntry?, onServ
 /** Settings rows that open a dsh page from the chat (install, providers). */
 @Composable
 fun DshProvidersHint() {
-    OutlinedButton(onClick = { openDshSettings(DshSettingsPage.PROVIDERS) }, shape = RoundedCornerShape(12.dp)) { Text(L.dsh.chatUi.providersAndKeys) }
+    val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
+    OutlinedButton(onClick = { window.dsh(DshSettingsPage.PROVIDERS) }, shape = RoundedCornerShape(12.dp)) { Text(L.dsh.chatUi.providersAndKeys) }
 }

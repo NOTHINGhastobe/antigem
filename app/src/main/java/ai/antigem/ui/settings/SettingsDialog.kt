@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -4249,10 +4250,10 @@ internal fun TerminalSubScreen(
     var sshTestStatus by remember { mutableStateOf<String?>(null) }
     var sshSaveFeedback by remember { mutableStateOf<String?>(null) }
 
-    var fontSizeState by remember { mutableIntStateOf(terminalFontSize) }
-    var cursorStyleState by remember { mutableStateOf(terminalCursorStyle) }
-    var bufferSizeState by remember { mutableIntStateOf(terminalBufferSize) }
-    var themeState by remember { mutableStateOf(terminalTheme) }
+    var fontSizeState by rememberSaveable { mutableIntStateOf(terminalFontSize) }
+    var cursorStyleState by rememberSaveable { mutableStateOf(terminalCursorStyle) }
+    var bufferSizeState by rememberSaveable { mutableIntStateOf(terminalBufferSize) }
+    var themeState by rememberSaveable { mutableStateOf(terminalTheme) }
     val terminalPrefs = remember(context) { ai.antigem.data.preferences.AuthPreferences(context) }
     val sessionPillEnabled by terminalPrefs.terminalSessionPillEnabled
         .collectAsState(initial = terminalPrefs.getTerminalSessionPillEnabledSync())

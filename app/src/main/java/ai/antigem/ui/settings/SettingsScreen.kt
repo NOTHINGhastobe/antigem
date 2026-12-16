@@ -13,7 +13,12 @@ import ai.antigem.ui.settings.navigation.SettingsNavigation
 import ai.antigem.ui.settings.navigation.SettingsRoute
 import ai.antigem.ui.settings.search.*
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import ai.antigem.ui.navigation.BackBranch
+import ai.antigem.ui.components.hiddenWhileOffscreen
+import android.os.Bundle
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -48,23 +53,36 @@ internal fun SettingsScreen(
     val access by rememberUpdatedState(availability)
     val dismiss by rememberUpdatedState(onDismiss)
     val searchVisible = rememberSaveable { mutableStateOf(false) }
-    val nav = remember {
-        SettingsNavigation(
-            initial = launch?.route?.takeIf { availability.allows(it.section) } ?: SettingsRoute.Home,
+    val waitingForInstallState = launch?.route?.section == SettingsSection.BACKUPS && availability.localInstalled == null
+    fun createNavigation() = SettingsNavigation(
+            initial = launch?.route?.takeIf { waitingForInstallState || availability.allows(it.section) } ?: SettingsRoute.Home,
             searchVisible = searchVisible,
             allowed = { access.allows(it) },
             unavailable = { Toast.makeText(context, L.settings.dialog.pageUnavailable, Toast.LENGTH_SHORT).show() },
             dismiss = { dismiss() }
         )
-    }
-    val waitingForInstallState = launch?.route?.section == SettingsSection.BACKUPS && availability.localInstalled == null
+    val nav = rememberSaveable(saver = Saver<SettingsNavigation, Bundle>(
+        save = { it.save() },
+        restore = { saved -> createNavigation().apply { restore(saved, launch) } }
+    )) { createNavigation() }
+    val pageStates = rememberSaveableStateHolder()
     LaunchedEffect(launch, presented, waitingForInstallState) {
         if (presented && launch != null && !waitingForInstallState) nav.receive(launch)
     }
     val current = nav.current
-    if (!availability.allows(current.section)) LaunchedEffect(current) { nav.invalidate() }
+    if (presented && !availability.allows(current.section) &&
+        !(current.section == SettingsSection.BACKUPS && availability.localInstalled == null)
+    ) LaunchedEffect(current) { nav.invalidate() }
     if (presented && nav.confirmingLeave) ServerLeaveDialog(nav)
-    BackHandler(enabled = presented, onBack = nav::back)
+    val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
+    val windowVisit = window.visitId
+    val activeVisit = nav.visit
+    val searching = nav.searchOpen
+    val stillPresented by rememberUpdatedState(presented)
+    PredictiveBackHandler(enabled = presented) { events ->
+        window.preview.track(events, window.history, windowVisit, nav.atRoot && !searching && !nav.serversUnsaved)
+        if (stillPresented && windowVisit == window.visitId && activeVisit.id == nav.visit.id && searching == nav.searchOpen) nav.back()
+    }
 
     val search = rememberSettingsSearchState()
     val index = if (ready) rememberSettingsIndex(availability, mcpNames) else null
@@ -113,9 +131,9 @@ internal fun SettingsScreen(
             ) {
                 SettingsTopBar(current, nav)
                 AnimatedContent(
-                    targetState = current,
+                    targetState = activeVisit,
                     transitionSpec = {
-                        if (!initialState.section.leadsBackTo(targetState.section)) {
+                        if (targetState.id > initialState.id) {
                             (slideInHorizontally { it } + fadeIn(tween(220)))
                                 .togetherWith(slideOutHorizontally { -it / 4 } + fadeOut(tween(180)))
                         } else {
@@ -125,11 +143,18 @@ internal fun SettingsScreen(
                     },
                     modifier = Modifier.fillMaxSize().weight(1f),
                     label = "SettingsSectionTransition"
-                ) { route ->
-                    if (availability.allows(route.section)) {
-                        val active = presented && current == route && !nav.searchOpen
-                        CompositionLocalProvider(LocalSettingsSearchNav provides (if (active) nav.search else null)) {
-                            content(route, nav)
+                ) { page ->
+                    val active = presented && activeVisit.id == page.id && !nav.searchOpen
+                    DisposableEffect(page.id) {
+                        onDispose { if (!nav.contains(page.id)) pageStates.removeState(page.id) }
+                    }
+                    if (availability.allows(page.route.section)) {
+                        BackBranch(active) {
+                            CompositionLocalProvider(LocalSettingsSearchNav provides (if (active) nav.search else null)) {
+                                Box(Modifier.fillMaxSize().hiddenWhileOffscreen(active)) {
+                                    pageStates.SaveableStateProvider(page.id) { content(page.route, nav) }
+                                }
+                            }
                         }
                     }
                 }

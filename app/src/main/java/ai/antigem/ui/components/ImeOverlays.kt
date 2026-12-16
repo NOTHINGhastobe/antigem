@@ -37,6 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun overlayReady(dismissIme: Boolean, onDismissRequest: () -> Unit): Boolean {
+    if (!ai.antigem.ui.navigation.LocalBranchActive.current) return false
     val ime = WindowInsets.ime
     val target = WindowInsets.imeAnimationTarget
     val density = LocalDensity.current

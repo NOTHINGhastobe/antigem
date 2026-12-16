@@ -69,12 +69,18 @@ import ai.antigem.ui.components.mergedIntoRow
 
 /** A team: the office strip, then Chat · People · Notes (docs/teams/08-ui.md § Team page). */
 @Composable
-fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -> Unit, onMember: (String) -> Unit) {
+fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -> Unit, onMember: (String) -> Unit, onTask: (String) -> Unit) {
     val teams by TeamCore.teams.collectAsState()
     val version by TeamCore.version.collectAsState()
     val team = teams.firstOrNull { it.id == teamId }
     if (team == null) {
-        LaunchedEffect(Unit) { onBack() }
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onBack()
+            }
+        }
         return
     }
     val members = remember(team, version) { team.members.mapNotNull { TeamCore.member(it) } }
@@ -112,7 +118,7 @@ fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -
         HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = pager.currentPage != 0) { page ->
             when (page) {
                 0 -> if (chatId != null) TeamChatContent(chatId, isVisible && pager.currentPage == 0, Modifier.fillMaxSize())
-                1 -> TasksList(team.id, version) { TeamsNav.openTask(it) }
+                1 -> TasksList(team.id, version, onTask)
                 2 -> LazyColumn(Modifier.fillMaxSize()) {
                     items(members, key = { it.id }) { m ->
                         Row(Modifier.fillMaxWidth().clickable { onMember(m.id) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

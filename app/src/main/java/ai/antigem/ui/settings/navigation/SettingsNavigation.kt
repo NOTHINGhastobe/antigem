@@ -1,14 +1,16 @@
 package ai.antigem.ui.settings.navigation
 
+import ai.antigem.ui.navigation.restoreRoute
+import ai.antigem.ui.navigation.saveRoute
 import ai.antigem.ui.settings.SettingsSection
-import ai.antigem.ui.settings.leadsBackTo
 import ai.antigem.ui.settings.search.SettingsSearchNav
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import android.os.Bundle
+import androidx.compose.runtime.*
 
-/** One Settings presentation. The window visit stack will replace the parent fallback in 8.0B. */
+internal data class SettingsVisit(val id: Long, val route: SettingsRoute)
+
+/** The first page is the entry boundary, even when opened directly at an agent subpage.
+ * A result marks one edge in this history. Links below it may cross section hierarchies. */
 internal class SettingsNavigation(
     initial: SettingsRoute,
     searchVisible: MutableState<Boolean>,
@@ -17,32 +19,34 @@ internal class SettingsNavigation(
     private val dismiss: () -> Unit,
 ) {
     val search = SettingsSearchNav()
-    var current by mutableStateOf(initial)
-        private set
+    private val pages = mutableStateListOf(SettingsVisit(1, initial))
+    private var next = 2L
+    val visit get() = pages.last()
+    val current get() = visit.route
+    val atRoot get() = pages.size == 1
     var searchOpen by searchVisible
         private set
-    private var searchOrigin: SettingsRoute? = null
-    private var result: SettingsRoute? = null
+    private var resultId: Long? = null
     private var delivered: SettingsLaunch? = null
-
-    var serversUnsaved = false
     private var pendingLeave by mutableStateOf<(() -> Unit)?>(null)
     val confirmingLeave get() = pendingLeave != null
+    var serversUnsaved = false
+
+    fun contains(id: Long) = pages.any { it.id == id }
 
     private fun leave(action: () -> Unit) {
-        if (pendingLeave != null) return
-        if (current.section == SettingsSection.SERVERS && serversUnsaved) pendingLeave = action
-        else action()
+        if (confirmingLeave) return
+        if (current.section == SettingsSection.SERVERS && serversUnsaved) {
+            val id = visit.id
+            pendingLeave = { if (visit.id == id) action() }
+        } else action()
     }
 
-    fun keepEditing() {
-        pendingLeave = null
-    }
+    fun keepEditing() { pendingLeave = null }
 
     fun discard() {
         val action = pendingLeave ?: return
         pendingLeave = null
-        serversUnsaved = false
         action()
     }
 
@@ -51,91 +55,114 @@ internal class SettingsNavigation(
     fun open(section: SettingsSection) = open(SettingsRoute.of(section))
 
     fun open(route: SettingsRoute) {
-        if (route == current) return
-        if (!allowed(route.section)) return unavailable()
-        leave {
-            if (allowed(route.section)) {
-                search.target = null
-                current = route
-                val page = result
-                if (page != null && !route.section.leadsBackTo(page.section)) clearSearch()
-            } else unavailable()
+        if (current == route) return
+        navigate(route) {
+            // A setup page may link back to its waiting caller. Do not grow a loop.
+            val previous = pages.indexOfLast { it.route == route }
+            val result = pages.indexOfFirst { it.id == resultId }
+            if (previous >= 0 && previous >= result) {
+                while (pages.lastIndex > previous) pages.removeAt(pages.lastIndex)
+            } else pages.add(SettingsVisit(next++, route))
         }
     }
 
-    /** An external request can arrive on top of a result, the search field or a dirty editor. */
+    private fun navigate(route: SettingsRoute, action: () -> Unit) {
+        if (!allowed(route.section)) return unavailable()
+        leave {
+            if (!allowed(route.section)) unavailable()
+            else {
+                serversUnsaved = false
+                search.target = null
+                action()
+            }
+        }
+    }
+
     fun receive(request: SettingsLaunch) {
-        // The retained Chat pane may become visible again after opening Terminal.
         if (request === delivered) return
         delivered = request
         if (confirmingLeave) return
         val route = request.route
         if (route == null || !allowed(route.section)) return unavailable()
         if (route == current) {
-            clearSearch()
+            if (searchOpen) closeSearch()
             return
         }
-        leave {
-            if (allowed(route.section)) {
-                clearSearch()
-                current = route
-            } else unavailable()
+        navigate(route) {
+            closeSearch()
+            pages.add(SettingsVisit(next++, route))
         }
     }
 
     fun openSearch() {
-        clearSearch()
-        searchOrigin = current
+        search.target = null
+        search.backToResults = false
+        resultId = null
         searchOpen = true
     }
 
-    private fun clearSearch() {
-        search.target = null
-        search.backToResults = false
-        searchOrigin = null
-        result = null
-        searchOpen = false
-    }
-
     fun closeSearch() {
-        val origin = searchOrigin
-        clearSearch()
-        if (origin != null && origin != current) open(origin)
+        search.backToResults = false
+        searchOpen = false
     }
 
     fun openResult(route: SettingsRoute?, onOpened: () -> Unit) {
         if (route == null || !allowed(route.section)) return unavailable()
-        val select = {
-            if (allowed(route.section)) {
-                if (searchOrigin == null) searchOrigin = current
-                current = route
-                result = route
-                searchOpen = false
-                onOpened()
-            } else unavailable()
+        navigate(route) {
+            val page = SettingsVisit(next++, route)
+            pages.add(page)
+            resultId = page.id
+            searchOpen = false
+            onOpened()
         }
-        if (current == route) select() else leave(select)
     }
 
     fun back() {
         when {
+            confirmingLeave -> keepEditing()
             searchOpen -> closeSearch()
-            current == result -> leave {
-                result = null
+            atRoot -> done()
+            else -> leave {
+                serversUnsaved = false
+                val removed = pages.removeAt(pages.lastIndex)
                 search.target = null
-                search.backToResults = true
-                searchOpen = true
+                if (removed.id == resultId) {
+                    resultId = null
+                    search.backToResults = true
+                    searchOpen = true
+                }
+                invalidate()
             }
-            current == SettingsRoute.Home -> done()
-            else -> open(current.section.parent)
         }
     }
 
-    /** Drop an invalid active page immediately, including after a change in another window. */
     fun invalidate() {
         if (allowed(current.section)) return
-        clearSearch()
-        current = SettingsRoute.Home
+        keepEditing()
+        search.target = null
+        while (pages.size > 1 && !allowed(current.section)) pages.removeAt(pages.lastIndex)
+        if (!allowed(current.section)) pages[0] = SettingsVisit(next++, SettingsRoute.Home)
+        if (pages.none { it.id == resultId }) resultId = null
         unavailable()
+    }
+
+    fun save(): Bundle = Bundle().apply {
+        putLong("next", next)
+        putLong("result", resultId ?: -1)
+        putLongArray("ids", pages.map { it.id }.toLongArray())
+        for (page in pages) putBundle(page.id.toString(), page.route.saveRoute())
+    }
+
+    fun restore(snapshot: Bundle, launch: SettingsLaunch?) {
+        val ids = snapshot.getLongArray("ids") ?: return
+        val recovered = ids.asList().mapNotNull { id ->
+            snapshot.getBundle(id.toString())?.restoreRoute()?.let { SettingsVisit(id, it) }
+        }
+        if (recovered.isEmpty()) return
+        pages.clear()
+        pages.addAll(recovered)
+        next = snapshot.getLong("next")
+        resultId = snapshot.getLong("result").takeIf { contains(it) }
+        delivered = launch
     }
 }

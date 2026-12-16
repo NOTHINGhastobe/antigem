@@ -425,7 +425,9 @@ fun BrowserScreen(
     // If address bar is focused -> clear focus.
     // If tab overview is shown -> dismiss overview.
     // If active tab WebView has history -> navigate back in history.
-    BackHandler(enabled = isVisible) {
+    // The window handles a root Back, including a predictive return to the caller.
+    val hasHistory = activeTab?.canGoBack == true || activeTab?.webView?.canGoBack() == true
+    BackHandler(enabled = isVisible && (isAddressFocused || showTabOverview || hasHistory)) {
         if (isAddressFocused) {
             isAddressFocused = false
             focusManager.clearFocus(force = true)

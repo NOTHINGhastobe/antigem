@@ -43,7 +43,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import ai.antigem.ui.navigation.BackBranch
+import ai.antigem.ui.navigation.ChatTarget
+import ai.antigem.ui.navigation.WindowVisit
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +86,13 @@ sealed interface TeamsRoute {
 
 /** The Teams page (docs/teams/08-ui.md): People and Chats; a member's page; the member editor; Settings → Teams. */
 @Composable
-fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onShowChat: () -> Unit) {
+internal fun TeamsScreen(
+    vm: ChatViewModel,
+    visit: WindowVisit,
+    isVisible: Boolean,
+    onClose: () -> Unit,
+    onShowChat: (ChatTarget) -> Unit
+) {
     val startupState by TeamCore.startupState.collectAsState()
     if (startupState != TeamCore.StartupState.READY) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -103,107 +114,77 @@ fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onSh
         }
         return
     }
-    val stack = remember { mutableStateListOf<TeamsRoute>(TeamsRoute.Home) }
-    val route = stack.lastOrNull() ?: TeamsRoute.Home
-    var closeAfterEdit by remember { mutableStateOf(false) }
-    // a page leaves only itself, only while it is on top: a page that closes twice (Delete, then "my team is gone")
-    // must not take the page below with it (found 2026-12-05: deleting a team emptied the stack and crashed)
-    fun popIf(r: TeamsRoute) { if (stack.size > 1 && stack.last() == r) stack.removeAt(stack.lastIndex) }
-    val wanted by TeamsNav.member.collectAsState()
-    LaunchedEffect(wanted) {
-        val id = wanted ?: return@LaunchedEffect
-        closeAfterEdit = false
-        stack.removeAll { it !is TeamsRoute.Home }
-        stack.add(TeamsRoute.MemberPage(id))
-        TeamsNav.memberShown()
+    val stack = requireNotNull(visit.teamsHistory)
+    val step = stack.top
+    val visible by rememberUpdatedState(isVisible)
+    val states = rememberSaveableStateHolder()
+    fun pop(owner: Long) {
+        if (visible) stack.pop(owner, onClose)
     }
-    val wantedEdit by TeamsNav.editMember.collectAsState()
-    LaunchedEffect(wantedEdit) {
-        val id = wantedEdit ?: return@LaunchedEffect
-        closeAfterEdit = true
-        stack.removeAll { it !is TeamsRoute.Home }
-        stack.add(TeamsRoute.Edit(id))
-        TeamsNav.editMemberShown()
+    BackHandler(enabled = isVisible && stack.canPop && !stack.needs) { pop(step.id) }
+    val scope = rememberCoroutineScope()
+    val openChat: (TeamSession) -> Unit = { session ->
+        if (visible && step == stack.top) onShowChat(ChatTarget(session.nativeChatId, session.agent))
     }
-    val wantedChat by TeamsNav.chat.collectAsState()
-    LaunchedEffect(wantedChat) {
-        val id = wantedChat ?: return@LaunchedEffect
-        closeAfterEdit = false
-        stack.removeAll { it !is TeamsRoute.Home }
-        stack.add(TeamsRoute.ChatRoute(id))
-        TeamsNav.chatShown()
-    }
-    val wantedTask by TeamsNav.task.collectAsState()
-    LaunchedEffect(wantedTask) {
-        val id = wantedTask ?: return@LaunchedEffect
-        closeAfterEdit = false
-        stack.add(TeamsRoute.TaskRoute(id))
-        TeamsNav.taskShown()
-    }
-    BackHandler(enabled = isVisible && stack.size > 1) {
-        val leavingDirectEdit = closeAfterEdit && stack.lastOrNull() is TeamsRoute.Edit
-        stack.removeAt(stack.lastIndex)
-        if (leavingDirectEdit) {
-            closeAfterEdit = false
-            onClose()
+    val newChat: (Member) -> Unit = { member ->
+        scope.launch {
+            if (visible && step == stack.top && TeamsNav.startChatWith(vm, member) && visible && step == stack.top) {
+                vm.currentConversation.value?.let { onShowChat(ChatTarget(it.id, it.agent)) }
+            }
         }
     }
-    val scope = rememberCoroutineScope()
-    val openChat: (TeamSession) -> Unit = { s ->
-        vm.openChatFromOutside(s.nativeChatId, s.agent)
-        onShowChat()
-    }
-    val newChat: (Member) -> Unit = { m ->
-        scope.launch { if (TeamsNav.startChatWith(vm, m)) onShowChat() }
-    }
+    if (isVisible && stack.needs) NeedsDialog { stack.needs = false }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AnimatedContent(
-            targetState = route,
+            targetState = step,
             transitionSpec = {
-                val forward = stack.size > 1 && targetState == stack.last() && initialState !is TeamsRoute.Edit
+                val forward = targetState.id > initialState.id && initialState.route !is TeamsRoute.Edit
                 (slideInHorizontally { w -> if (forward) w else -w }) togetherWith (slideOutHorizontally { w -> if (forward) -w else w })
             },
             label = "teams"
-        ) { r ->
-            when (r) {
-                TeamsRoute.Home -> TeamsHome(
-                    vm = vm, onClose = onClose,
-                    onMember = { stack.add(TeamsRoute.MemberPage(it)) },
-                    onNewMember = { stack.add(TeamsRoute.Edit(null)) },
-                    onSettings = { stack.add(TeamsRoute.Settings) },
-                    onOpenChat = openChat, onNewChat = newChat,
-                    onTeam = { stack.add(TeamsRoute.TeamRoute(it)) }, onChatRoute = { stack.add(TeamsRoute.ChatRoute(it)) },
-                    onTask = { stack.add(TeamsRoute.TaskRoute(it)) }, onRoutines = { stack.add(TeamsRoute.Routines) },
-                    onPlan = { stack.add(TeamsRoute.Plan(it)) }
-                )
-                is TeamsRoute.MemberPage -> MemberPage(
-                    vm = vm, memberId = r.id, onBack = { popIf(r) },
-                    onEdit = { stack.add(TeamsRoute.Edit(r.id)) }, onOpenChat = openChat, onNewChat = newChat,
-                    onDeleted = { stack.removeAll { it !is TeamsRoute.Home } }
-                )
-                is TeamsRoute.Edit -> MemberEditor(
-                    vm = vm, memberId = r.id, onDone = { created ->
-                        popIf(r)
-                        if (closeAfterEdit) {
-                            closeAfterEdit = false
-                            onClose()
-                        } else if (r.id == null && created != null) {
-                            stack.add(TeamsRoute.MemberPage(created))
-                        }
+        ) { page ->
+            val active = isVisible && page.id == step.id && !stack.needs
+            fun push(route: TeamsRoute) { if (visible) stack.push(page.id, route) }
+            val back = { pop(page.id) }
+            DisposableEffect(page.id) {
+                onDispose { if (!stack.contains(page.id)) states.removeState(page.id) }
+            }
+            BackBranch(active) {
+                states.SaveableStateProvider(page.id) {
+                    when (val r = page.route) {
+                        TeamsRoute.Home -> TeamsHome(
+                            vm = vm, onClose = back, onNeeds = { stack.needs = true },
+                            onMember = { push(TeamsRoute.MemberPage(it)) },
+                            onNewMember = { push(TeamsRoute.Edit(null)) },
+                            onSettings = { push(TeamsRoute.Settings) },
+                            onOpenChat = openChat, onNewChat = newChat,
+                            onTeam = { push(TeamsRoute.TeamRoute(it)) }, onChatRoute = { push(TeamsRoute.ChatRoute(it)) },
+                            onTask = { push(TeamsRoute.TaskRoute(it)) }, onRoutines = { push(TeamsRoute.Routines) },
+                            onPlan = { push(TeamsRoute.Plan(it)) }
+                        )
+                        is TeamsRoute.MemberPage -> MemberPage(
+                            vm = vm, memberId = r.id, onBack = back,
+                            onEdit = { push(TeamsRoute.Edit(r.id)) }, onOpenChat = openChat, onNewChat = newChat,
+                            onDeleted = back
+                        )
+                        is TeamsRoute.Edit -> MemberEditor(vm = vm, memberId = r.id, onDone = { created ->
+                            if (visible && stack.top.id == page.id) {
+                                val showCreated = stack.canPop && r.id == null && created != null
+                                back()
+                                if (showCreated && created != null) stack.push(stack.top.id, TeamsRoute.MemberPage(created))
+                            }
+                        })
+                        TeamsRoute.Settings -> TeamsSettings(vm = vm, onBack = back)
+                        is TeamsRoute.Plan -> TeamPlanPage(vm = vm, imported = r.imported, onBack = back, onCreated = { back() })
+                        TeamsRoute.Routines -> RoutinesPage(onBack = back, onChat = { push(TeamsRoute.ChatRoute(it)) })
+                        is TeamsRoute.TeamRoute -> TeamPage(vm, r.id, active, back,
+                            onMember = { push(TeamsRoute.MemberPage(it)) }, onTask = { push(TeamsRoute.TaskRoute(it)) })
+                        is TeamsRoute.ChatRoute -> TeamChatPage(vm = vm, chatId = r.id, isVisible = active, onBack = back)
+                        is TeamsRoute.TaskRoute -> TaskPage(vm = vm, taskId = r.id, onBack = back,
+                            onTask = { push(TeamsRoute.TaskRoute(it)) },
+                            onOpenWork = { sid -> TeamCore.sessionRow(sid)?.let(openChat) })
                     }
-                )
-                TeamsRoute.Settings -> TeamsSettings(vm = vm, onBack = { popIf(r) })
-                is TeamsRoute.Plan -> TeamPlanPage(vm = vm, imported = r.imported, onBack = { popIf(r) },
-                    onCreated = { popIf(r) })
-                TeamsRoute.Routines -> RoutinesPage(onBack = { popIf(r) }, onChat = { stack.add(TeamsRoute.ChatRoute(it)) })
-                is TeamsRoute.TeamRoute -> TeamPage(vm = vm, teamId = r.id, isVisible = isVisible, onBack = { popIf(r) },
-                    onMember = { stack.add(TeamsRoute.MemberPage(it)) })
-                is TeamsRoute.ChatRoute -> TeamChatPage(vm = vm, chatId = r.id, isVisible = isVisible, onBack = { popIf(r) })
-                is TeamsRoute.TaskRoute -> TaskPage(vm = vm, taskId = r.id, onBack = { popIf(r) },
-                    onTask = { stack.add(TeamsRoute.TaskRoute(it)) },
-                    onOpenWork = { sid ->
-                        TeamCore.sessionRow(sid)?.let { s -> vm.openChatFromOutside(s.nativeChatId, s.agent); onShowChat() }
-                    })
+                }
             }
         }
     }
@@ -211,7 +192,7 @@ fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onSh
 
 @Composable
 private fun TeamsHome(
-    vm: ChatViewModel, onClose: () -> Unit, onMember: (String) -> Unit, onNewMember: () -> Unit, onSettings: () -> Unit,
+    vm: ChatViewModel, onClose: () -> Unit, onNeeds: () -> Unit, onMember: (String) -> Unit, onNewMember: () -> Unit, onSettings: () -> Unit,
     onOpenChat: (TeamSession) -> Unit, onNewChat: (Member) -> Unit, onTeam: (String) -> Unit, onChatRoute: (String) -> Unit,
     onTask: (String) -> Unit, onRoutines: () -> Unit, onPlan: (ai.antigem.data.teams.share.TeamPlan?) -> Unit
 ) {
@@ -248,12 +229,8 @@ private fun TeamsHome(
                     }
                 }
             }
-            var needsOpen by remember { mutableStateOf(false) }
-            val needsWanted by TeamsNav.needs.collectAsState()
-            LaunchedEffect(needsWanted) { if (needsWanted) { needsOpen = true; TeamsNav.needsShown() } }
             HeldStrip()
-            NeedsStrip { needsOpen = true }
-            if (needsOpen) NeedsDialog { needsOpen = false }
+            NeedsStrip(onNeeds)
             TabRow(selectedTabIndex = pager.currentPage) {
                 listOf(L.teams.screen.people, L.teams.screen.chats, L.teams.screen.tasks, L.teams.screen.activity).forEachIndexed { i, label ->
                     Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(label) })

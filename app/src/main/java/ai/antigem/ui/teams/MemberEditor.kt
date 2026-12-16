@@ -70,6 +70,16 @@ private val ROLES = listOf(
 fun MemberEditor(vm: ChatViewModel, memberId: String?, onDone: (createdId: String?) -> Unit) {
     val members by TeamCore.members.collectAsState()
     val old = members.firstOrNull { it.id == memberId }
+    if (memberId != null && old == null) {
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        androidx.compose.runtime.LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onDone(null)
+            }
+        }
+        return
+    }
     val enabled by vm.enabledAgents.collectAsState()
     val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
     var name by remember { mutableStateOf(old?.name.orEmpty()) }

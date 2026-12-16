@@ -2,7 +2,6 @@ package ai.antigem.ui.chat
 
 import ai.antigem.theme.ChatType
 import ai.antigem.theme.EtaSurface
-import ai.antigem.theme.LocalBaseScheme
 import ai.antigem.theme.LocalChatScheme
 import ai.antigem.ui.components.ChatWindow
 import ai.antigem.ui.components.ChatHeaderBand
@@ -123,10 +122,10 @@ import ai.antigem.ui.onboarding.FirstSetup
 import ai.antigem.ui.drawer.ChatHistoryDrawer
 import ai.antigem.ui.drawer.HistoryPane
 import ai.antigem.ui.drawer.HistoryRef
-import ai.antigem.ui.drawer.rememberHistoryPaneState
 import ai.antigem.ui.models.AgyModelPicker
 import ai.antigem.ui.models.ThinkingSelectorBottomSheet
-import ai.antigem.ui.settings.ChatSettingsContent
+import ai.antigem.ui.navigation.LocalWindowNavigation
+import ai.antigem.ui.navigation.LocalDrawerSlide
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.navigation.SettingsLaunch
 import ai.antigem.ui.settings.navigation.SettingsRoute
@@ -348,7 +347,8 @@ fun ChatScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
-    val drawerState = rememberHistoryPaneState()
+    val navigation = LocalWindowNavigation.current
+    val drawerState = navigation.drawer
     var selectingText by remember { mutableStateOf(false) }
     var showArtifactsDrawer by rememberSaveable { mutableStateOf(false) }
 
@@ -523,7 +523,6 @@ fun ChatScreen(
             restart = { id, onDone -> viewModel.claudeBackend.restartChat(id, onDone) }
         )
     }
-    var showNetworkInspectorDialog by remember { mutableStateOf(false) }
     val isTranscribingAudio by viewModel.isTranscribingAudio.collectAsState()
     val pendingLoginUrl by viewModel.pendingLoginUrl.collectAsState()
     val agyLoginIssue by viewModel.agyLoginIssue.collectAsState()
@@ -568,10 +567,7 @@ fun ChatScreen(
     val isLocalError = serverStatus is ai.antigem.data.local.LocalServerStatus.Error
     var showRawPayloadDialog by remember { mutableStateOf<String?>(null) }
     var showChatTelemetryDialog by remember { mutableStateOf(false) }
-    var settingsLaunch by remember { mutableStateOf<SettingsLaunch?>(null) }
-    val showSettingsDialog = settingsLaunch != null
-    var settingsFromHistory by remember { mutableStateOf(false) }
-    ChatSettingsRequests(viewModel, windowVisible) { settingsLaunch = it }
+    val showSettingsDialog = navigation.history.top.isSettings
     var showAttachmentSelector by remember(currentConv?.id) { mutableStateOf(false) }
     var showAttachFromFiles by remember { mutableStateOf(false) }
     var showProjectPickerDialog by remember(currentConv?.id) { mutableStateOf(false) }
@@ -636,7 +632,7 @@ fun ChatScreen(
             else -> callWithMicPermission()
         }
     }
-    if (showVoicePicker) {
+    if (windowVisible && showVoicePicker) {
         ai.antigem.ui.voice.AgyVoicePickerDialog(
             initialVoice = ai.antigem.data.voice.AgyVoicePreferences.voice.value,
             actionLabel = { L.chat.screen.callWithValue(it) },
@@ -748,7 +744,7 @@ fun ChatScreen(
         if (claudeNeedsLogin && isClaudeChat && claudeChatState == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT) showClaudeLogin = true
     }
     val openClaudeSetup = {
-        settingsLaunch = SettingsLaunch(SettingsRoute.Claude(ai.antigem.ui.claude.ClaudeSettingsPage.ACCOUNT))
+        navigation.settings(SettingsLaunch(SettingsRoute.Claude(ai.antigem.ui.claude.ClaudeSettingsPage.ACCOUNT)))
     }
     val serverRestarting = serverStatus is ai.antigem.data.local.LocalServerStatus.Starting ||
         serverStatus is ai.antigem.data.local.LocalServerStatus.Stopping
@@ -766,7 +762,7 @@ fun ChatScreen(
     // installs right away; Settings → Antigravity → Account & CLI shows the progress (the hub starts when it is done)
     val installAgy = {
         ai.antigem.data.remote.BridgeInfo.installAgy()
-        settingsLaunch = SettingsLaunch(SettingsSection.AGY_CLI)
+        navigation.settings(SettingsLaunch(SettingsSection.AGY_CLI))
     }
     val agyEntry = if (ai.antigem.domain.model.AgentKind.AGY in enabledAgents) {
         ai.antigem.ui.agents.agyStatusEntry(
@@ -807,7 +803,7 @@ fun ChatScreen(
             // installs right away; Settings → OpenCode shows the progress
             onSetup = {
                 viewModel.openCodeBackend.startCliJob("install")
-                settingsLaunch = SettingsLaunch(SettingsRoute.OpenCode(ai.antigem.ui.opencode.OpenCodeSettingsPage.SERVER))
+                navigation.settings(SettingsLaunch(SettingsRoute.OpenCode(ai.antigem.ui.opencode.OpenCodeSettingsPage.SERVER)))
             },
             onRestartServer = restartLocalServer,
             onRetry = { viewModel.openCodeBackend.retryConnections() }
@@ -823,12 +819,12 @@ fun ChatScreen(
             // installs right away; Settings → Codex shows the progress
             onSetup = {
                 codexBackend.startCliJob("install")
-                settingsLaunch = SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT))
+                navigation.settings(SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT)))
             },
             // starts the sign-in; Settings → Codex shows the code or the browser link
             onSignIn = {
                 codexBackend.startLogin(deviceCode = ai.antigem.data.preferences.AuthPreferences.currentRemoteMode)
-                settingsLaunch = SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT))
+                navigation.settings(SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT)))
             },
             onRestartServer = restartLocalServer,
             onRetry = { codexBackend.retryConnections() }
@@ -840,7 +836,7 @@ fun ChatScreen(
             status = dshStatus,
             serverRestarting = serverRestarting,
             // asks first (6 minutes, 1.1 GB) on Settings → DeepSeek Harness → Install & server
-            onSetup = { ai.antigem.ui.dsh.openDshSettings(ai.antigem.ui.dsh.DshSettingsPage.SERVER) },
+            onSetup = { navigation.dsh(ai.antigem.ui.dsh.DshSettingsPage.SERVER) },
             onRestartServer = restartLocalServer,
             onRetry = { viewModel.dshBackend.retryConnections() }
         )
@@ -851,9 +847,9 @@ fun ChatScreen(
     val handleCodexCommand: (ai.antigem.data.agent.codex.CodexChatBackend.AppCommand) -> Unit = { cmd ->
         when (cmd) {
             ai.antigem.data.agent.codex.CodexChatBackend.AppCommand.MODEL_PICKER -> openChatModelSelector()
-            ai.antigem.data.agent.codex.CodexChatBackend.AppCommand.SETTINGS -> { settingsLaunch = SettingsLaunch(SettingsSection.CODEX) }
+            ai.antigem.data.agent.codex.CodexChatBackend.AppCommand.SETTINGS -> { navigation.settings(SettingsLaunch(SettingsSection.CODEX)) }
             ai.antigem.data.agent.codex.CodexChatBackend.AppCommand.MCP -> {
-                settingsLaunch = SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.MCP))
+                navigation.settings(SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.MCP)))
             }
             ai.antigem.data.agent.codex.CodexChatBackend.AppCommand.NEW_CHAT -> viewModel.startNewChat(ai.antigem.domain.model.AgentKind.CODEX)
         }
@@ -866,10 +862,10 @@ fun ChatScreen(
             ai.antigem.data.agent.claude.ClaudeAppCommand.Context -> showClaudeContext = true
             ai.antigem.data.agent.claude.ClaudeAppCommand.ModelPicker -> openChatModelSelector()
             ai.antigem.data.agent.claude.ClaudeAppCommand.Mcp -> {
-                settingsLaunch = SettingsLaunch(SettingsRoute.Claude(ai.antigem.ui.claude.ClaudeSettingsPage.MCP))
+                navigation.settings(SettingsLaunch(SettingsRoute.Claude(ai.antigem.ui.claude.ClaudeSettingsPage.MCP)))
             }
             ai.antigem.data.agent.claude.ClaudeAppCommand.Settings -> {
-                settingsLaunch = SettingsLaunch(SettingsRoute.Claude(ai.antigem.ui.claude.ClaudeSettingsPage.DEFAULTS))
+                navigation.settings(SettingsLaunch(SettingsRoute.Claude(ai.antigem.ui.claude.ClaudeSettingsPage.DEFAULTS)))
             }
             ai.antigem.data.agent.claude.ClaudeAppCommand.NewChat -> viewModel.startNewChat(ai.antigem.domain.model.AgentKind.CLAUDE)
             is ai.antigem.data.agent.claude.ClaudeAppCommand.Done ->
@@ -1323,12 +1319,13 @@ fun ChatScreen(
     val focusCoordinator = ai.antigem.ui.components.LocalAppFocusCoordinator.current
     val chatInputFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
 
+    val chatCanFocus by rememberUpdatedState(windowVisible)
     DisposableEffect(focusCoordinator) {
         focusCoordinator.registerScreen(
             mode = ai.antigem.AppViewMode.CHAT,
             onRequestFocus = {
                 try {
-                    chatInputFocusRequester.requestFocus()
+                    if (chatCanFocus) chatInputFocusRequester.requestFocus()
                 } catch (_: Exception) {}
             },
             onClearFocus = {
@@ -1594,14 +1591,8 @@ fun ChatScreen(
     var activeMarkdownDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
     var activeFileDetailsPath by remember { mutableStateOf<String?>(null) }
 
-    val conversationBackStack = rememberSaveable(
-        saver = androidx.compose.runtime.saveable.listSaver(
-            save = { it.toList() },
-            restore = { mutableStateListOf<String>().apply { addAll(it) } }
-        )
-    ) {
-        mutableStateListOf<String>()
-    }
+    val emptyHistory = remember { mutableStateListOf<String>() }
+    val conversationBackStack = navigation.history.chatVisit?.conversations ?: emptyHistory
 
     val startJarvisChat: (ai.antigem.domain.model.AgentKind?) -> Unit = { agent ->
         ai.antigem.ui.teams.TeamsNav.closeMainChat()
@@ -1657,16 +1648,16 @@ fun ChatScreen(
         }
     }
 
-    BackHandler(enabled = showArtifactsDrawer) {
+    BackHandler(enabled = windowVisible && showArtifactsDrawer) {
         showArtifactsDrawer = false
     }
 
-    BackHandler(enabled = conversationBackStack.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer) {
+    BackHandler(enabled = windowVisible && conversationBackStack.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer) {
         navigateBackConversation()
     }
 
     // Back shrinks the expanded text box first (registered last, so it comes before the handlers above)
-    BackHandler(enabled = inputExpanded && !drawerState.revealed && !showArtifactsDrawer) {
+    BackHandler(enabled = windowVisible && inputExpanded && !drawerState.revealed && !showArtifactsDrawer) {
         inputExpanded = false
     }
 
@@ -1954,7 +1945,7 @@ fun ChatScreen(
             onToggleShowArchived = { viewModel.setShowArchivedChats(it) },
             onToggleGroupByWorkspace = { viewModel.setGroupChatsByWorkspace(it) },
             onRetry = { viewModel.retryConnections() },
-            isOpen = drawerState.revealed && windowVisible,
+            isOpen = drawerState.revealed,
             waitingForUser = waitingForUser,
             loadHistoryMessages = viewModel::loadHistoryMessages,
             onSelectConversation = { id ->
@@ -1996,8 +1987,7 @@ fun ChatScreen(
                 viewModel.cancelAgyLogin()
             },
             onOpenSettings = {
-                settingsFromHistory = true
-                settingsLaunch = SettingsLaunch(SettingsSection.MAIN)
+                navigation.settings(SettingsLaunch(SettingsSection.MAIN), fromDrawer = true)
             },
             // the sidebar stays open: the picker floats over it so the new look shows on the sidebar and the chat
             onOpenThemes = { showThemePanel = !showThemePanel },
@@ -2070,7 +2060,7 @@ fun ChatScreen(
             }
             val overlays = ai.antigem.ui.components.LocalChatOverlays.current
             val slashVisible = slashSuggestions.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer && !showSettingsDialog
-            BackHandler(enabled = slashVisible && overlays?.menu == null) { slashDismissed = true }
+            BackHandler(enabled = windowVisible && slashVisible && overlays?.menu == null) { slashDismissed = true }
             androidx.compose.animation.AnimatedVisibility(
                 visible = slashVisible,
                 enter = fadeIn(tween(130)) + scaleIn(tween(160), initialScale = .95f,
@@ -2104,7 +2094,7 @@ fun ChatScreen(
                                 inputState.setTextAndPlaceCursorAtEnd(before)
                                 focusManager.clearFocus(force = true)
                                 keyboardController?.hide()
-                                ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector)
+                                ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector, navigation::dsh)
                             }
                             agyContext || appCmd == ai.antigem.data.agent.claude.ClaudeAppCommand.Context -> {
                                 inputState.setTextAndPlaceCursorAtEnd(before)
@@ -2163,7 +2153,7 @@ fun ChatScreen(
                 fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
             }
 
-            BackHandler(enabled = fileSuggestions.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer) {
+            BackHandler(enabled = windowVisible && fileSuggestions.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer) {
                 mentionDismissed = true
             }
             androidx.compose.animation.AnimatedVisibility(
@@ -2499,7 +2489,7 @@ fun ChatScreen(
                     isCloud = currentConv?.isCloud == true,
                     hubOnline = systemConnectionState.isHubOnline,
                     onOpenPermissionSettings = {
-                        settingsLaunch = SettingsLaunch(SettingsSection.COMMANDS)
+                        navigation.settings(SettingsLaunch(SettingsSection.COMMANDS))
                     },
                     onOpenContext = { showAgyContext = true }
                 )
@@ -2557,7 +2547,7 @@ fun ChatScreen(
         } else ChatInputBar(
             accessories = chatAccessories,
             pickerVisible = showModelSelector || showAttachmentSelector,
-            restoreEditor = !showSettingsDialog && !showAttachFromFiles,
+            restoreEditor = windowVisible && !showSettingsDialog && !showAttachFromFiles,
             agent = currentConv?.agent ?: newChatAgent,
             isOnline = if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
                 else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
@@ -2601,7 +2591,7 @@ fun ChatScreen(
             isBackgroundActive = isBackgroundActive,
             onSendMessage = { text ->
                 // dsh's "/model", "/settings"…: the app's screens
-                if (attachments.isEmpty() && ai.antigem.ui.dsh.runDshAppCommand(text, openChatModelSelector)) {
+                if (attachments.isEmpty() && ai.antigem.ui.dsh.runDshAppCommand(text, openChatModelSelector, navigation::dsh)) {
                     viewModel.clearDraft(activeDraftKey)
                     inputState.clearText()
                     inputExpanded = false
@@ -2842,7 +2832,7 @@ fun ChatScreen(
                 } else null
             )
         }
-        BackHandler(enabled = !isInFloatingWindow && activeTeamChatId != null && !drawerState.revealed) {
+        BackHandler(enabled = windowVisible && !isInFloatingWindow && activeTeamChatId != null && !drawerState.revealed) {
             ai.antigem.ui.teams.TeamsNav.closeMainChat()
         }
         if (!isInFloatingWindow && activeTeamChatId != null) {
@@ -2910,7 +2900,7 @@ fun ChatScreen(
                                     if (supportsBootstrap) {
                                         showLocalToolsInstallDialog = true
                                     } else {
-                                        settingsLaunch = SettingsLaunch(SettingsSection.CONNECT_PC)
+                                        navigation.settings(SettingsLaunch(SettingsSection.CONNECT_PC))
                                     }
                                 }
                             )
@@ -3012,7 +3002,7 @@ fun ChatScreen(
                                 secondaryLabel = L.common.accountCli,
                                 onSecondary = {
                                     if (isCodexChat) {
-                                        settingsLaunch = SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT))
+                                        navigation.settings(SettingsLaunch(SettingsRoute.Codex(ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT)))
                                     } else openClaudeSetup()
                                 }
                             )
@@ -3079,7 +3069,7 @@ fun ChatScreen(
                                     else -> L.chat.screen.checkingTheDownloadedModels
                                 },
                                 actionLabel = if (localState == ai.antigem.data.agent.local.LocalState.CHECKING) null else L.chat.screen.openOnDeviceSettings,
-                                onAction = { ai.antigem.ui.local.openLocalSettings() }
+                                onAction = { navigation.settings(SettingsSection.LOCAL) }
                             )
                         } else if (isAgyChat && agyNotInstalled) {
                             ai.antigem.ui.agents.AgentSetupPrompt(
@@ -3464,11 +3454,11 @@ fun ChatScreen(
     ) {
         EtaSurface(LocalChatScheme.current) {
             val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
-            val settingsSlide = historySettingsSlide(settingsFromHistory)
+            val settingsSlide = LocalDrawerSlide.current
             // Keep the same glass backing until Settings actually covers the drawer.
             val settingsCoverPage = settingsSlide?.covered ?: showSettingsDialog
             ChatWindow(
-                visible = windowVisible,
+                visible = windowVisible || (settingsSlide != null && !settingsCoverPage),
                 // The loading placeholder captures the same page as the feed. Keep the glass
                 // source alive while incoming messages are being turned into visible rows.
                 pageVisible = !settingsCoverPage && !showArtifactsDrawer && !inputExpanded &&
@@ -3483,14 +3473,14 @@ fun ChatScreen(
                     state = drawerState,
                     active = windowVisible && exposed && !showThemePanel,
                     gesturesEnabled = !selectingText && !inputExpanded,
-                    modifier = Modifier.historyBehindSettings(settingsSlide).hiddenWhileOffscreen(exposed),
+                    modifier = Modifier.historyBehindSettings(settingsSlide) { navigation.preview.offset(navigation.visitId) }.hiddenWhileOffscreen(exposed),
                     history = drawerContent
                 ) {
                     chatContent(activeTeamChatId)
                 }
 
     // Teams overlays (New Chat Teams picker, New Group dialog, Member DM picker)
-    if (!isInFloatingWindow) {
+    if (windowVisible && !isInFloatingWindow) {
         ai.antigem.ui.teams.TeamsMainOverlays(
             vm = viewModel,
             currentChatId = currentConv?.id
@@ -3498,7 +3488,7 @@ fun ChatScreen(
     }
 
     // Antigravity cloud agents: projects and connections, preview, run a command
-    if (showCloudProjects || showCloudCreate) {
+    if (windowVisible && (showCloudProjects || showCloudCreate)) {
         ai.antigem.ui.cloud.CloudProjectsDialog(
             startWithCreate = showCloudCreate,
             onStartChatIn = { projectId ->
@@ -3540,7 +3530,7 @@ fun ChatScreen(
             onDismiss = { cloudPreviewInApp = null }
         )
     }
-    if (showCloudRunCommand) {
+    if (windowVisible && showCloudRunCommand) {
         ai.antigem.ui.cloud.CloudRunCommandDialog(
             onRun = { cmd ->
                 viewModel.sendMessage(ai.antigem.ui.cloud.cloudRunCommandPrompt(cmd))
@@ -3551,17 +3541,17 @@ fun ChatScreen(
     }
 
     // the Antigravity voice call screen (Back minimizes it to the pill above the message box)
-    ai.antigem.ui.voice.AgyVoiceCallScreen(
+    if (windowVisible) ai.antigem.ui.voice.AgyVoiceCallScreen(
         agentWorking = isActivelyRunning && currentConv?.id == voiceCall.conversationId,
         onOpenAgySettings = {
-            settingsLaunch = SettingsLaunch(SettingsSection.AGY_CLI)
+            navigation.settings(SettingsLaunch(SettingsSection.AGY_CLI))
         }
     )
 
     // The agent-specific content is mounted only while the anchored menu is visible.
-    if (isClaudeChat) ai.antigem.ui.claude.ClaudeProviderSwitchDialog(viewModel.claudeBackend)
+    if (windowVisible && isClaudeChat) ai.antigem.ui.claude.ClaudeProviderSwitchDialog(viewModel.claudeBackend)
     ai.antigem.ui.models.ModelPickerDropdown(
-        expanded = showModelSelector,
+        expanded = windowVisible && showModelSelector,
         name = composerModel.displayName,
         modelCount = enabledModels.size,
         onDismiss = { showModelSelector = false }
@@ -3602,7 +3592,7 @@ fun ChatScreen(
     }
 
     // Thinking Selector Bottom Sheet
-    if (showThinkingSelector) {
+    if (windowVisible && showThinkingSelector) {
         ThinkingSelectorBottomSheet(
             currentPreference = thinkingPref,
             onPreferenceSelected = { pref -> viewModel.setThinkingPreference(pref) },
@@ -3610,36 +3600,18 @@ fun ChatScreen(
         )
     }
 
-    // Settings Full-Screen Animated Overlay
-    ChatSettingsOverlay(
-        visible = showSettingsDialog,
-        slide = settingsSlide,
-        pane = drawerState.takeIf {
-            windowVisible && !showArtifactsDrawer && !showAccountsDialog && !showThemePanel && !showPcSheet &&
-                settingsLaunch == null
-        }
-    ) {
-        EtaSurface(LocalBaseScheme.current) {
-            ChatSettingsContent(
-                vm = viewModel,
-                windowVisible = windowVisible,
-                launch = settingsLaunch,
-                agyStatus = agyEntry,
-                localInstalled = localInstallation,
-                useSshTerminal = useSshTerminal,
-                chatFontScale = chatFontScale,
-                onInstallLocalTools = { showLocalToolsInstallDialog = true },
-                onOpenTerminal = onNavigateToTerminal,
-                onOpenNetworkInspector = { showNetworkInspectorDialog = true },
-                onDismiss = {
-                    settingsFromHistory = false
-                    settingsLaunch = null
-                }
-            )
-        }
+    // The window owns presentation. Chat contributes the live account action and drawer readiness.
+    val overlaysForSettings = ai.antigem.ui.components.LocalChatOverlays.current
+    SideEffect {
+        navigation.agyStatus = agyEntry
+        navigation.installed = localInstallation
+        navigation.useSsh = useSshTerminal
+        navigation.chatScale = chatFontScale
+        navigation.prepareHome = windowVisible && !showArtifactsDrawer && !showAccountsDialog &&
+            !showThemePanel && !showPcSheet && overlaysForSettings?.menu == null && (overlaysForSettings?.sheets ?: 0) == 0
     }
 
-    if (showClaudeLogin) {
+    if (windowVisible && showClaudeLogin) {
         ai.antigem.ui.claude.ClaudeLoginDialog(viewModel.claudeAccount) { showClaudeLogin = false }
     }
 
@@ -3647,7 +3619,7 @@ fun ChatScreen(
     if (isApplyingAgents) {
         ai.antigem.ui.agents.AgentsApplyingDialog()
     }
-    if (showClaudeUsage) {
+    if (windowVisible && showClaudeUsage) {
         ai.antigem.ui.claude.ClaudeUsageDialog(viewModel.claudeAccount, viewModel.claudeBackend) { showClaudeUsage = false }
     }
     if (isAgyChat) {
@@ -3656,7 +3628,7 @@ fun ChatScreen(
         ai.antigem.ui.claude.ClaudeContextDropdown(showClaudeContext, viewModel.claudeBackend) { showClaudeContext = false }
     }
 
-    if (showAccountsDialog) {
+    if (windowVisible && showAccountsDialog) {
         ai.antigem.ui.agents.AccountsDialog(
             currentAgent = currentConv?.agent ?: newChatAgent,
             agy = agyEntry,
@@ -3667,12 +3639,12 @@ fun ChatScreen(
             onAgyCancelSignIn = { viewModel.cancelAgyLogin() },
             onAgySettings = {
                 drawerState.close()
-                settingsLaunch = SettingsLaunch(SettingsSection.ANTIGRAVITY)
+                navigation.settings(SettingsLaunch(SettingsSection.ANTIGRAVITY))
             },
             onClaudeSignOut = { viewModel.claudeAccount.logout() },
             onClaudeSettings = {
                 drawerState.close()
-                settingsLaunch = SettingsLaunch(SettingsSection.CLAUDE)
+                navigation.settings(SettingsLaunch(SettingsSection.CLAUDE))
             },
             onDismiss = { showAccountsDialog = false },
             openCode = openCodeEntry,
@@ -3681,7 +3653,7 @@ fun ChatScreen(
             ),
             onOpenCodeSettings = {
                 drawerState.close()
-                settingsLaunch = SettingsLaunch(SettingsSection.OPENCODE)
+                navigation.settings(SettingsLaunch(SettingsSection.OPENCODE))
             },
             codex = codexEntry,
             codexAccount = codexAccount,
@@ -3692,7 +3664,7 @@ fun ChatScreen(
             onCodexSignOut = { viewModel.codexBackend.logout() },
             onCodexSettings = {
                 drawerState.close()
-                settingsLaunch = SettingsLaunch(SettingsSection.CODEX)
+                navigation.settings(SettingsLaunch(SettingsSection.CODEX))
             },
             dsh = dshEntry,
             dshFacts = listOfNotNull(
@@ -3701,7 +3673,7 @@ fun ChatScreen(
             ),
             onDshSettings = {
                 drawerState.close()
-                ai.antigem.ui.dsh.openDshSettings()
+                navigation.dsh(null)
             }
         )
     }
@@ -3737,7 +3709,7 @@ fun ChatScreen(
         }
     }
 
-    if (showJarvisModeConfirmation) {
+    if (windowVisible && showJarvisModeConfirmation) {
         AlertDialog(
             onDismissRequest = { showJarvisModeConfirmation = false },
             properties = DialogProperties(dismissOnClickOutside = false),
@@ -3991,7 +3963,7 @@ fun ChatScreen(
 
 
     // Termux Terminal Inspector Dialog
-    if (showTerminalInspector) {
+    if (windowVisible && showTerminalInspector) {
         TerminalInspectorDialog(
             authPreferences = viewModel.authPreferences,
             onDismiss = { showTerminalInspector = false }
@@ -4004,9 +3976,9 @@ fun ChatScreen(
     // the terminal drawer's gear: close the terminal, show Settings → Terminal
     val openTerminalSettingsFromTerminal: () -> Unit = {
         showLocalTerminalDialog = false
-        settingsLaunch = SettingsLaunch(SettingsSection.TERMINAL)
+        navigation.settings(SettingsLaunch(SettingsSection.TERMINAL))
     }
-    if (showLocalTerminalDialog) {
+    if (windowVisible && showLocalTerminalDialog) {
         if (isInFloatingWindow) {
             Surface(
                 modifier = Modifier
@@ -4028,14 +4000,14 @@ fun ChatScreen(
     }
 
     // Local Server Output & Logs Dialog
-    if (showLocalServerOutputDialog) {
+    if (windowVisible && showLocalServerOutputDialog) {
         ai.antigem.ui.components.LocalServerOutputDialog(
             onDismiss = { showLocalServerOutputDialog = false }
         )
     }
 
     // Local Tools Setup & Progress Dialog
-    if (showLocalToolsInstallDialog) {
+    if (windowVisible && showLocalToolsInstallDialog) {
         LocalToolsInstallDialog(
             authPreferences = viewModel.authPreferences,
             onOpenTerminal = onNavigateToTerminal,
@@ -4059,7 +4031,7 @@ fun ChatScreen(
     )
 
     // Attachment Selector Bottom Sheet
-    if (showAttachmentSelector) {
+    if (windowVisible && showAttachmentSelector) {
         AttachmentSelectorBottomSheet(
             onPickImage = { photoPickerLauncher.launch("image/*") },
             onTakePhoto = onTakePhotoClick,
@@ -4070,7 +4042,7 @@ fun ChatScreen(
     }
 
     // Files on the agent's machine, attached by path (nothing is copied)
-    if (showAttachFromFiles) {
+    if (windowVisible && showAttachFromFiles) {
         ai.antigem.ui.files.FileExplorerDialog(
             stateKey = "chat_attach",
             title = L.chat.screen.attachFiles,
@@ -4085,7 +4057,7 @@ fun ChatScreen(
     }
 
     // Chat Telemetry & Tokens Dialog (Developer Mode)
-    if (showChatTelemetryDialog) {
+    if (windowVisible && showChatTelemetryDialog) {
         ChatTelemetryDialog(
             conversation = currentConv,
             messages = messages,
@@ -4376,29 +4348,25 @@ fun ChatScreen(
     }
 
     // Network Inspector Dialog (DevTools from Settings)
-    if (showNetworkInspectorDialog) {
-        ai.antigem.ui.components.NetworkInspectorDialog(
-            onDismiss = { showNetworkInspectorDialog = false }
-        )
-    }
+
 
     // Connect to PC: a PC in use that cannot be reached after the app opened asks what to do
     if (pcConnectEnabled) ai.antigem.ui.pc.PcUnreachablePrompt()
 
     // Connect to PC: the side bar's sheet (switch PC, add one, back to this phone)
-    if (showPcSheet) {
+    if (windowVisible && showPcSheet) {
         ai.antigem.ui.pc.PcQuickSheet(
             onDismiss = { showPcSheet = false },
             onManage = {
                 showPcSheet = false
-                settingsLaunch = SettingsLaunch(SettingsSection.CONNECT_PC)
+                navigation.settings(SettingsLaunch(SettingsSection.CONNECT_PC))
                 drawerState.close()
             }
         )
     }
 
     // Floating theme picker: above the sidebar and the chat, touches outside it still reach them
-    if (showThemePanel) {
+    if (showThemePanel && windowVisible) {
         ai.antigem.ui.settings.ThemeQuickPanel(
             themeMode = themeMode,
             onSetThemeMode = { viewModel.setThemeMode(it) },

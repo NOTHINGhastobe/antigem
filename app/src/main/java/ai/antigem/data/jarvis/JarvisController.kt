@@ -342,7 +342,6 @@ object JarvisController {
     /** Shows a settings page (a SettingsSection name, e.g. "JARVIS"). */
     fun requestSettings(section: String) {
         panelOpen.value = false
-        if (attached) vm.requestViewMode("CHAT")
         _settingsRequest.value = section
     }
 

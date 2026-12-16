@@ -30,7 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
- * Compatibility adapter for the current chat-owned presentation. Only this boundary and its
+ * Feature bindings for the window-owned Settings presentation. Only this boundary and its
  * feature bindings translate ChatViewModel into the legacy pages' inputs. Remove each branch
  * as its feature migrates. The host itself has no dependency on chat or an agent backend.
  */
@@ -45,6 +45,7 @@ internal fun ChatSettingsContent(
     chatFontScale: Float,
     onInstallLocalTools: () -> Unit,
     onOpenTerminal: () -> Unit,
+    onOpenTeams: (() -> Unit)?,
     onOpenNetworkInspector: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -150,10 +151,7 @@ internal fun ChatSettingsContent(
                 path = (route as SettingsRoute.Ubuntu).path,
                 cardBg = bg,
                 cardBorder = border,
-                onOpenTerminal = {
-                    onOpenTerminal()
-                    nav.done()
-                },
+                onOpenTerminal = onOpenTerminal,
                 onDeleted = { nav.open(SERVERS) }
             )
             CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(cardBg = bg, cardBorder = border)
@@ -199,10 +197,7 @@ internal fun ChatSettingsContent(
             AGENT_MEMORY -> AgentMemoryScreen(onOpenHistory = { nav.open(AGENT_HISTORY) })
             AGENT_HISTORY -> AgentHistoryScreen()
             STEM_RENDERING -> StemRenderingScreen()
-            TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(vm, Modifier.fillMaxSize()) {
-                ai.antigem.ui.teams.TeamsNav.open()
-                nav.done()
-            }
+            TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(vm, Modifier.fillMaxSize(), onOpenTeams)
             JARVIS -> ai.antigem.ui.jarvis.JarvisSettingsScreen(bg, border) { page ->
                 nav.open(SettingsSection.entries.first { it.jarvisPage == page })
             }

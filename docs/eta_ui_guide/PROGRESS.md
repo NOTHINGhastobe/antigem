@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Awaiting phone feedback on [Phase 8.0A · Settings launch and host](#2026-12-16--phase-80a--settings-launch-and-host).** The [8.0 route inventory](08-settings/inventory.md) is recorded. After feedback continue with [8.0B · Navigation and Back](08-settings/navigation.md) before the shell. The Phase 6 fade is still the comparison baseline. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Awaiting phone test · [8.0B · Navigation and Back](#2026-12-16--phase-80b--app-history-and-back).** Address any return-path failures before [8.1 · Settings shell](08-settings/foundation.md#81--build-one-settings-shell). The Phase 6 fade is still the comparison baseline. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0 source inventory complete · 8.0A awaiting phone test | Uncompiled. 8.0B–8.12 pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B awaiting phone test | 8.0A user tested. 8.0B uncompiled. N01–N18 pending |
 
 ## Phase log
 
@@ -640,7 +640,57 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 3. In Where agents run, change an editable field without saving. Select another page through search. Choose Keep editing, close search and check that the draft remains. Use Done and discard only the temporary edit.
 4. Open Terminal settings from its gear and check the saved terminal choices. Try an enabled agent shortcut and confirm the correct page opens. Avoid starting an install or changing credentials.
 
-**User result** — Awaiting feedback. Address failures before 8.0B. Keep the earlier Phase 6 and 7 retests open.
+**User result** — The user tested the update, reported good results so far and requested 8.0B. Individual cases were not reported separately. Keep the earlier Phase 6 and 7 retests open.
+
+### 2026-12-16 · Phase 8.0B · App history and Back
+
+- **Starting point.** User tested the 8.0A update, reported good results so far and requested this phase. The original [reports and paths](08-settings/navigation.md#return-cases) are still the comparison cases. The old report revision is not a result for this work.
+- **Windows.** `ui/navigation/WindowHistory.kt`, `WindowState.kt`, `WindowNavigation.kt`, `DrawerAnchor.kt`, `BackPreview.kt` and `WindowSettings.kt` replace the single previous page and independent switcher target. `MainActivity.kt`, `FloatingChatActivity.kt` and the compatibility entry in `Navigation.kt` supply window-local owners. `PageOverview.kt` and `FloatingSwitcherWidget.kt` accept no selected pane while Settings is foremost. The window captures the page being left. The active visit controls input. Retained branches get a detached dispatcher when covered. Predictive Back can reveal retained callers without mounting a form or opening Private Space. Cancel abandons the gesture.
+- **Settings.** `ChatScreen.kt` contributes live account and drawer state. The overlay now sits above the panes. `HistorySettingsTransition.kt`, `HistoryPane.kt`, `ChatHistoryDrawer.kt` and the window adapter retain the gear path, including idle preparation. `ChatSettingsContent.kt` launches Terminal and supported Teams visits without dismissing Settings. Home links, pet, Jarvis, chat agent and reconnect actions use the direct request bridge in `ChatSettingsRequests.kt` or their own window. See `HomeRouter.kt`, `PetFloating.kt`, `JarvisController.kt`, `ChatViewModel.kt`, `AgyChatControls.kt`, `DshChatUi.kt`, `DshReinstallDialog.kt` and `LocalChatUi.kt`. GitHub Clone and open still closes its Settings visit.
+- **Local steps.** `SettingsNavigation.kt` tracks actual visits, the direct root, return to results and guarded departures. `SettingsScreen.kt`, `SettingsChrome.kt`, `SettingsSection.kt` and `SettingsDialog.kt` use visit identity for Back, direction, restoration and terminal display preferences. Static parents remain for breadcrumbs. Existing section names, agent page keys and search tags remain. No new settings rows.
+- **Teams.** `TeamsNav.kt` sends one typed request. `TeamsHistory.kt` and `TeamsScreen.kt` own the local path and Needs. `TeamPage.kt` opens board tasks locally. `MemberPage.kt`, `MemberEditor.kt`, `TasksUi.kt` and `TeamChatScreen.kt` account for unavailable content. Added user-facing fallback text in `en.json`. Original chat IDs and agents are captured before switching. The existing chat backend remains shared between windows.
+- **Nested handlers.** `IdeScreen.kt`, `LocalTerminalDialog.kt`, `BrowserScreen.kt`, `ImeOverlays.kt`, `NetworkScreen.kt`, `ApiRequest.kt`, `ApiScreens.kt`, `NotesScreen.kt`, `PrivateSpaceScreen.kt`, `SpaceSettingsUi.kt` and `AgyVoiceCallUi.kt` handle local dismissal, editor guards and the order of temporary UI. Both recovery exits use the existing saved-key acknowledgment. No credential, recovery key or editor body is added to the navigation Bundle.
+- **Attribution.** Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, on 2026-12-16. `ui/app/AgentAppRoot.kt` retains pane state on push and distinguishes detail routes. `ui/components/pane/ConversationSidePaneScaffold.kt` gates Back by active pane and lifecycle. AntiGem uses its own per-window stack, retained views and drawer fade. The opaque Settings transition remains in 8.1.
+- **Checks and limits.** Added `WindowHistoryTest.kt` and extended `SettingsNavigationTest.kt`. No build, compilation, lint, test, install, emulator, ADB or verification commands. Live drafts are retained while their Settings visit is suspended. Recreation restores identifiers and saveable controls. In-memory drawer queries, imported plan contents and secrets are excluded. A visual predictive preview is limited to safe retained window callers. Local forms, two visits using one pane and Private Space need separate device coverage. Independent Android dialogs, two windows sharing the chat backend, focus restoration, animated interruption and memory under repeated suspension remain unverified. Search row positioning and fixed focus delays remain in 8.2.
+
+**Return-case ledger** for the 2026-12-16 working tree. Each row awaits device evidence for the [full walk](08-settings/navigation.md#return-cases), including the equivalent arrow where present, focus, drafts and hidden side effects. M is main and F is floating.
+
+| Case | Host | Starting path and expected action | Observed |
+| --- | --- | --- | --- |
+| N01 | M | Chat → IDE → Files → Notes reverses one visit at a time | Pending |
+| N02 | M, F where supported | Browser → another pane returns to Browser, then local tab and web history | Pending |
+| N03 | F | IDE → Terminal or Browser returns to IDE, then floating Chat | Pending |
+| N04 | M | Settings → Teams → Open Teams returns to Teams settings, home and history | Pending |
+| N05 | M, F | Ubuntu → Terminal returns to the chosen instance and position | Pending |
+| N06 | M, F | Terminal → Settings → Terminal restores Settings first, then the caller | Pending |
+| N07 | M, F where supported | Direct Terminal, Network and Pets entries exit to the invoker | Pending |
+| N08 | M, F | Search → result → cross-link unwinds to result, results and origin | Pending |
+| N09 | M | Teams → DM or work chat returns to its member or task, then prior chat | Pending |
+| N10 | M | External Teams detail skips stale routes. Needs closes onto fresh Home | Pending |
+| N11 | M | Team board → task returns to the same team and tab | Pending |
+| N12 | M, F | Switch panes with local UI open. Hidden handlers leave it untouched | Pending |
+| N13 | M | Covered Network request or environment editor stays unchanged | Pending |
+| N14 | M | Notes search closes and clears before leaving Notes | Pending |
+| N15 | M | Recovery keeps acknowledgment mandatory. Quick unlock Back follows Finish | Pending |
+| N16 | M, Network window | Traffic clears selection, then scope, then uses capture or root policy | Pending |
+| N17 | M, F | Voice controls, picker and log close before minimizing a call | Pending |
+| N18 | M, F | Cancel, interrupt, rotate, switch windows and repeat a callback without replay | Pending |
+
+**Phone checklist for AntiGem Dev**
+
+1. Switch Chat → IDE → Files → Notes. Start a search. Back should clear search, then return through Files and IDE to Chat. Open a page from Browser and return once.
+2. Open Terminal settings from the gear. Tap Launch Terminal Now. Back should return to Terminal settings. Back again should return to the original Terminal session. Repeat in floating chat if available.
+3. Scroll history, open Settings → Teams → Open Teams. Return to Teams settings, then Settings home, then the same open history. Try a Teams member chat or a board task if available.
+4. From Settings search, open an agent MCP page and follow a setup link. Back should retrace the link, result, query and starting page. Cancel a Back gesture halfway and check nothing was dismissed.
+5. With a disposable unsaved Network request or a chat selection open, switch to another page and press Back. The original state should remain, with no hidden save, discard or prompt. No recovery reset, pairing or installation is needed.
+
+**User result** — Awaiting feedback. Record actual device outcomes and retest failures before starting 8.1.
+
+### 2026-12-16 · Phase 8 · Settings localization requirement
+
+All user-facing Settings text must use i18n. [Every slice](08-settings/architecture.md#settings-localization) must migrate hardcoded text encountered during implementation. [Final acceptance](08-settings/acceptance.md#acceptance-checklist) also covers earlier pages and shared components.
+
+Phone test N/A for this plan update. No Android code or translations changed. No verification commands run. The 8.0B phone test remains pending.
 
 ### Entry template
 

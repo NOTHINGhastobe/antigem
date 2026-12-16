@@ -75,7 +75,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -244,33 +243,6 @@ fun Modifier.pageSnapshotSource(mode: AppViewMode, enabled: Boolean): Modifier {
     }
 }
 
-/**
- * The shown page as Compose state that tells [onLeave] which page is being left, before the change is drawn.
- * Every page change in MainActivity goes through it, however it was asked for.
- */
-class PageChangeState(initial: AppViewMode, private val onLeave: (AppViewMode) -> Unit) : MutableState<AppViewMode> {
-    private val state = mutableStateOf(initial)
-
-    init {
-        // the pages shown before a crash, for the crash report
-        ai.antigem.crash.CrashBreadcrumbs.add("page ${initial.name}")
-    }
-
-    override var value: AppViewMode
-        get() = state.value
-        set(newValue) {
-            val old = state.value
-            if (newValue != old) {
-                ai.antigem.crash.CrashBreadcrumbs.add("page ${old.name} -> ${newValue.name}")
-                onLeave(old)
-            }
-            state.value = newValue
-        }
-
-    override fun component1(): AppViewMode = value
-    override fun component2(): (AppViewMode) -> Unit = { value = it }
-}
-
 private data class OverviewPage(val id: String, val mode: AppViewMode, val label: String, val icon: ImageVector)
 
 private fun overviewPage(id: String): OverviewPage? = when (id.lowercase()) {
@@ -308,7 +280,7 @@ private fun knownOverviewLayout(layout: String): String =
 @Composable
 fun PageOverview(
     visible: Boolean,
-    currentViewMode: AppViewMode,
+    currentViewMode: AppViewMode?,
     items: List<String>,
     layout: String,
     chatWorking: StateFlow<Boolean>,

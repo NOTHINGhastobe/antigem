@@ -164,4 +164,52 @@ class SettingsNavigationTest {
         assertEquals(listOf(JARVIS, JARVIS_AGENT), JARVIS_AGENT.chain())
         assertEquals(listOf(CLAUDE, CLAUDE_PAGE), CLAUDE_PAGE.chain())
     }
+
+    @Test fun directEntryStopsAtItsActualBoundary() {
+        val nav = navigation(SettingsRoute.of(TERMINAL))
+        nav.open(SERVERS)
+        nav.back()
+        assertEquals(TERMINAL, nav.current.section)
+        nav.back()
+        assertEquals(1, dismissed)
+    }
+
+    @Test fun searchCrossLinksUnwindToResultAndThenOrigin() {
+        val nav = navigation(SettingsRoute.LanguageTexts("origin"))
+        nav.openSearch()
+        val result = SettingsRoute.Claude(ClaudeSettingsPage.MCP)
+        nav.openResult(result) {}
+        nav.open(REA)
+        nav.open(ADB_CONNECT)
+        nav.back()
+        assertEquals(REA, nav.current.section)
+        nav.back()
+        assertEquals(result, nav.current)
+        nav.back()
+        assertTrue(nav.searchOpen)
+        nav.back()
+        assertEquals(SettingsRoute.LanguageTexts("origin"), nav.current)
+    }
+
+    @Test fun setupLinksCannotCreateALoop() {
+        val nav = navigation()
+        nav.open(REA)
+        val first = nav.visit
+        nav.open(REA_GROUPS)
+        nav.open(REA)
+        assertEquals(first, nav.visit)
+        nav.back()
+        assertTrue(nav.atRoot)
+    }
+
+    @Test fun invalidatedDestinationKeepsDirtyFormGuarded() {
+        val nav = navigation(SettingsRoute.of(SERVERS))
+        nav.serversUnsaved = true
+        nav.open(CODEX)
+        access = access.copy(agents = setOf(AgentKind.AGY))
+        nav.discard()
+        assertEquals(SERVERS, nav.current.section)
+        nav.done()
+        assertTrue(nav.confirmingLeave)
+    }
 }

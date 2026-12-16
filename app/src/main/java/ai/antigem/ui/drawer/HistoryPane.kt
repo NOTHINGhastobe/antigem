@@ -109,7 +109,7 @@ internal fun HistoryPane(
     BackHandler(enabled = enabled && revealed, onBack = back)
     var restoreChat by remember { mutableStateOf(false) }
     LaunchedEffect(drawer.isOpen) {
-        if (drawer.isOpen && state.search == null) {
+        if (active && drawer.isOpen && state.search == null) {
             restoreChat = input.inputMode == InputMode.Keyboard && chatFocus.saveFocusedChild()
             focus.clearFocus()
             keyboard?.hide()

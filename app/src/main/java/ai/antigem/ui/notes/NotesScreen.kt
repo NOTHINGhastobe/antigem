@@ -185,6 +185,7 @@ fun NotesScreen(
                 )
             } else {
                 NotesList(
+                    isVisible = isVisible,
                     notes = notes,
                     onClose = onClose,
                     onOpen = { openId = it.id },
@@ -202,6 +203,7 @@ fun NotesScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotesList(
+    isVisible: Boolean,
     notes: List<Note>,
     onClose: () -> Unit,
     onOpen: (Note) -> Unit,
@@ -217,6 +219,14 @@ private fun NotesList(
     var showMoreMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val searchFocus = remember { FocusRequester() }
+    fun back() {
+        if (!isVisible) return
+        if (searching) {
+            searching = false
+            query = ""
+        } else onClose()
+    }
+    BackHandler(enabled = isVisible && searching, onBack = ::back)
 
     val q = query.trim().lowercase()
     val shown = notes.asSequence()
@@ -242,11 +252,11 @@ private fun NotesList(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { if (searching) { searching = false; query = "" } else onClose() }) {
+                    IconButton(onClick = ::back) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L.common.back)
                     }
                     if (searching) {
-                        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                        LaunchedEffect(isVisible) { if (isVisible) searchFocus.requestFocus() }
                         PlainField(
                             value = query,
                             onValueChange = { query = it },

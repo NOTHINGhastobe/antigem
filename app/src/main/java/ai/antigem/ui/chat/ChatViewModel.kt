@@ -605,6 +605,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private var outsideOpenJob: Job? = null
 
+    internal fun restoreVisitedChat(id: String, agent: AgentKind) {
+        val current = currentConversation.value
+        if (current?.id == id && current.agent == agent) return
+        outsideOpenJob?.cancel()
+        if (agent !in enabledAgents.value) {
+            ai.antigem.ui.components.AppToastHelper.showToast(
+                L.chat.viewModel.agentlabelIsTurnedOffTurnIt(ai.antigem.data.homescreen.HomeIcons.agentLabel(agent)),
+                ai.antigem.ui.components.ChatToastType.INFO
+            )
+            return
+        }
+        val chats = allConversations.value
+        if (chats.any { it.agent == agent } && chats.none { it.id == id && it.agent == agent }) {
+            ai.antigem.ui.components.AppToastHelper.showToast(L.chat.viewModel.previousChatUnavailable)
+            return
+        }
+        openChatFromOutside(id, agent)
+    }
+
     /**
      * A home-screen shortcut or widget asked for this chat. It opens once its agent's chats have loaded: right after a
      * cold start they are still on their way, and opening earlier would race Antigravity's start-up chat. The link's
@@ -1296,6 +1315,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _incomingMarkdownPreview = MutableStateFlow<Pair<String, String>?>(null)
     val incomingMarkdownPreview: StateFlow<Pair<String, String>?> = _incomingMarkdownPreview.asStateFlow()
 
+    internal val requestedMainChat = MutableStateFlow<ai.antigem.ui.navigation.ChatTarget?>(null)
     val requestedViewMode = MutableStateFlow<String?>(null)
 
     fun requestViewMode(mode: String) {
@@ -1306,14 +1326,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         requestedViewMode.value = null
     }
 
-    /** String links and typed agent pages share a single pending delivery. */
+    /** Main-window links may arrive before the first composition. */
     private val pendingSettings = MutableStateFlow<SettingsLaunch?>(null)
     internal val requestedSettingsSection = pendingSettings.asStateFlow()
 
-    fun requestSettingsSection(section: String) = requestSettings(SettingsLaunch.named(section))
-
-    internal fun requestSettings(launch: SettingsLaunch) {
-        pendingSettings.value = launch
+    fun requestSettingsSection(section: String) {
+        pendingSettings.value = SettingsLaunch.named(section)
     }
 
     internal fun consumeRequestedSettingsSection(request: SettingsLaunch): Boolean =

@@ -130,7 +130,13 @@ fun TaskPage(vm: ChatViewModel, taskId: String, onBack: () -> Unit, onTask: (Str
     val version by TeamCore.version.collectAsState()
     val t = remember(taskId, version) { TeamCore.db.task(taskId) }
     if (t == null) {
-        LaunchedEffect(Unit) { onBack() }
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onBack()
+            }
+        }
         return
     }
     val kids = remember(taskId, version) { TeamCore.db.tasks("parent = ?", arrayOf(taskId)).sortedBy { it.num } }

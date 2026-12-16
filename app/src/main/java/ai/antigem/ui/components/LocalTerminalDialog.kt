@@ -153,8 +153,8 @@ fun LocalTerminalContent(
     }
 
     // Auto close terminal dialog ONLY when all sessions are closed by the user
-    LaunchedEffect(sessions, customSession) {
-        if (customSession == null) {
+    LaunchedEffect(sessions, customSession, isVisible) {
+        if (customSession == null && isVisible) {
             if (sessions.isNotEmpty()) {
                 hasEverHadSessions = true
             } else if (hasEverHadSessions && !isSyncingTmux) {

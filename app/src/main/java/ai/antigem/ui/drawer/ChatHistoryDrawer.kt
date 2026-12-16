@@ -186,7 +186,7 @@ internal fun ChatHistoryDrawer(
     LaunchedEffect(isOpen) {
         if (!isOpen) {
             showFullSearchDialog = false
-            closeSearch()
+            if (!pane.revealed) closeSearch()
         }
     }
     // Let export and share jobs outlive the row menu.

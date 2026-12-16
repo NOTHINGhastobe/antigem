@@ -74,7 +74,13 @@ fun MemberPage(
     val version by TeamCore.version.collectAsState()
     val m = members.firstOrNull { it.id == memberId }
     if (m == null) {
-        LaunchedEffect(Unit) { onBack() }
+        val active = ai.antigem.ui.navigation.LocalBranchActive.current
+        LaunchedEffect(active) {
+            if (active) {
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.targetUnavailable)
+                onBack()
+            }
+        }
         return
     }
     val h = remember(m, version) { MemberHealth.check(vm, m) }

@@ -160,6 +160,7 @@ private fun SetupFlow(onClose: () -> Unit, onStarted: () -> Unit, onFinished: ()
     val status by PrivateSpace.status.collectAsState()
 
     BackHandler(enabled = step == SetupStep.PASSWORD) { step = SetupStep.INTRO }
+    BackHandler(enabled = step == SetupStep.QUICK, onBack = onFinished)
     // locked meanwhile (auto-lock while away): the rest of setup needs it open
     LaunchedEffect(status, step) {
         if (status == SpaceStatus.LOCKED && step != SetupStep.INTRO && step != SetupStep.PASSWORD) onFinished()
@@ -178,7 +179,6 @@ private fun SetupFlow(onClose: () -> Unit, onStarted: () -> Unit, onFinished: ()
         SetupStep.RECOVERY -> RecoveryKeyScreen(
             recoveryKey = recoveryKey.orEmpty(),
             title = L.privateSpace.recovery.title,
-            onBack = null,
             onContinue = {
                 recoveryKey = null
                 step = SetupStep.QUICK
@@ -332,7 +332,7 @@ private fun SetupPassword(onBack: () -> Unit, onStarted: () -> Unit, onCreated: 
 
 /** Shows a recovery key once: copy, save as a file, and confirm it was kept. */
 @Composable
-internal fun RecoveryKeyScreen(recoveryKey: String, title: String, onBack: (() -> Unit)?, onContinue: () -> Unit) {
+internal fun RecoveryKeyScreen(recoveryKey: String, title: String, onContinue: () -> Unit) {
     val context = LocalContext.current
     var saved by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
@@ -361,10 +361,14 @@ internal fun RecoveryKeyScreen(recoveryKey: String, title: String, onBack: (() -
             }
         }
     }
-    if (onBack != null) BackHandler(onBack = onBack)
+    fun leaveRecovery() {
+        if (saved) onContinue()
+        else android.widget.Toast.makeText(context, L.privateSpace.recovery.confirmSaved, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    BackHandler(onBack = ::leaveRecovery)
 
     Column(Modifier.fillMaxSize()) {
-        SpaceTopBar(title, onBack = onBack ?: onContinue)
+        SpaceTopBar(title, onBack = ::leaveRecovery)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)

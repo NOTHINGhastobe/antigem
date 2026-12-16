@@ -120,7 +120,7 @@ private class SwitcherHitState {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FloatingSwitcherWidget(
-    currentViewMode: AppViewMode,
+    currentViewMode: AppViewMode?,
     orientation: String, // "VERTICAL" or "HORIZONTAL"
     items: List<String>, // e.g. ["chat", "ide", "terminal", "browser"]
     autoCollapseTimeoutSec: Int, // 0 = never, >0 = seconds

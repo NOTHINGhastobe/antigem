@@ -457,11 +457,6 @@ fun localStateOnScreen(): ai.antigem.data.agent.local.LocalState =
     ai.antigem.ui.chat.ChatViewModelHolder.peek()?.localBackend?.state?.collectAsState()?.value
         ?: ai.antigem.data.agent.local.LocalState.CHECKING
 
-/** Opens Settings → On-device. */
-fun openLocalSettings() {
-    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.requestSettingsSection(ai.antigem.ui.settings.SettingsSection.LOCAL.name)
-}
-
 /** The Local chat's controls strip, for the chat screen. */
 @Composable
 fun LocalControlsStripOnScreen() {

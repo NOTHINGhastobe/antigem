@@ -138,14 +138,19 @@ internal fun ApiRequestScreen(id: String?, parent: String?, prefill: JSONObject?
         }
     }
 
-    // Back with unsaved changes asks first
-    androidx.activity.compose.BackHandler(enabled = loaded && d.dirty && !askLeave) { askLeave = true }
+    val active by rememberUpdatedState(LocalNetActive.current)
+    var leaving by remember { mutableStateOf(false) }
+    fun back() {
+        if (!active || leaving) return
+        if (loaded && d.dirty) askLeave = true else host.back()
+    }
+    androidx.activity.compose.BackHandler(enabled = active, onBack = ::back)
 
     Column(Modifier.fillMaxSize()) {
         NetTopBar(
             title = d.name.ifEmpty { L.netcap.api.newRequestName },
             subtitle = if (d.dirty) L.netcap.api.unsaved else null,
-            onBack = { if (d.dirty) askLeave = true else host.back() }
+            onBack = ::back
         ) {
             TextButton(enabled = loaded && (d.dirty || itemId == null), onClick = { if (itemId == null && d.name.isBlank()) askName = true else scope.launch { save() } }) {
                 Text(L.common.save)
@@ -225,7 +230,7 @@ internal fun ApiRequestScreen(id: String?, parent: String?, prefill: JSONObject?
         }
     }
 
-    if (askName) {
+    if (active && askName) {
         var name by remember { mutableStateOf(d.name) }
         AlertDialog(
             onDismissRequest = { askName = false },
@@ -240,16 +245,26 @@ internal fun ApiRequestScreen(id: String?, parent: String?, prefill: JSONObject?
             dismissButton = { TextButton(onClick = { askName = false }) { Text(L.common.cancel) } }
         )
     }
-    if (askLeave) {
+    if (active && askLeave) {
         AlertDialog(
             onDismissRequest = { askLeave = false },
             title = { Text(L.netcap.api.unsavedTitle) },
             text = { Text(L.netcap.api.unsavedText) },
-            confirmButton = { TextButton(onClick = { askLeave = false; scope.launch { if (save()) host.back() } }) { Text(L.common.save) } },
+            confirmButton = { TextButton(onClick = {
+                if (active && !leaving) {
+                    askLeave = false
+                    leaving = true
+                    scope.launch {
+                        val saved = save()
+                        leaving = false
+                        if (saved && active) host.back()
+                    }
+                }
+            }) { Text(L.common.save) } },
             dismissButton = {
                 Row {
                     TextButton(onClick = { askLeave = false }) { Text(L.common.cancel) }
-                    TextButton(onClick = { askLeave = false; d.savedJson = d.toJson().toString(); host.back() }) { Text(L.netcap.api.discard, color = AppColors.danger) }
+                    TextButton(onClick = { if (active) { askLeave = false; host.back() } }) { Text(L.netcap.api.discard, color = AppColors.danger) }
                 }
             }
         )

@@ -182,7 +182,7 @@ private fun TeamChatHost(
     val speakingMap by ChatEngine.speaking.collectAsState()
     val chat = remember(chatId, version) { TeamCore.chat(chatId) }
     if (chat == null) {
-        LaunchedEffect(Unit) { onChatDeleted() }
+        LaunchedEffect(isVisible) { if (isVisible) onChatDeleted() }
         return
     }
     val members = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }

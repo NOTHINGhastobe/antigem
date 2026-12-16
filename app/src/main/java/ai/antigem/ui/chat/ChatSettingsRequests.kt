@@ -16,11 +16,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.flow.collect
 
-/** Temporary bridge for app-wide requests until each window owns its visits. */
+/** Home links, setup and the external pet target Main. Jarvis and reconnect target
+ * the focused window. In-window buttons address their own navigator directly. */
 @Composable
 internal fun ChatSettingsRequests(
     vm: ChatViewModel,
     visible: Boolean,
+    floating: Boolean,
     onLaunch: (SettingsLaunch) -> Unit
 ) {
     val launch by rememberUpdatedState(onLaunch)
@@ -38,7 +40,7 @@ internal fun ChatSettingsRequests(
             val name = jarvis
             if (name != null && JarvisController.consumeSettingsRequest(name)) launch(SettingsLaunch.named(name))
             val request = pending
-            if (request != null && vm.consumeRequestedSettingsSection(request)) launch(request)
+            if (!floating && request != null && vm.consumeRequestedSettingsSection(request)) launch(request)
         }
     }
     // Reconnect in Settings on an OpenCode error card.

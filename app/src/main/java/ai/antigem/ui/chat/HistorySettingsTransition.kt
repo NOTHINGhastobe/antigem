@@ -78,12 +78,12 @@ internal fun historySettingsSlide(open: Boolean): HistorySettingsSlide? {
 
 // As in miniapp_push_out / miniapp_pop_in, move the previous page by a quarter
 // width. Use the Settings slide clock so even an interrupted push stays aligned.
-internal fun Modifier.historyBehindSettings(slide: HistorySettingsSlide?): Modifier {
+internal fun Modifier.historyBehindSettings(slide: HistorySettingsSlide?, preview: () -> Float = { 0f }): Modifier {
     if (slide == null) return this
     return graphicsLayer {
-        translationX = -slide.direction * size.width * .25f * slide.progress.value
+        translationX = if (preview() != 0f) 0f else -slide.direction * size.width * .25f * slide.progress.value
     }.drawWithContent {
-        if (!slide.covered) drawContent()
+        if (!slide.covered || preview() != 0f) drawContent()
     }
 }
 

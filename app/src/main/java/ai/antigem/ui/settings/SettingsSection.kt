@@ -148,7 +148,7 @@ private fun chrootRunsPhone(): Boolean =
 
 internal fun SettingsSection.requiresTermuxNotice(): Boolean = this in termuxOnlySections && chrootRunsPhone()
 
-/** One ancestry walk for search, page motion and the legacy Back fallback. Excludes MAIN. */
+/** Canonical breadcrumbs for search. Back follows actual visits. Excludes MAIN. */
 internal fun SettingsSection.chain(): List<SettingsSection> {
     val path = mutableListOf<SettingsSection>()
     var next = this
@@ -159,6 +159,3 @@ internal fun SettingsSection.chain(): List<SettingsSection> {
     }
     return path.asReversed()
 }
-
-internal fun SettingsSection.leadsBackTo(page: SettingsSection): Boolean =
-    page == SettingsSection.MAIN || page in chain()

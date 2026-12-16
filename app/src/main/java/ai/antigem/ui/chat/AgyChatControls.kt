@@ -166,7 +166,10 @@ fun AgyControlsStrip(
     // the chosen model's own limit: switching models changes it at once (the hub's reading follows with the next reply)
     val maxTokens = model?.contextLimit?.takeIf { it > 0 } ?: usage?.max_context_tokens ?: 0
     // an agy older than AntiGem needs: asks to update it (Settings → Account & CLI), before the strip may leave early
-    ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { viewModel.requestSettingsSection("AGY_CLI") }
+    val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
+    if (ai.antigem.ui.navigation.LocalBranchActive.current) {
+        ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { window.settings(ai.antigem.ui.settings.SettingsSection.AGY_CLI) }
+    }
     // Browser chip: agy's own web page for local chats (a cloud chat runs in Google's cloud)
     val browserChip = !isCloud
     if (preset == null && (model == null || levels.size < 2) && usage == null && groups.isEmpty() && !browserChip && LocalComposerChoices.current?.prompts?.available != true) return

@@ -55,7 +55,7 @@ internal fun ServerLeaveDialog(nav: SettingsNavigation) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsTopBar(route: SettingsRoute, nav: SettingsNavigation) {
-    // Top App Bar
+    val owner = nav.visit.id
     TopAppBar(
         title = {
             Column {
@@ -83,7 +83,7 @@ internal fun SettingsTopBar(route: SettingsRoute, nav: SettingsNavigation) {
             }
         },
         navigationIcon = {
-            IconButton(onClick = nav::back) {
+            IconButton(onClick = { if (owner == nav.visit.id) nav.back() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = L.common.back,
