@@ -32,12 +32,12 @@ internal fun SettingsSwitch(
             onChange(it)
             feedback.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         })
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            if (hint != null) Text(hint, fontSize = 13.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
+            if (hint != null) Text(hint, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
@@ -65,10 +65,10 @@ internal fun <T> SettingsChoice(title: String, value: T, options: List<Pair<T, S
                 open = true
                 feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
             }
-        }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(title, Modifier.weight(1f).padding(end = 8.dp), fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
         Row(Modifier.weight(1f, fill = false).chatAnchorValue(anchor), verticalAlignment = Alignment.CenterVertically) {
             Text(options.firstOrNull { it.first == value }?.second ?: L.common.loading, Modifier.weight(1f, fill = false),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

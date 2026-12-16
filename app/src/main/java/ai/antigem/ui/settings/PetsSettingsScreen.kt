@@ -138,7 +138,19 @@ fun PetsSettingsScreen(
 
     // a lazy list: opening the page builds only what is on screen (the pet cards, previews and settings below are
     // built as they scroll in), so the page opens at once
-    SettingsList(state = listState) {
+    ai.antigem.ui.settings.search.searchDependency(!s.speech, "pets.settings.speech", L.pets.settings.speech) {
+        it == "pets.settings.bubbleTime"
+    }
+    ai.antigem.ui.settings.search.searchDependency(!s.outside, "pets.settings.showOutside", L.pets.settings.showOutside) {
+        it == "pets.settings.outsideDoubleTap"
+    }
+    ai.antigem.ui.settings.search.SearchList(state = listState, keyFor = { t ->
+        when (t.row) {
+            "pets.settings.showPet" -> "top"
+            "pets.packs.importPack", "pets.packs.makeWithAi" -> "packs"
+            else -> "settings"
+        }
+    }) {
         item(key = "top") { Column {
             // ----- on / off, with the current pet -----
             Surface(shape = RoundedCornerShape(18.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {

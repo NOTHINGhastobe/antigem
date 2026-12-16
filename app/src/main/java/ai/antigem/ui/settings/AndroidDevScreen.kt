@@ -54,7 +54,7 @@ fun AndroidDevScreen(
     onOpenPlugins: () -> Unit
 ) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         AndroidDevManager.init(context)
         AdbConnectManager.init(context)
         AdbConnectManager.refresh(quiet = true)
@@ -72,7 +72,7 @@ fun AndroidDevScreen(
 
     // Installs and first builds take minutes: keep the screen on while one runs (the manager also holds a wake lock)
     val view = LocalView.current
-    DisposableEffect(busy) {
+    if (LocalSettingsPresented.current) DisposableEffect(busy) {
         view.keepScreenOn = busy
         onDispose { view.keepScreenOn = false }
     }
@@ -99,6 +99,7 @@ fun AndroidDevScreen(
             return@Column
         }
         if (!state.bootstrapInstalled) {
+            ai.antigem.ui.settings.search.missingSearchItem(true)
             DevInfoCard(L.settings.androidDev.installTheTerminalFirst, cardBg, cardBorder) {
                 Hint(L.settings.androidDev.theToolsInstallIntoAntigemsTerminal)
             }
@@ -111,7 +112,7 @@ fun AndroidDevScreen(
                 1, L.settings.androidDev.setupFiles,
                 when {
                     state.filesUpdate != null -> L.common.update
-                    state.filesVersion != null -> "v${state.filesVersion}"
+                    state.filesVersion != null -> L.settings.shell.version(state.filesVersion)
                     else -> null
                 },
                 cardBg, cardBorder,
@@ -489,7 +490,10 @@ private fun SkillCard(state: AndroidDevManager.State, busy: Boolean, cardBg: Col
 
 @Composable
 private fun TerminalCard(state: AndroidDevManager.State, cardBg: Color, cardBorder: BorderStroke) {
-    var open by remember { mutableStateOf(false) }
+    val requested = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var open by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(requested == "settings.androidDev.setUpInTheTerminal")
+    }
     val repo = runCatching { ai.antigem.ui.browser.PluginRepositories.parse(state.source) }.getOrNull()
     val raw = "https://raw.githubusercontent.com/${repo?.slug ?: "antigem/antigem_plugins"}/${repo?.ref?.ifBlank { "main" } ?: "main"}/android-dev/skills/android-dev/scripts"
     val s = "\$PREFIX/share/antigem-android/android-setup.sh"
@@ -530,8 +534,12 @@ private fun TerminalCard(state: AndroidDevManager.State, cardBg: Color, cardBord
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RemoveCard(state: AndroidDevManager.State, busy: Boolean, cardBg: Color, cardBorder: BorderStroke, onConfirm: (String) -> Unit) {
-    if (state.installed.none { it == Component.SDK || it == Component.FLUTTER || it == Component.LAUNCHER }) return
-    var open by remember { mutableStateOf(false) }
+    val requested = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row == "settings.androidDev.freeSpaceRemove"
+    if (state.installed.none { it == Component.SDK || it == Component.FLUTTER || it == Component.LAUNCHER }) {
+        ai.antigem.ui.settings.search.missingSearchItem(requested && state.ready)
+        return
+    }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(requested) }
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
         Column(Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.freeSpaceRemove, keywords = "uninstall delete storage")
             .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

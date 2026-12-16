@@ -5,6 +5,9 @@ import ai.antigem.theme.ModernUi
 import ai.antigem.ui.components.*
 import ai.antigem.ui.navigation.BackBranch
 import ai.antigem.ui.settings.LocalSettingsPresented
+import ai.antigem.ui.settings.search.LocalSettingsSearchNav
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import ai.antigem.ui.settings.LocalSettingsReady
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
@@ -26,6 +29,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+
+internal val LocalSearchInset = compositionLocalOf<() -> Float> { { 0f } }
 
 private class PageScroll {
     var state by mutableStateOf<ScrollableState?>(null)
@@ -59,6 +64,16 @@ internal fun SettingsScaffold(
     search: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val searchNav = LocalSettingsSearchNav.current
+    val pending = searchNav?.target
+    // A manual interaction supersedes a pending jump on a slow legacy page.
+    val manual = if (searchNav == null || pending == null) Modifier else Modifier
+        .pointerInput(pending.token) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                searchNav.consume(pending.token)
+            }
+        }.onPreviewKeyEvent { searchNav.consume(pending.token); false }
     val scroll = remember { PageScroll() }
     val state = top.yukonga.miuix.kmp.basic.rememberTopAppBarState()
     val behavior = MiuixScrollBehavior(state = state, canScroll = remember(scroll, state) {
@@ -74,7 +89,10 @@ internal fun SettingsScaffold(
     }
     val overlays = remember { ChatOverlays() }
     val menu = overlays.menu
-    val available = active && ModernUi.effects && ModernUi.effectsAvailable(LocalView.current)
+    // A page remains visible during a slide after it loses input ownership. Keep
+    // its header style stable, but only let the active page capture a backdrop.
+    val glassEnabled = ModernUi.effects && ModernUi.effectsAvailable(LocalView.current)
+    val available = active && glassEnabled
     val surface = MaterialTheme.colorScheme.surface
     val page = if (available && (underBar || menu != null || overlays.sheets > 0)) rememberPane(surface) else null
     val interactive = active && menu == null && overlays.sheets == 0
@@ -87,7 +105,7 @@ internal fun SettingsScaffold(
         LocalSettingsPresented provides active,
         LocalSettingsReady provides (active && settled && LocalSettingsReady.current)
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().pageInput(active)
+        BoxWithConstraints(Modifier.fillMaxSize().then(manual).pageInput(active)
             .onSizeChanged { overlays.windowSize = it }.onPreviewKeyEvent(overlays::onKey)) {
             val wide = maxWidth >= 600.dp
             BackBranch(active && menu == null) {
@@ -95,7 +113,7 @@ internal fun SettingsScaffold(
                     modifier = Modifier.fillMaxSize().pageInput(interactive).imePadding(),
                     containerColor = surface,
                     topBar = {
-                        SettingsHeader(title, wide, behavior, scrolled, available, page.takeIf { underBar },
+                        SettingsHeader(title, wide, behavior, scrolled, glassEnabled, page.takeIf { underBar },
                             back, close, search, searchFocus)
                     }
                 ) { inner ->
@@ -114,7 +132,11 @@ internal fun SettingsScaffold(
                                 override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = side
                             }, scroll)
                         }
-                        CompositionLocalProvider(LocalPageInsets provides insets, content = content)
+                        val density = androidx.compose.ui.platform.LocalDensity.current
+                        val top = remember(insets, density) {
+                            { with(density) { insets.padding.calculateTopPadding().toPx() } }
+                        }
+                        CompositionLocalProvider(LocalPageInsets provides insets, LocalSearchInset provides top, content = content)
                     }
                 }
             }
@@ -127,7 +149,9 @@ internal fun SettingsScaffold(
 @Composable
 internal fun LegacySettingsBody(content: @Composable () -> Unit) {
     val padding = LocalPageInsets.current?.padding ?: PaddingValues()
-    Box(Modifier.fillMaxSize().padding(padding)) { content() }
+    Box(Modifier.fillMaxSize().padding(padding)) {
+        CompositionLocalProvider(LocalSearchInset provides { 0f }, content = content)
+    }
 }
 
 @Composable

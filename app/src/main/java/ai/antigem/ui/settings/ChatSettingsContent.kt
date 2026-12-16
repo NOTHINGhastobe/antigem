@@ -59,11 +59,16 @@ internal fun ChatSettingsContent(
         ClaudeSettingsDeps(vm.claudeAccount, vm.claudeConfig, vm.claudeBackend, vm.claudePrefs)
     }
     // This VM constructs all four backend bindings. Enabled membership controls access.
+    val pc = ai.antigem.data.pc.PcConnect
+    val activePc = pc.activeId.homeValue()
+    val installed = localInstalled ?: if (LocalSettingsReady.current)
+        vm.isLocalToolsInstalled.collectAsState(initial = null).value else null
     val access = SettingsAvailability(
+        pcActive = pc.enabled.homeValue() && activePc != null && pc.pcs.homeValue().any { it.id == activePc },
         agents = vm.enabledAgents.homeValue(),
         developer = DeveloperOptions.enabled,
         remote = AuthPreferences.currentRemoteMode,
-        localInstalled = localInstalled,
+        localInstalled = installed,
         jarvisEnabled = JarvisPreferences.enabled.state.homeValue(),
         voiceAssistant = JarvisPreferences.voiceAssistant.state.homeValue()
     )
@@ -85,9 +90,13 @@ internal fun ChatSettingsContent(
                 TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
                     section.title, bg, border, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
                 ) { nav.open(SERVERS) }
-                MAIN -> SettingsHome(access, chroot, nav::open)
+                MAIN -> SettingsHome(access, nav::open)
+                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP ->
+                    ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open)
+                NOTIFICATIONS -> ai.antigem.ui.settings.notifications.NotificationsPage()
                 LANGUAGE -> LanguageScreen { nav.open(SettingsRoute.LanguageTexts(it)) }
-                LANGUAGE_TEXTS -> LanguageTextsScreen((route as SettingsRoute.LanguageTexts).id) {
+                LANGUAGE_TEXTS -> LanguageTextsScreen((route as SettingsRoute.LanguageTexts).id,
+                    onGone = { nav.missingEntity(visit.id) }) {
                     nav.open(SettingsRoute.LanguageTexts(it))
                 }
                 PETS -> PetsSettingsScreen(
@@ -101,8 +110,12 @@ internal fun ChatSettingsContent(
                 PET_EDIT -> {
                     val id = (route as SettingsRoute.Pet).id
                     if (id.startsWith("pack:")) {
-                        PackEditScreen(id.removePrefix("pack:"), onGone = { nav.open(PETS) })
-                    } else PetEditScreen(PetKind.of(id))
+                        PackEditScreen(id.removePrefix("pack:"), onGone = { nav.missingEntity(visit.id) })
+                    } else {
+                        val kind = PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }
+                        if (kind != null) PetEditScreen(kind)
+                        else if (LocalSettingsReady.current) LaunchedEffect(id) { nav.missingEntity(visit.id) }
+                    }
                 }
                 THEMES -> ThemesPage(vm.themeMode.homeValue(), vm::setThemeMode)
                 APPEARANCE -> AppearanceSubScreen(
@@ -114,7 +127,10 @@ internal fun ChatSettingsContent(
                         vm.setAppFontScale(scale)
                         AppFontScale.restart(context)
                     },
-                    onOpenFloatingPills = { nav.open(FLOATING_PILLS) },
+                    open = nav::open
+                )
+                CHAT_NAVIGATION -> ai.antigem.ui.settings.chat.ChatNavigationPage(
+                    cardBg = bg, cardBorder = border, open = nav::open,
                     chatHeaderItems = vm.chatHeaderItems.homeValue(),
                     onSetChatHeaderItems = vm::setChatHeaderItems,
                     groupAgentSteps = vm.groupAgentSteps.homeValue(),
@@ -152,7 +168,7 @@ internal fun ChatSettingsContent(
                 PROJECT_CHECKPOINTS -> ai.antigem.ui.checkpoint.ProjectCheckpointsScreen()
                 MCP -> LegacyMcpPage(vm, nav, bg, border)
                 SKILLS_PLUGINS -> LegacySkillsPage(vm, bg, border)
-                TERMINAL -> LegacyTerminalPage(vm, terminalDrafts, visit.id, onOpenTerminal) { nav.open(SERVERS) }
+                TERMINAL -> LegacyTerminalPage(vm, terminalDrafts, visit.id, onOpenTerminal, chroot, nav::open) { nav.open(SERVERS) }
                 BACKUPS -> BackupsSubScreen(
                     isServerOnline = vm.isServerOnline.homeValue() == true,
                     isBridgeOnline = vm.isBridgeOnline.homeValue() == true,
@@ -173,14 +189,10 @@ internal fun ChatSettingsContent(
                     cardBg = bg,
                     cardBorder = border
                 )
-                AGENTS -> ai.antigem.ui.agents.AgentsSettingsPage(
+                AGENT_SELECTION -> ai.antigem.ui.agents.AgentsSettingsPage(
                     enabled = access.agents,
                     isApplying = vm.isApplyingAgents.homeValue(),
                     onApply = vm::applyAgents,
-                    onOpenGlobalContext = { nav.open(GLOBAL_CONTEXT) },
-                    onOpenAgentMemory = { nav.open(AGENT_MEMORY) },
-                    onOpenQueue = { nav.open(MESSAGE_QUEUE) },
-                    onOpenEgm = { nav.open(EGM) }
                 )
                 GLOBAL_CONTEXT -> GlobalContextScreen()
                 EGM -> EgmScreen(bg, border)
@@ -269,13 +281,13 @@ private fun SettingsDestination(
 ) {
     val section = route.section
     val needsRuntime = !remote && ai.antigem.BuildConfig.HAS_CHROOT &&
-        (section == MAIN || section.termuxOnly)
+        (section == TERMINAL || section.termuxOnly)
     var chroot by remember(needsRuntime) { mutableStateOf<Boolean?>(if (needsRuntime) null else false) }
     if (needsRuntime && LocalSettingsReady.current) LaunchedEffect(section) {
         chroot = withContext(Dispatchers.IO) { ai.antigem.data.local.chroot.ChrootManager.isActiveNow() }
     }
     val target = when {
-        section == MAIN -> MAIN
+        section == TERMINAL -> TERMINAL
         chroot == null -> {
             LegacySettingsBody { androidx.compose.material3.Text(L.common.loading, Modifier.padding(16.dp)) }
             return
@@ -284,7 +296,8 @@ private fun SettingsDestination(
         else -> section
     }
     when (target) {
-        MAIN, THEMES, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
+        MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
+        CHAT_NAVIGATION, THEMES, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
         LANGUAGE, LANGUAGE_TEXTS, PETS, REA, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
         ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
         FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)

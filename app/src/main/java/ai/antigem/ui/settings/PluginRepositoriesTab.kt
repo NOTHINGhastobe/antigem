@@ -55,7 +55,7 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
         val installed = PluginRepositories.installedFor(repo, plugin)
         if (installed != null) runOperation {
             val updated = PluginRepositories.install(repo, plugin, installed.folderName, installed.id, shown = shown)
-            "Updated ${updated.folderName}: ${PluginVersions.label(installed.version)} → ${PluginVersions.label(updated.version)}"
+            L.settings.targets.updated(updated.folderName, PluginVersions.label(installed.version), PluginVersions.label(updated.version))
         } else {
             val name = plugin.path.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "-").trimStart('.', '-', '_').take(64).ifBlank { "plugin" }
             if (folderTaken(name)) { pending = Triple(repo, plugin, shown); folder = freeFolder(name) } else install(repo, plugin, name, shown)
@@ -197,7 +197,7 @@ internal fun PluginInstallProgress(progress: ai.antigem.ui.browser.RepoInstallPr
         if (progress.note.isNotBlank()) Text(progress.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
         Row(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (fraction != null) Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            if (fraction != null) Text(L.settings.shell.percent((fraction * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

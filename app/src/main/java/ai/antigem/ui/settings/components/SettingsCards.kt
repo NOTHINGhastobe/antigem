@@ -34,15 +34,18 @@ internal fun Modifier.settingsFocusRing(): Modifier {
 }
 
 @Composable
-internal fun SettingsTile(tint: Color, icon: @Composable (Modifier) -> Unit) {
-    Box(Modifier.size(32.dp).background(tint.copy(alpha = .12f), RoundedCornerShape(9.dp)),
-        contentAlignment = Alignment.Center) { icon(Modifier.size(20.dp)) }
+internal fun SettingsTile(tint: Color?, icon: @Composable (Modifier) -> Unit) {
+    val slot = Modifier.size(32.dp)
+    Box(
+        if (tint == null) slot else slot.background(tint.copy(alpha = .12f), RoundedCornerShape(9.dp)),
+        contentAlignment = Alignment.Center
+    ) { icon(Modifier.size(20.dp)) }
 }
 
 @Composable
 internal fun SettingsGroupLabel(title: String) {
-    Text(title, Modifier.semantics { heading() }.padding(horizontal = 16.dp, vertical = 8.dp),
-        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(title, Modifier.semantics { heading() }.padding(horizontal = 16.dp, vertical = 10.dp),
+        fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = .15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Each item owns its own fill and clipping, so neither end of a group needs to be mounted. */
@@ -59,8 +62,8 @@ internal fun SettingsCardRow(
     val shape = RoundedCornerShape(top, top, bottom, bottom)
     Column(Modifier.fillMaxWidth().padding(bottom = if (index == count - 1 && count > 1) SettingsGap else 0.dp)
         .clip(shape).background(color)) {
-        if (index > 0) HorizontalDivider(Modifier.padding(start = separatorStart), thickness = .5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant)
+        if (index > 0) HorizontalDivider(Modifier.padding(start = separatorStart, end = 16.dp), thickness = .5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
         content()
     }
 }

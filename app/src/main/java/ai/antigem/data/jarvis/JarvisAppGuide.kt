@@ -1,5 +1,8 @@
 package ai.antigem.data.jarvis
 
+import ai.antigem.i18n.L
+import ai.antigem.ui.settings.chain
+
 /**
  * What Jarvis knows about using AntiGem ("how do I add an MCP server", "where is the theme"), so it can guide the user by
  * voice. The settings pages come from the app's own list, so their names are always the real ones.
@@ -9,11 +12,12 @@ object JarvisAppGuide {
     class Entry(val topic: String, val keywords: List<String>, val text: String)
 
     private fun settingsPages(): String = runCatching {
-        ai.antigem.ui.settings.SettingsSection.values()
-            .filter { it != ai.antigem.ui.settings.SettingsSection.MAIN && it != ai.antigem.ui.settings.SettingsSection.CLAUDE_PAGE &&
-                it != ai.antigem.ui.settings.SettingsSection.TERMUX_ONLY &&
-                (it != ai.antigem.ui.settings.SettingsSection.DONATE || ai.antigem.ui.donate.Donate.enabled) }
-            .joinToString("\n") { "- ${it.title} (jarvis_open_settings section=${it.name.lowercase()}): ${it.subtitle}" }
+        ai.antigem.ui.settings.navigation.jarvisSettingsPages()
+            .filter { it != ai.antigem.ui.settings.SettingsSection.MAIN }
+            .joinToString("\n") { page ->
+                val path = page.chain().map { it.title }.reduce { a, b -> L.settings.home.path(a, b) }
+                L.settings.targets.pageLine(path, page.name.lowercase(), page.subtitle)
+            }
     }.getOrDefault("")
 
     private val entries: List<Entry> by lazy {
@@ -24,7 +28,7 @@ It also has a Linux terminal, a code editor (IDE) with Git, an in-app browser, n
 plugins. Screens: chat, ide, terminal, browser, notes (jarvis_open_screen). Settings: open the chat list (the side drawer of the
 chat screen) and tap Settings at its bottom left, or ask Jarvis to open a settings page (jarvis_open_settings).
 """.trim()),
-            Entry("settings", listOf("settings", "where", "find", "page", "menu", "option", "configure"), "Settings pages:\n" + settingsPages()),
+            Entry("settings", listOf("settings", "where", "find", "page", "menu", "option", "configure"), ""),
             Entry("agents", listOf("agent", "antigravity", "claude", "both", "turn on", "enable", "switch agent", "new chat agent"), """
 Settings → Agents turns Antigravity, Claude Code or both on. A turned-off agent does not run and its chats are hidden.
 Which agent new chats use is the new_chat_agent setting (also the agent chip on a new chat). Each chat keeps its own agent.
@@ -125,18 +129,21 @@ Chats don't answer: jarvis_get_health shows the bridge, the hub and Claude Code;
         )
     }
 
+    private fun current(entry: Entry) = if (entry.topic != "settings") entry else
+        Entry(entry.topic, entry.keywords, L.settings.targets.pageList + "\n" + settingsPages())
+
     fun topics(): List<String> = entries.map { it.topic }
 
     /** The entries that best match [query] (a topic name or words), best first. */
     fun lookup(query: String, max: Int = 3): List<Entry> {
         val q = query.lowercase().trim()
-        entries.firstOrNull { it.topic == q }?.let { return listOf(it) }
+        entries.firstOrNull { it.topic == q }?.let { return listOf(current(it)) }
         val words = Regex("[a-z0-9.-]+").findAll(q).map { it.value }.filter { it.length > 2 }.toSet()
         return entries.map { e ->
             var score = 0
             e.keywords.forEach { k -> if (q.contains(k)) score += 3 + k.length / 4 else if (k.split(' ').any { it in words }) score += 1 }
             if (e.topic in words) score += 4
             e to score
-        }.filter { it.second > 0 }.sortedByDescending { it.second }.take(max).map { it.first }
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.take(max).map { current(it.first) }
     }
 }

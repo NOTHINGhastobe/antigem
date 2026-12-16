@@ -667,7 +667,7 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
         srv.name to (config["env"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
     }.toMap()
     if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
-        agent = "Claude Code",
+        agent = L.common.claudeCode,
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
         canReplace = false,
@@ -861,7 +861,7 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable { expandedTools = if (open) expandedTools - srv.name else expandedTools + srv.name }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${srv.tools.size} tools", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ClaudeAccent, modifier = Modifier.weight(1f))
+                    Text(L.settings.targets.tools(srv.tools.size), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ClaudeAccent, modifier = Modifier.weight(1f))
                     Text(if (open) L.common.hide else L.common.show, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                 }
                 if (open) {
@@ -910,7 +910,7 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
     toDelete?.let { srv ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Remove ${srv.name}?", fontWeight = FontWeight.Bold) },
+            title = { Text(L.settings.agentSkills.removeName(srv.name), fontWeight = FontWeight.Bold) },
             text = { Text(L.claude.settings.claudeWillNoLongerBeAble, fontSize = 13.5.sp) },
             confirmButton = {
                 TextButton(onClick = {
@@ -1002,7 +1002,7 @@ private fun AddMcpDialog(
                 }
                 if (transport == "stdio") {
                     OutlinedTextField(command, { command = it }, label = { Text(L.claude.settings.commandAndArguments) }, placeholder = { Text("npx -y @modelcontextprotocol/server-filesystem /sdcard") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(pairs, { pairs = it }, label = { Text("Environment (KEY=value per line)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(pairs, { pairs = it }, label = { Text(L.settings.targets.environment) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 } else {
                     OutlinedTextField(url, { url = it.trim() }, label = { Text(L.common.url) }, singleLine = true,
                         readOnly = editDeviceId, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
@@ -1047,7 +1047,10 @@ private fun AddMcpDialog(
 private fun PluginsPage(deps: ClaudeSettingsDeps) {
     val data by deps.config.plugins.collectAsState()
     val ops by deps.config.pluginOps.collectAsState()
-    var tab by remember { mutableIntStateOf(0) }
+    val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target
+    var tab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(if (target?.row == "claude.settings.addAMarketplace") 2 else 0)
+    }
     var query by remember { mutableStateOf("") }
     var marketSource by remember { mutableStateOf("") }
     var addingMarket by remember { mutableStateOf<String?>(null) }
@@ -1173,7 +1176,7 @@ private fun PluginsPage(deps: ClaudeSettingsDeps) {
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    item(key = "count") { Hint(if (searching) L.claude.settings.searching else "${results.size} plugin(s)") }
+                    item(key = "count") { Hint(if (searching) L.claude.settings.searching else L.settings.targets.plugins(results.size)) }
                     items(results.size, key = { "a_" + results[it].key }) { i ->
                         val p = results[i]
                         val op = ops[p.key]
@@ -1211,7 +1214,7 @@ private fun PluginsPage(deps: ClaudeSettingsDeps) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(marketSource, { marketSource = it.trim() }, singleLine = true, placeholder = { Text("owner/repo") }, modifier = Modifier.weight(1f))
+                                OutlinedTextField(marketSource, { marketSource = it.trim() }, singleLine = true, placeholder = { Text(L.settings.targets.repo) }, modifier = Modifier.weight(1f))
                                 Spacer(Modifier.width(8.dp))
                                 val adding = addingMarket != null
                                 Button(onClick = {
@@ -1237,7 +1240,7 @@ private fun PluginsPage(deps: ClaudeSettingsDeps) {
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(m.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                                            Hint(listOfNotNull("${plugins.size} plugin${if (plugins.size == 1) "" else "s"}", listOfNotNull(m.repo, m.url, m.source).firstOrNull()).joinToString(" · "))
+                                            Hint(listOfNotNull(L.settings.targets.plugins(plugins.size), listOfNotNull(m.repo, m.url, m.source).firstOrNull()).joinToString(" · "))
                                         }
                                         Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) L.claude.settings.hidePlugins else L.claude.settings.showPlugins)
                                     }
@@ -1368,7 +1371,7 @@ private fun MemoryPage(deps: ClaudeSettingsDeps) {
                 value = text,
                 onValueChange = { text = it },
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                placeholder = { Text("# Instructions Claude follows in every chat\n- Prefer Kotlin coroutines\n- Run ./gradlew test before committing") },
+                placeholder = { Text(L.settings.targets.instructions) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp)
             )
             Spacer(Modifier.height(8.dp))
@@ -1422,7 +1425,7 @@ private fun MemoryPage(deps: ClaudeSettingsDeps) {
     noteToDelete?.let { name ->
         AlertDialog(
             onDismissRequest = { noteToDelete = null },
-            title = { Text("Delete $name?", fontWeight = FontWeight.Bold) },
+            title = { Text(L.settings.language.deleteTitle(name), fontWeight = FontWeight.Bold) },
             text = { Text(L.claude.settings.claudeForgetsWhatThisNoteSays, fontSize = 13.5.sp) },
             confirmButton = {
                 TextButton(onClick = {

@@ -8,8 +8,7 @@ import ai.antigem.theme.Palette
 import ai.antigem.theme.ThemeManager
 import ai.antigem.theme.label
 import ai.antigem.ui.settings.search.SearchableSetting
-import ai.antigem.ui.settings.search.LocalSettingsSearchNav
-import ai.antigem.ui.settings.search.searchTarget
+import ai.antigem.ui.settings.search.searchDependency
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -29,13 +28,12 @@ internal fun ThemeGallery(cardBg: Color) {
     Surface(shape = RoundedCornerShape(SettingsCorner), color = cardBg) {
         Column(Modifier.fillMaxWidth()) {
             // A search for a hidden choice leads to the switch that reveals it.
-            val target = LocalSettingsSearchNav.current?.target?.title
-            val reveal = !state.monet && target != null && target in listOf(L.settings.eta.palette, L.settings.eta.accent, L.settings.eta.black)
+            searchDependency(!state.monet, "settings.eta.monet", L.settings.eta.monet) {
+                it in setOf("settings.eta.palette", "settings.eta.accent", "settings.eta.black")
+            }
             SearchableSetting(SettingsSection.APPEARANCE, L.settings.eta.monet, keywords = "dynamic colors material you") {
-                Box(if (reveal && target != null) Modifier.searchTarget(SettingsSection.APPEARANCE, target) else Modifier) {
-                    SettingsSwitch(L.settings.eta.monet, state.monet,
+                SettingsSwitch(L.settings.eta.monet, state.monet,
                         { ThemeManager.update(state.copy(monet = it)) }, hint = ThemeManager.current.name)
-                }
             }
             if (state.monet) {
                 SearchableSetting(SettingsSection.APPEARANCE, L.settings.eta.palette, keywords = "monet tonal spot monochrome cmf") {

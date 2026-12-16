@@ -138,6 +138,9 @@ private fun OnAppResume(onResume: () -> Unit) {
 @Composable
 fun AgyCloudSettingsCard(modifier: Modifier = Modifier) {
     val enabled by AgyCloud.enabled.collectAsState()
+    ai.antigem.ui.settings.search.searchDependency(!enabled, "cloud.agyCloudUi.cloudAgents", L.cloud.agyCloudUi.cloudAgents) {
+        it.startsWith("cloud.agyCloudUi.")
+    }
     val projects by AgyCloud.projects.collectAsState()
     val loading by AgyCloud.loading.collectAsState()
     val cloudError by AgyCloud.error.collectAsState()

@@ -27,6 +27,7 @@ internal fun LegacyServersPage(
     onInstall: () -> Unit
 ) {
     if (PcConnect.active() != null) {
+        ai.antigem.ui.settings.search.missingSearchItem(true)
         LegacySettingsBody {
             ai.antigem.ui.pc.PcServersNotice(bg, border, onOpenConnectPc = { nav.open(SettingsSection.CONNECT_PC) })
         }
@@ -35,7 +36,7 @@ internal fun LegacyServersPage(
     val hub = vm.agyHubUrl.collectAsState(initial = null).value
     val bridge = vm.agyBridgeHttpUrl.collectAsState(initial = null).value
     var seed by remember(vm) { mutableStateOf<ServerDefaults?>(null) }
-    if (LocalSettingsPresented.current && seed == null) LaunchedEffect(vm) {
+    if (LocalSettingsReady.current && seed == null) LaunchedEffect(vm) {
         seed = withContext(Dispatchers.IO) { ServerDefaults(vm.authPreferences) }
     }
     val defaults = seed
@@ -70,6 +71,8 @@ internal fun LegacyTerminalPage(
     drafts: MutableMap<Long, ai.antigem.ui.settings.terminal.SshDraft>,
     visitId: Long,
     onOpenTerminal: () -> Unit,
+    chroot: Boolean?,
+    open: (SettingsSection) -> Unit,
     onOpenRuntime: () -> Unit
 ) {
     val useSsh = vm.useSshTerminal.collectAsState(initial = null).value
@@ -103,6 +106,7 @@ internal fun LegacyTerminalPage(
         onSaveSshSettings = vm::saveSshSettings,
         onSaveTerminalPreferences = vm::saveTerminalPreferences,
         onOpenLocalTerminal = onOpenTerminal,
+        chroot = chroot, open = open,
         onOpenRuntime = onOpenRuntime
     )
 }

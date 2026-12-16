@@ -95,6 +95,11 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
     val edgeHandleScale by prefs.floatingSwitcherEdgeHandleScale.collectAsState(initial = prefs.getFloatingSwitcherEdgeHandleScaleSync())
     val switcherScale by prefs.floatingSwitcherScale.collectAsState(initial = prefs.getFloatingSwitcherScaleSync())
     val isRightEdge = pillStyle.equals("RIGHT_EDGE", ignoreCase = true)
+    ai.antigem.ui.settings.search.searchDependency(true, "settings.switcherOverviewSettings.pillStyle",
+        L.settings.switcherOverviewSettings.pillStyle) {
+        (isRightEdge && it == "settings.dialog.collapsedIcon") ||
+            (!isRightEdge && it == "settings.switcherOverviewSettings.edgeHandleSize")
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SearchableSetting(
@@ -165,6 +170,17 @@ fun SwitcherPageOverviewOptions() {
     val twoFingerTap by prefs.pageOverviewTwoFingerTap.collectAsState(initial = prefs.getPageOverviewTwoFingerTapSync())
     val overviewPillScale by prefs.overviewPillScale.collectAsState(initial = prefs.getOverviewPillScaleSync())
     val overviewOn = mode == "SWITCHER" || mode == "OWN_PILL"
+    ai.antigem.ui.settings.search.searchDependency(!overviewOn, "settings.switcherOverviewSettings.pageOverview",
+        L.settings.switcherOverviewSettings.pageOverview) {
+        it in setOf("settings.switcherOverviewSettings.openItWith", "settings.switcherOverviewSettings.overviewLayout",
+            "settings.switcherOverviewSettings.keepScrollPosition", "settings.switcherOverviewSettings.twoFingerTap",
+            "settings.switcherOverviewSettings.overviewPillSize")
+    }
+    ai.antigem.ui.settings.search.searchDependency(mode == "SWITCHER", "settings.switcherOverviewSettings.openItWith",
+        L.settings.switcherOverviewSettings.openItWith) {
+        it in setOf("settings.switcherOverviewSettings.overviewPillSize", "settings.dialog.layoutOrientation",
+            "settings.dialog.autoCollapseTimeout")
+    }
     val saveMode: (String) -> Unit = { m -> scope.launch { prefs.savePageOverviewMode(m) } }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -332,6 +348,8 @@ fun SwitcherBehaviorAndLockOptions() {
                 onCheckedChange = { on -> scope.launch { prefs.saveFloatingSwitcherLongPressLock(on) } }
             )
         }
+        ai.antigem.ui.settings.search.searchDependency(!longPressLock, "settings.switcherOverviewSettings.longPressLock",
+            L.settings.switcherOverviewSettings.longPressLock) { it == "settings.switcherOverviewSettings.longPressLockDuration" }
         if (longPressLock) {
             Spacer(modifier = Modifier.height(10.dp))
             SearchableSetting(

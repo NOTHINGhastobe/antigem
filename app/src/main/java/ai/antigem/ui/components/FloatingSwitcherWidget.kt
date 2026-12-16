@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -132,6 +133,7 @@ fun FloatingSwitcherWidget(
     tapOpensOverview: Boolean = false, // a tap calls onOpenOverview instead of opening the icon panel
     positionLocked: Boolean = false, // dragging moves nothing (Settings → Appearance or the panel's lock button)
     onPositionLockedChange: ((Boolean) -> Unit)? = null, // null: no lock button in the open panel
+    settingsEdge: Boolean = false,
     edgeHandleStyle: Boolean = false, // true: slim vertical tab flush against the right screen edge (Mode 2b)
     edgeHandleScale: Float = 1f, // size multiplier for the right-edge tab & arrow (0.7..2.0, default 1.0)
     showLockButtonInPanel: Boolean = true, // true: show the lock button inside the expanded panel
@@ -156,6 +158,10 @@ fun FloatingSwitcherWidget(
     bottomAreaTopPx: () -> Float? = { null },
     modifier: Modifier = Modifier
 ) {
+    // Keep both switcher shortcuts in the empty outer gutters in Settings. A drag
+    // here only changes height. The saved horizontal position belongs to other panes.
+    val edge = settingsEdge || edgeHandleStyle
+    val leftEdge = settingsEdge && handleIconOverride != null
     // Every dp of the widget (pill, panel, icons, gaps) follows the chosen size; positions stay in px
     val baseDensity = LocalDensity.current
     val density = remember(baseDensity, scale) {
@@ -174,7 +180,7 @@ fun FloatingSwitcherWidget(
     // The collapsed pill's press ripple: its touch goes through the gesture handler, not a clickable, so it sends these
     val pillInteractionSource = remember { MutableInteractionSource() }
     val expandedHandleInteractionSource = remember { MutableInteractionSource() }
-    LaunchedEffect(edgeHandleStyle) { isExpanded = false }
+    LaunchedEffect(edge, settingsEdge) { isExpanded = false }
 
     // Position model:
     // - pillX/pillY = top-left of the COLLAPSED pill inside the container (this is what is persisted).
@@ -230,7 +236,7 @@ fun FloatingSwitcherWidget(
     val currentOnOpenOverview by rememberUpdatedState(onOpenOverview)
     val currentPositionLocked by rememberUpdatedState(positionLocked)
     val currentOnPositionLockedChange by rememberUpdatedState(onPositionLockedChange)
-    val currentEdgeHandleStyle by rememberUpdatedState(edgeHandleStyle)
+    val currentEdgeHandleStyle by rememberUpdatedState(edge)
     val currentLongPressLockEnabled by rememberUpdatedState(longPressLockEnabled)
     val currentLongPressLockMs by rememberUpdatedState(longPressLockMs)
     val currentSavedPosXRatio by rememberUpdatedState(savedPosXRatio)
@@ -299,7 +305,7 @@ fun FloatingSwitcherWidget(
         // Top-left of a widget of size w x h, positioned from the anchored corner of the pill, clamped on screen.
         fun widgetTopLeft(w: Int, h: Int): Pair<Float, Float> {
             if (currentEdgeHandleStyle) {
-                val x = maxXFor(w)
+                val x = if (leftEdge && !isExpanded) 0f else maxXFor(w)
                 val rawY = if (isExpanded) pillY + (collapsedSize.height - h) / 2f else pillY
                 return x to rawY.coerceIn(currentMinY, maxOf(currentMinY, maxYFor(h)))
             }
@@ -366,11 +372,11 @@ fun FloatingSwitcherWidget(
 
         // Restore from saved ratio on first layout, on rotation/resize, and when the saved value changes
         // externally (e.g. "Reset position" in settings). Re-applying our own saved value is a no-op.
-        LaunchedEffect(containerW, ratioH, savedPosXRatio, savedPosYRatio, collapsedSize, edgeHandleStyle) {
+        LaunchedEffect(containerW, ratioH, savedPosXRatio, savedPosYRatio, collapsedSize, edge, settingsEdge) {
             if (containerW > 0f && ratioH > 0f && !isDragging) {
                 val rangeX = (containerW - collapsedSize.width).coerceAtLeast(0f)
                 val rangeY = (ratioH - collapsedSize.height).coerceAtLeast(0f)
-                pillX = if (edgeHandleStyle) rangeX else savedPosXRatio.coerceIn(0f, 1f) * rangeX
+                pillX = if (edge) rangeX else savedPosXRatio.coerceIn(0f, 1f) * rangeX
                 pillY = savedPosYRatio.coerceIn(0f, 1f) * rangeY
                 if (!isExpanded) recomputeAnchors()
                 isPositionInitialized = true
@@ -472,7 +478,7 @@ fun FloatingSwitcherWidget(
                 }
                 val contentDesc = when (id) {
                     "chat" -> L.common.chat
-                    "ide" -> "IDE"
+                    "ide" -> L.settings.home.ide
                     "terminal" -> L.common.terminal
                     "browser" -> L.common.browser
                     "notes" -> L.common.notes
@@ -629,7 +635,29 @@ fun FloatingSwitcherWidget(
             CompositionLocalProvider(LocalDensity provides density) {
                 val backdrop = LocalNavigationGlass.current?.backdrop
                 val pillShape = if (isExpanded) RoundedCornerShape(24.dp) else CircleShape
-                if (edgeHandleStyle) {
+                if (settingsEdge && !isExpanded) {
+                    CompositionLocalProvider(LocalDensity provides baseDensity) {
+                        val label = if (tapOpensOverview) L.components.floatingSwitcherWidget.openPageOverview
+                            else L.components.floatingSwitcherWidget.expandSwitcher
+                        Box(
+                            Modifier.systemGestureExclusion().size(if (talkBackOn) 48.dp else 22.dp, 64.dp)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = label
+                                    onClick(label) {
+                                        if (tapOpensOverview) onOpenOverview() else expand()
+                                        true
+                                    }
+                                    customActions = listOf(CustomAccessibilityAction(L.common.back) { onNavigateBack(); true })
+                                },
+                            contentAlignment = if (leftEdge) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight
+                        ) {
+                            Box(Modifier.absolutePadding(left = 3.dp, right = 3.dp).size(5.dp, 44.dp)
+                                .clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = .72f))
+                                .indication(pillInteractionSource, ripple()))
+                        }
+                    }
+                } else if (edgeHandleStyle) {
                     // Mode 2(b): slim vertical tab tucked flush to the right screen edge.
                     val hs = edgeHandleScale.coerceIn(0.7f, 2f)
                     val edgeShape = AbsoluteRoundedCornerShape(topLeft = 12.dp * hs, bottomLeft = 12.dp * hs)

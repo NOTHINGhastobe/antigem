@@ -47,7 +47,11 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     fun folderTaken(name: String) = manager.extensions.any { it.folderName.equals(name.trim(), ignoreCase = true) }
     fun freeFolder(base: String) = generateSequence(2) { it + 1 }.map { "${base.take(60)}-$it" }.first { !folderTaken(it) }
-    var tab by remember { mutableIntStateOf(0) }
+    val row = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var tab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(if (row == "settings.webViewExtensions.repositories" ||
+            row?.startsWith("settings.pluginRepositoriesTab.") == true) 1 else 0)
+    }
     // ID of the plugin being zipped for download, and the plugin waiting for remove confirmation
     var exporting by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<BrowserExtension?>(null) }
@@ -64,7 +68,7 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
     }
     fun install(uri: Uri, name: String, updateId: String?, copy: Boolean, previousVersion: String?) = runOperation {
         val installed = manager.installArchive(uri, name, updateId, asNew = copy)
-        if (previousVersion != null) "Updated ${installed.folderName}: ${PluginVersions.label(previousVersion)} → ${PluginVersions.label(installed.version)}"
+        if (previousVersion != null) L.settings.targets.updated(installed.folderName, PluginVersions.label(previousVersion), PluginVersions.label(installed.version))
             else L.settings.webViewExtensions.installedFoldernameLabel(installed.folderName, PluginVersions.label(installed.version))
     }
     val picker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
@@ -169,7 +173,7 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
         onDismissRequest = { zip = null; conflict = null },
         title = { Text(L.settings.webViewExtensions.pluginAlreadyInstalled) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${existing.folderName} (${existing.name}) is already installed. Update it with this ZIP, or install the ZIP as a separate new plugin?")
+            Text(L.settings.targets.zipConflict(existing.folderName, existing.name))
             VersionChange(existing.version, zipVersion)
         } },
         confirmButton = { TextButton(onClick = {
@@ -186,13 +190,13 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
             repoUpdate = null
             runOperation {
                 val updated = PluginRepositories.install(repo, offered, extension.folderName, extension.id, shown = shown)
-                "Updated ${updated.folderName}: ${PluginVersions.label(extension.version)} → ${PluginVersions.label(updated.version)}"
+                L.settings.targets.updated(updated.folderName, PluginVersions.label(extension.version), PluginVersions.label(updated.version))
             }
         }, onDismiss = { repoUpdate = null })
     }
     removing?.let { extension -> AlertDialog(
         onDismissRequest = { removing = null },
-        title = { Text("Remove ${extension.folderName}?") },
+        title = { Text(L.settings.agentSkills.removeName(extension.folderName)) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when (extension.location) {
                 BrowserExtension.Location.BUNDLED -> L.settings.webViewExtensions.thisIsBuiltIntoTheApp

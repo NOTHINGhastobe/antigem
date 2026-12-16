@@ -110,6 +110,7 @@ fun ReaScreen(
             return@Column
         }
         if (!state.bootstrapInstalled) {
+            ai.antigem.ui.settings.search.missingSearchItem(true)
             InfoCard(L.settings.rea.installTheTerminalFirst, cardBg, cardBorder) {
                 Hint(L.settings.rea.reaInstallsIntoAntigemsTerminalInstall)
             }
@@ -595,7 +596,10 @@ private fun SwitchRow(title: String, text: String, checked: Boolean, enabled: Bo
 
 @Composable
 private fun ManualSetupCard(state: ReaManager.State, cardBg: Color, cardBorder: BorderStroke) {
-    var open by remember { mutableStateOf(false) }
+    val requested = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var open by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(requested == "settings.rea.setUpInTheTerminal")
+    }
     val repo = runCatching { ai.antigem.ui.browser.PluginRepositories.parse(state.source) }.getOrNull()
     val raw = "https://raw.githubusercontent.com/${repo?.slug ?: "antigem/antigem_plugins"}/${repo?.ref?.ifBlank { "main" } ?: "main"}/rea/skills/rea/scripts"
     // In the Ubuntu chroot the scripts run inside it, as root (AntiGem copies the files to /opt/antigem/share/antigem-rea)
@@ -641,8 +645,12 @@ private fun ManualSetupCard(state: ReaManager.State, cardBg: Color, cardBorder: 
 
 @Composable
 private fun RemoveCard(state: ReaManager.State, busy: Boolean, cardBg: Color, cardBorder: BorderStroke, onConfirm: (String) -> Unit) {
-    if (state.installed.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
+    val requested = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row == "settings.rea.removeRea2"
+    if (state.installed.isEmpty()) {
+        ai.antigem.ui.settings.search.missingSearchItem(requested && state.ready)
+        return
+    }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(requested) }
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
         Column(Modifier.searchableSetting(SettingsSection.REA, L.settings.rea.removeRea2, keywords = "uninstall delete container")
             .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

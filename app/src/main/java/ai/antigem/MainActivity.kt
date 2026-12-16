@@ -912,6 +912,7 @@ class MainActivity : ComponentActivity() {
                                     keepScroll = pageOverviewKeepScroll
                                 )
                                 ai.antigem.ui.components.FloatingSwitcherWidget(
+                                    settingsEdge = history.top.isSettings,
                                     currentViewMode = history.activeMode,
                                     orientation = floatingSwitcherOrientation,
                                     items = floatingSwitcherItems,
@@ -973,6 +974,7 @@ class MainActivity : ComponentActivity() {
                                 if (overviewPillEnabled) {
                                     val overviewPillScope = rememberCoroutineScope()
                                     ai.antigem.ui.components.FloatingSwitcherWidget(
+                                        settingsEdge = history.top.isSettings,
                                         currentViewMode = history.activeMode,
                                         orientation = floatingSwitcherOrientation,
                                         items = floatingSwitcherItems,

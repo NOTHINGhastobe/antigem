@@ -23,6 +23,7 @@ internal class SettingsIndexEntry(
     val kind: Kind,
     /** Where it is, e.g. "Agents › Chat alerts"; the page itself is not in it for [Kind.PAGE]. */
     val path: String,
+    val generatedRow: Int? = null,
 ) {
     enum class Kind { PAGE, SETTING, ITEM }
 }
@@ -47,7 +48,16 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
     private val items = entries.map { Item(it) }
     val size: Int get() = items.size
 
-    fun byId(id: String): SettingsIndexEntry? = items.firstOrNull { it.e.id == id }?.e
+    fun byId(id: String): SettingsIndexEntry? {
+        items.firstOrNull { it.e.id == id }?.let { return it.e }
+        // Recently opened rows from before the home split.
+        val owner = when (id.substringBefore('/')) {
+            "AGENTS" -> "NOTIFICATIONS"
+            "APPEARANCE" -> "CHAT_NAVIGATION"
+            else -> return null
+        }
+        return items.firstOrNull { it.e.id == owner + "/" + id.substringAfter('/') }?.e
+    }
 
     /** The best [limit] results for [query]: every word of it must match somewhere. */
     fun search(query: String, limit: Int = 80): List<SettingsHit> {

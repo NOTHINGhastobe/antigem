@@ -381,7 +381,20 @@ internal fun ServersSubScreen(
 
     // Settings shows the "Unsaved server settings" question when the user leaves; "Discard" leaves the page, so the
     // edits (this page's state) are dropped and the next visit starts from the saved values
-    LaunchedEffect(hasUnsavedChanges) { onUnsavedChanged(hasUnsavedChanges) }
+    androidx.compose.runtime.SideEffect { onUnsavedChanged(hasUnsavedChanges) }
+    ai.antigem.ui.settings.search.searchDependency(true, "settings.serversSettings.agentsRunOn",
+        L.settings.serversSettings.agentsRunOn) { row ->
+        when (row) {
+            "settings.serversSettings.portsOnTheServer", "settings.serversSettings.proxyAccessHeaderSecondLayer" -> !remote || tunnel
+            "settings.serversSettings.sshAccess", "settings.serversSettings.forgetHostKey",
+            "settings.serversSettings.advancedServerPathsAndPorts", "settings.serversSettings.portForwardsServerThisPhone" -> !remote
+            "settings.serversSettings.serverControl" -> !remote || !AuthPreferences.currentRemoteMode
+            "settings.serversSettings.agentPathsInTheUbuntuChroot", "common.ubuntuChroot" -> remote || !phoneChroot
+            "settings.serversSettings.agentPathsInAntigem", "settings.chrootSettingsScreens.installAntigemsEnvironment",
+            "settings.chrootSettingsScreens.deleteAllAppDataFactoryReset" -> remote || phoneChroot
+            else -> false
+        }
+    }
     DisposableEffect(Unit) { onDispose { onUnsavedChanged(false) } }
 
     val keyPicker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
@@ -698,7 +711,7 @@ internal fun ServersSubScreen(
                 Text(
                     when {
                         remote && tunnel -> L.settings.serversSettings.use127001With(BuildConfig.BRIDGE_PORT, BuildConfig.HUB_PORT)
-                        remote -> "Two addresses, e.g. https://bridge.example.com and https://hub.example.com behind nginx/Apache, or http://203.0.113.5:1234 and http://203.0.113.5:1235 straight to the ports."
+                        remote -> L.settings.targets.addressExample
                         else -> L.settings.serversSettings.whereThisPhonesBridgeAndHub
                     },
                     fontSize = 11.5.sp, color = subtle
@@ -725,7 +738,7 @@ internal fun ServersSubScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (remote && tunnel) L.settings.serversSettings.testHubAndTestBridgeWork
-                    else "https:// needs no port. Without https://, a missing port becomes ${BuildConfig.BRIDGE_PORT} (bridge) / ${BuildConfig.HUB_PORT} (hub).",
+                    else L.settings.targets.ports(BuildConfig.BRIDGE_PORT, BuildConfig.HUB_PORT),
                     fontSize = 11.sp, color = subtle
                 )
 

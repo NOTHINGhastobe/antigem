@@ -9,6 +9,14 @@ import ai.antigem.i18n.L
  */
 enum class SettingsSection(private val titleText: () -> String, private val subtitleText: () -> String) {
     MAIN({ L.common.settings }, { L.settings.dialog.configureYourAntigemExperience }),
+    CHAT_NAVIGATION({ L.settings.home.chat }, { L.settings.home.chatHint }),
+    NOTIFICATIONS({ L.components.appPermissions.notifications }, { L.settings.home.notificationsHint }),
+    CONNECTIONS({ L.cloud.agyCloudUi.connections }, { L.settings.home.connectionsHint }),
+    DEVICE_TOOLS({ L.settings.home.device }, { L.settings.home.deviceHint }),
+    EXTENSIONS({ L.settings.home.extensions }, { L.settings.home.extensionsHint }),
+    DATA_RECOVERY({ L.settings.home.data }, { L.settings.home.dataHint }),
+    ABOUT_HELP({ L.settings.home.about }, { L.settings.home.aboutHint }),
+    AGENT_SELECTION({ L.settings.home.selection }, { L.settings.home.selectionHint }),
     THEMES({ L.common.themes }, { L.settings.dialog.lightAndDarkModeAndThe }),
     LANGUAGE({ L.common.language }, { L.settings.dialog.theAppsLanguageYourOwnTranslations }),
     /** The texts of one language (which one: language ID). */
@@ -112,23 +120,32 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     }
 
     /** Canonical parent for breadcrumbs and fallback. MAIN is the root. */
-    val parent: SettingsSection get() = when (this) {
+    val parent: SettingsSection get() = parentFor(this == X11_DESKTOP && chrootRunsPhone())
+
+    internal fun parentFor(chroot: Boolean): SettingsSection = when (this) {
+        THEMES, PETS -> APPEARANCE
+        MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS -> CHAT_NAVIGATION
+        ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
+        SERVERS, CONNECT_PC, GITHUB -> CONNECTIONS
+        ADB_CONNECT, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, REA, ANDROID_DEV -> DEVICE_TOOLS
+        WEBVIEW_EXTENSIONS, SLASH_COMMANDS -> EXTENSIONS
+        FILE_PICKER, PROJECT_CHECKPOINTS, BACKUPS, DATA_PROTECTION -> DATA_RECOVERY
+        ABOUT, UPDATES, TROUBLESHOOT, DONATE -> ABOUT_HELP
+        TERMUX_SUPPORT -> TERMINAL
         AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
         CLAUDE_PAGE -> CLAUDE
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX
         DSH_PAGE -> DSH
         TERMUX_API -> TERMUX_SUPPORT
-        // with the Ubuntu chroot the X11 row is on the main page (Termux Support is Termux-only there)
-        X11_DESKTOP -> if (chrootRunsPhone()) MAIN else TERMUX_SUPPORT
+        X11_DESKTOP -> if (chroot) TERMINAL else TERMUX_SUPPORT
         REA_GROUPS -> REA
         UBUNTU_CHROOT -> SERVERS
-        GLOBAL_CONTEXT, AGENT_MEMORY, MESSAGE_QUEUE, EGM -> AGENTS
+        GLOBAL_CONTEXT, AGENT_MEMORY, EGM -> AGENTS
         AGENT_HISTORY -> AGENT_MEMORY
         CHANGELOG -> ABOUT
         LANGUAGE_TEXTS -> LANGUAGE
         PET_EDIT, PET_STORE -> PETS
-        FLOATING_PILLS -> APPEARANCE
         DIAGNOSTICS, DEV_LOGS, DEV_RUNTIME -> DEVELOPER
         else -> if (jarvisPage != null) JARVIS else MAIN
     }
@@ -149,13 +166,13 @@ private fun chrootRunsPhone(): Boolean =
 internal val SettingsSection.termuxOnly: Boolean get() = this in termuxOnlySections
 
 /** Canonical breadcrumbs for search. Back follows actual visits. Excludes MAIN. */
-internal fun SettingsSection.chain(): List<SettingsSection> {
+internal fun SettingsSection.chain(chroot: Boolean? = null): List<SettingsSection> {
     val path = mutableListOf<SettingsSection>()
     var next = this
     while (next != SettingsSection.MAIN) {
         check(next !in path) { "Cyclic Settings parent at $next" }
         path.add(next)
-        next = next.parent
+        next = if (chroot == null) next.parent else next.parentFor(chroot)
     }
     return path.asReversed()
 }

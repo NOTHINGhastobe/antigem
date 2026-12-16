@@ -136,9 +136,9 @@ fun ChrootRuntimeCard(
                             val f = found?.firstOrNull { it.path == inst.path }
                             when {
                                 f == null -> Unit
-                                f.running -> { Spacer(Modifier.width(6.dp)); ChrootTag("running", AppColors.success) }
+                                f.running -> { Spacer(Modifier.width(6.dp)); ChrootTag(L.common.running, AppColors.success) }
                                 f.mounted -> { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.mountedNothingRunning, AppColors.warning) }
-                                else -> { Spacer(Modifier.width(6.dp)); ChrootTag("stopped", AppColors.textSecondary) }
+                                else -> { Spacer(Modifier.width(6.dp)); ChrootTag(L.common.stopped, AppColors.textSecondary) }
                             }
                             if (inst.path == activePath && AuthPreferences(context).isChrootModeSync()) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.inUse, AppColors.info) }
                             if (inst.legacy) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.firstVersion, AppColors.warning) }
@@ -146,7 +146,7 @@ fun ChrootRuntimeCard(
                         Text("${inst.os} · ${inst.user}", fontSize = 11.5.sp, color = AppColors.textSecondary)
                         Text(inst.path, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary)
                     }
-                    TextButton(onClick = { onManage(inst.path) }) { Text("Manage ›", color = ClaudeTerracotta, fontSize = 12.5.sp) }
+                    TextButton(onClick = { onManage(inst.path) }) { Text(L.cloud.agyCloudUi.manage, color = ClaudeTerracotta, fontSize = 12.5.sp) }
                 }
                 HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
             }
@@ -172,10 +172,15 @@ fun TermuxRuntimeCard(cardBg: Color, cardBorder: BorderStroke, onInstall: () -> 
     // follows the installer: the card shows the result as soon as an install finishes
     val installerState by LocalEnvironmentManager.installerState.collectAsState()
     val installed = remember(installerState) { LocalEnvironmentManager.isTermuxInstalled(context) }
+    ai.antigem.ui.settings.search.missingSearchItem(
+        ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row ==
+            if (installed) "settings.chrootSettingsScreens.installAntigemsEnvironment"
+            else "settings.chrootSettingsScreens.deleteAllAppDataFactoryReset"
+    )
     LaunchedEffect(installerState) {
         if (installerState is ai.antigem.data.local.LocalInstallerState.Success) onInstalled()
     }
-    ChrootSection("AntiGem", if (installed) L.settings.chrootSettingsScreens.antigemsBuiltInLinuxEnvironmentIn
+    ChrootSection(L.settings.shell.antigem, if (installed) L.settings.chrootSettingsScreens.antigemsBuiltInLinuxEnvironmentIn
         else L.settings.chrootSettingsScreens.notInstalledAntigemsBuiltInLinux,
         Icons.Outlined.Terminal, AppColors.accentIndigo, cardBg, cardBorder) {
         if (!installed) {
@@ -226,6 +231,7 @@ fun ChrootManageScreen(
     var exitBehavior by remember { mutableStateOf(ChrootManager.exitBehavior(context)) }
 
     if (install == null) {
+        ai.antigem.ui.settings.search.missingSearchItem(true)
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Text(
                 if (installs.isEmpty()) L.settings.chrootSettingsScreens.noUbuntuChrootIsInstalled
@@ -402,7 +408,7 @@ fun ChrootManageScreen(
             mounted -> L.settings.chrootSettingsScreens.mountedNothingRunning2 to AppColors.warning
             else -> L.common.stopped to AppColors.textSecondary
         }
-        ChrootSection(install.name, "${install.os} · ${install.arch} · user ${install.user}" + if (install.uid >= 0) " (uid ${install.uid})" else "",
+        ChrootSection(install.name, L.settings.targets.runtime(install.os, install.arch, install.user, if (install.uid >= 0) L.settings.targets.uid(install.uid) else ""),
             Icons.Outlined.Memory, stateColor, cardBg, cardBorder) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stateText, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = stateColor, modifier = Modifier.weight(1f, fill = false))

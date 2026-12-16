@@ -42,7 +42,7 @@ import ai.antigem.ui.settings.search.searchableSetting
 @Composable
 fun ReaGroupsScreen(cardBg: Color, cardBorder: BorderStroke, onOpenRea: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         ReaManager.init(context)
         ReaManager.refresh()
     }
@@ -72,13 +72,13 @@ fun ReaGroupsScreen(cardBg: Color, cardBorder: BorderStroke, onOpenRea: () -> Un
             dialog = null
         }
         is GroupDialog.Delete -> ConfirmDialog(
-            "Delete ${d.group.name}?",
+            L.settings.language.deleteTitle(d.group.name),
             if (d.group.builtin) L.settings.reaGroups.reaServersThatUseThisGroup
             else L.settings.reaGroups.reaServersThatUseThisGroup2,
             L.common.delete, onDismiss = { dialog = null }
         ) { ReaManager.deleteGroup(d.group.id); dialog = null }
         is GroupDialog.Reset -> ConfirmDialog(
-            "Reset ${d.group.name}?", L.settings.reaGroups.itsNameDescriptionAndToolsGo, L.settings.reaGroups.reset, onDismiss = { dialog = null }
+            L.settings.targets.reset(d.group.name), L.settings.reaGroups.itsNameDescriptionAndToolsGo, L.settings.reaGroups.reset, onDismiss = { dialog = null }
         ) { ReaManager.resetGroup(d.group.id); dialog = null }
         GroupDialog.ResetAll -> ConfirmDialog(
             L.settings.reaGroups.resetAllGroups, L.settings.reaGroups.everyBuiltInGroupGoesBack, L.settings.reaGroups.resetAll, onDismiss = { dialog = null }
@@ -104,12 +104,14 @@ private fun GroupList(
     onOpenRea: () -> Unit
 ) {
     var showUngrouped by rememberSaveable { mutableStateOf(false) }
-    LazyColumn(
+    ai.antigem.ui.settings.search.SearchList(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        complete = state.ready,
+        keyFor = { if (it.row == "settings.reaGroups.resetAllGroupsToTheDefaults") "actions:reset" else "actions:header" }
     ) {
-        item {
+        item(key = "actions:header") {
             Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,7 +154,7 @@ private fun GroupList(
                 Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("In no group (${state.ungrouped.size})", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(L.settings.targets.ungrouped(state.ungrouped.size), fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             TextButton(onClick = { showUngrouped = !showUngrouped }) { Text(if (showUngrouped) L.common.hide else L.common.show, fontSize = 12.5.sp) }
                         }
                         Hint(L.settings.reaGroups.onlyServersThatShowAllTools)
@@ -162,7 +164,7 @@ private fun GroupList(
             if (showUngrouped) items(state.ungrouped, key = { "u:$it" }) { name -> UngroupedRow(name, state) }
         }
         if (state.defaultGroups.isNotEmpty()) {
-            item {
+            item(key = "actions:reset") {
                 TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA_GROUPS, L.settings.reaGroups.resetAllGroupsToTheDefaults, keywords = "restore default groups"),
                     onClick = { onDialog(GroupDialog.ResetAll) }) {
                     Text(L.settings.reaGroups.resetAllGroupsToTheDefaults, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
@@ -195,7 +197,7 @@ private fun GroupCard(
                     if (g.builtin) Pill(L.common.builtIn, MaterialTheme.colorScheme.primary) else Pill(L.settings.reaGroups.yours, QuotaGreen)
                 }
                 Text(
-                    "${g.tools.size} tools" + (tokens?.let { " · ≈${formatTokens(it)} tokens" } ?: "") + " · id ${g.id}",
+                    L.settings.targets.toolInfo(L.settings.targets.tools(g.tools.size) + (tokens?.let { L.settings.shell.toolCost(formatTokens(it)) } ?: ""), g.id),
                     fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
                 if (g.description.isNotBlank()) Text(g.description, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
@@ -278,7 +280,7 @@ private fun GroupEditor(
                         Column(Modifier.weight(1f)) {
                             Text(group.name, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "${group.tools.size} tools" + (tokens?.let { " · ≈${formatTokens(it)} tokens" } ?: "") + " · id ${group.id}",
+                                L.settings.targets.toolInfo(L.settings.targets.tools(group.tools.size) + (tokens?.let { L.settings.shell.toolCost(formatTokens(it)) } ?: ""), group.id),
                                 fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
                         }
@@ -346,8 +348,8 @@ private fun ToolRow(name: String, checked: Boolean, tool: ReaManager.Tool?, also
                 }
                 val meta = listOfNotNull(
                     tool?.takeIf { it.changes }?.let { L.settings.reaGroups.changesThings },
-                    tool?.required?.takeIf { it.isNotEmpty() }?.let { "needs ${it.joinToString(", ")}" },
-                    tool?.bytes?.takeIf { it > 0 }?.let { "≈${formatTokens(it / 4)} tokens" },
+                    tool?.required?.takeIf { it.isNotEmpty() }?.let { L.settings.targets.needs(it.joinToString(", ")) },
+                    tool?.bytes?.takeIf { it > 0 }?.let { L.settings.shell.tokens(formatTokens(it / 4)) },
                     alsoIn.takeIf { it.isNotEmpty() }?.let { L.settings.reaGroups.alsoInValue(it.joinToString(", ")) }
                 )
                 if (meta.isNotEmpty()) Text(meta.joinToString(" · "), fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))

@@ -4,6 +4,8 @@ import ai.antigem.ui.navigation.restoreRoute
 import ai.antigem.ui.navigation.saveRoute
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.SettingsSearchNav
+import ai.antigem.ui.settings.search.SearchTarget
+import ai.antigem.ui.settings.chain
 import android.os.Bundle
 import androidx.compose.runtime.*
 
@@ -30,7 +32,7 @@ internal class SettingsNavigation(
     private var delivered: SettingsLaunch? = null
     private var pendingLeave by mutableStateOf<(() -> Unit)?>(null)
     val confirmingLeave get() = pendingLeave != null
-    var serversUnsaved = false
+    var serversUnsaved by mutableStateOf(false)
 
     fun contains(id: Long) = pages.any { it.id == id }
 
@@ -72,16 +74,15 @@ internal class SettingsNavigation(
             if (!allowed(route.section)) unavailable()
             else {
                 serversUnsaved = false
-                search.target = null
+                search.clear()
                 action()
             }
         }
     }
 
     fun receive(request: SettingsLaunch) {
-        if (request === delivered) return
+        if (request === delivered || confirmingLeave) return
         delivered = request
-        if (confirmingLeave) return
         val route = request.route
         if (route == null || !allowed(route.section)) return unavailable()
         if (route == current) {
@@ -89,13 +90,15 @@ internal class SettingsNavigation(
             return
         }
         navigate(route) {
+            val resumeResults = searchOpen
             closeSearch()
             pages.add(SettingsVisit(next++, route))
+            if (resumeResults) resultId = visit.id
         }
     }
 
     fun openSearch() {
-        search.target = null
+        search.clear()
         search.backToResults = false
         resultId = null
         searchOpen = true
@@ -107,7 +110,7 @@ internal class SettingsNavigation(
     }
 
     fun openResult(route: SettingsRoute?, onOpened: () -> Unit) {
-        if (route == null || !allowed(route.section)) return unavailable()
+        if (!searchOpen || route == null || !allowed(route.section)) return unavailable()
         navigate(route) {
             val page = SettingsVisit(next++, route)
             pages.add(page)
@@ -125,7 +128,7 @@ internal class SettingsNavigation(
             else -> leave {
                 serversUnsaved = false
                 val removed = pages.removeAt(pages.lastIndex)
-                search.target = null
+                search.clear()
                 if (removed.id == resultId) {
                     resultId = null
                     search.backToResults = true
@@ -136,17 +139,47 @@ internal class SettingsNavigation(
         }
     }
 
+    fun missingEntity(id: Long) {
+        if (visit.id != id || searchOpen || confirmingLeave) return
+        val parent = SettingsRoute.of(current.section.parent)
+        if (!atRoot && pages[pages.lastIndex - 1].route == parent) back()
+        else {
+            search.clear()
+            pages[pages.lastIndex] = SettingsVisit(next++, parent)
+            if (resultId == id) resultId = visit.id
+        }
+        unavailable()
+    }
+
     fun invalidate() {
         if (allowed(current.section)) return
         keepEditing()
-        search.target = null
-        while (pages.size > 1 && !allowed(current.section)) pages.removeAt(pages.lastIndex)
-        if (!allowed(current.section)) pages[0] = SettingsVisit(next++, SettingsRoute.Home)
-        if (pages.none { it.id == resultId }) resultId = null
+        search.clear()
+        val fallback = current.section.chain().asReversed().firstOrNull(allowed)
+        while (pages.size > 1 && !allowed(current.section)) {
+            if (visit.id == resultId) {
+                search.backToResults = true
+                searchOpen = true
+                resultId = null
+            }
+            pages.removeAt(pages.lastIndex)
+        }
+        if (!allowed(current.section)) pages[0] = SettingsVisit(next++, fallback?.let { SettingsRoute.of(it) } ?: SettingsRoute.Home)
         unavailable()
     }
 
     fun save(): Bundle = Bundle().apply {
+        putBoolean("return", search.backToResults)
+        putLong("title", search.titleVisit ?: -1L)
+        search.target?.let {
+            putString("target", it.id)
+            putString("targetPage", it.page)
+            putString("targetTitle", it.title)
+            putString("targetRow", it.row)
+            putString("targetDependency", it.dependency)
+            putString("targetKeywords", it.keywords)
+            putInt("generatedRow", it.generatedRow ?: -1)
+        }
         putLong("next", next)
         putLong("result", resultId ?: -1)
         putLongArray("ids", pages.map { it.id }.toLongArray())
@@ -163,6 +196,16 @@ internal class SettingsNavigation(
         pages.addAll(recovered)
         next = snapshot.getLong("next")
         resultId = snapshot.getLong("result").takeIf { contains(it) }
+        search.backToResults = snapshot.getBoolean("return")
+        search.titleVisit = snapshot.getLong("title", -1L).takeIf { it == visit.id }
+        snapshot.getString("target")?.takeIf { visit.id == resultId }?.let {
+            search.target = SearchTarget(current.section, it, snapshot.getString("targetPage"),
+                snapshot.getString("targetTitle").orEmpty(), visit.id,
+                row = snapshot.getString("targetRow") ?: it.substringAfter('/'),
+                dependency = snapshot.getString("targetDependency"),
+                generatedRow = snapshot.getInt("generatedRow", -1).takeIf { index -> index >= 0 },
+                keywords = snapshot.getString("targetKeywords"))
+        }
         delivered = launch
     }
 }

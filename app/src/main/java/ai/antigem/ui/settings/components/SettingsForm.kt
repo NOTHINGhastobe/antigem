@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.dp
 
 /** Keep fields, launchers and effects in the visit. Only rendering belongs in a recyclable item. */
 internal class SettingsFormScope {
-    class Part(val key: String, val type: String, val titles: List<String>, val body: @Composable () -> Unit)
+    class Part(val key: String, val type: String, val keys: List<String>, val body: @Composable () -> Unit)
     val parts = mutableListOf<Part>()
 
-    fun part(key: String, type: String, vararg titles: String, body: @Composable () -> Unit) {
-        parts.add(Part(key, type, titles.toList(), body))
+    fun part(key: String, type: String, vararg keys: String, body: @Composable () -> Unit) {
+        parts.add(Part(key, type, keys.toList(), body))
     }
 }
 
@@ -31,11 +31,13 @@ internal fun SettingsForm(
     build: SettingsFormScope.() -> Unit
 ) {
     val parts = SettingsFormScope().apply(build).parts
-    val target = LocalSettingsSearchNav.current?.target
-    val index = if (target == null) -1 else parts.indexOfFirst { target.title in it.titles }
+    val nav = LocalSettingsSearchNav.current
+    val target = nav?.target
+    val index = if (target == null) -1 else parts.indexOfFirst { target.row in it.keys }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceAtLeast(0))
-    LaunchedEffect(target?.token, index) {
+    if (nav != null && target != null && ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(target, index) {
         if (index >= 0) state.scrollToItem(index)
+        else if (nav.target == target) nav.missing(target)
     }
     Column(Modifier.fillMaxSize()) {
         SettingsList(Modifier.weight(1f), state) {

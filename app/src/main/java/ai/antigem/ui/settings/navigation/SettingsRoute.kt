@@ -24,7 +24,8 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
         is Claude -> L.settings.dialog.claudeCodeTitle(page.title)
         is OpenCode -> L.settings.shell.agentPage(section.title, page.title)
         is Codex -> L.settings.shell.agentPage(section.title, page.title)
-        is Dsh -> page.title
+        is Dsh -> L.settings.shell.agentPage(section.title, page.title)
+        is Pet -> PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }?.displayName ?: section.title
         else -> section.title
     }
 

@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**8.1 implemented · [awaiting phone test](#2026-12-16--81--settings-shell-and-shared-components).** The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**[8.2 implemented](#2026-12-16--82--home-search-and-navigation) · awaiting authorized verification.** The user approved continuing after the 8.1 home captures. Stop before 8.3. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 awaiting phone test | Partial 8.0B main-window coverage. N09 fix and 8.1 uncompiled and untested |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented | 8.2 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 
 ## Phase log
 
@@ -740,6 +740,83 @@ User-authorized ADB run on OnePlus CPH2487, Android 16 (API 36), portrait 1240 �
 5. Repeat in floating where supported. Interrupt a push, cancel a predictive gesture, rotate and revisit during a live update. Check that only one surface responds, no service action repeats and the same draft returns. Record N12 and N18 gaps separately.
 
 **User result** — Awaiting feedback. The user waived the 8.0B retest gate only. Next action is the authorized 8.1 phone comparison, then [8.2](08-settings/foundation.md#82--home-search-and-navigation).
+
+### 2026-12-16 · 8.1 · Settings home screenshots
+
+User-requested ADB screenshots on the physical OnePlus CPH2487, 1240 × 2772, dark theme, main window. AntiGem Dev `ai.antidev` 2.0.9-beta.7 was already open to Settings. Last package update 20:41:51 local time. Exact source revision unknown.
+
+- [Expanded](../../output/eta-ui/settings-qj9zne/expanded.png) and [scrolled](../../output/eta-ui/settings-qj9zne/scrolled.png) captures show the title moving from the start to the center. Content softens behind the pinned controls through the status area. Scrolling back restored the expanded header.
+- At rest the button circles are indistinct against black. The floating sparkle control overlaps the Themes chevron. Home still uses the pre-8.2 groups. No settings changed. These captures cover only home scroll, leaving the rest of the 8.1 checklist and N09 open.
+
+### 2026-12-16 · 8.2 · Home comparison
+
+Compared both 8.1 OnePlus captures with `docs/readme/screens/settings.webp`, `docs/resources/settings_preferences.jpg` and the pinned Eta Settings screenshot. Restore distinct theme-based icon colors and shorter labels. Keep the collapsing title and glass. Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, supplies the group rhythm and small titles in `ui/screens/settings/SettingsScreen.kt`, the body and summary hierarchy in `components/AgentModelPicker.kt`, capture behavior in `components/ScaffoldPage.kt` and the coordinated search spring in `components/pane/ConversationPaneChrome.kt`. Adapt for wrapping text, AntiGem tiles, the header search origin and individually keyed rows. No verification commands.
+
+### 2026-12-16 · 8.2 · Destinations and search migration
+
+- `SettingsHome` and `SettingsDirectories` replace the long menu. The new section identifiers are CHAT_NAVIGATION, NOTIFICATIONS, AGENT_SELECTION, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY and ABOUT_HELP. The old sections still accept direct entry. `SettingsSection` defines the canonical parent tree. `ChatSettingsContent` binds each actual destination. The switcher uses an edge grip in Settings, keeping its normal position outside the page.
+- `AppearanceSubScreen` now links to Themes and Pets. Its message controls moved once to `chat/ChatNavigationPage.kt`, with the existing Jump and Header editors still in the compatibility file for 8.4. `AgentsSettingsPage` owns selection and Apply. Alert and vibration tags moved from AGENTS to NOTIFICATIONS in `ChatAlertsSettings` and `notifications/NotificationsPage.kt`. `TerminalPage` links to Termux Support or X11. Directory links have no row tags. Search recents translate previous static IDs for the two split sections.
+- The host hands presentation, recents, loading and result return to `search/`. Search navigation uses visit IDs, generated keys and dynamic entity IDs. `SearchList` counts lazy intervals from the actual filtered declarations. Form parts reference stable keys. No device or compiler evidence. Remaining work in this slice covers conditional disclosures, access changes, focus and final handoff.
+
+### 2026-12-16 · 8.2 · Home, search and navigation
+
+**Source changes only, both window hosts.** The user approved proceeding after the main-window 8.1 captures. No compilation, builds, tests, lint, Gradle tasks, installs, ADB, emulator or verification commands. No post-change screenshot. The earlier N09 fix, wider 8.0B and 8.1 cases, and previous verification gaps remain open. No timing or device sign-off.
+
+**Home and routing**
+
+| Destination | Ownership and access |
+| --- | --- |
+| MAIN | `home/SettingsHome.kt`, `SettingsRows.kt` and `components/SettingsCards.kt` show Personalize, AI, Workspace and App. Only unlocked users see Developer options. No service status or runtime queries in the home list. |
+| APPEARANCE, CHAT_NAVIGATION, NOTIFICATIONS | Themes and Pets link from Appearance. Chat links to Floating pills, Message queue and STEM, and owns the original message, jump, header and URL controls. Notifications uses the original AgentNotifier and ChatCompletionMonitor setters. The Appearance sample is decorative and uses the current base scheme. |
+| AGENTS, AGENT_SELECTION, EXTENSIONS | Enabled agent pages use their own routes and logos. Selection keeps its existing confirmation and restart. The shared links replace `GlobalContextEntryRow`, `AgentMemoryEntryRow`, `EgmEntryRow` and the old queue summary. Extensions links to commands, plugins and individual MCP editors. Typed pages keep their agent enums. |
+| TERMINAL, CONNECTIONS, DEVICE_TOOLS | Terminal links to Termux Support or X11. The phone runtime still controls the Termux-only notice. Servers retains the PC notice and dirty editor guard. Connections links to Servers, PC and GitHub. Device tools retains the Android development ABI gate and links to ADB, automation, REA and Network. |
+| DATA_RECOVERY, ABOUT_HELP | Files, local-only Backups, Checkpoints and Protection keep their existing storage and destructive guards. About retains the unlock gesture, with links to Updates, Changelog, Troubleshoot and conditional Donate. |
+| Direct entries and returns | `navigation/SettingsNavigation.kt` keeps a local root and actual visits. `SettingsAvailability.kt`, `SettingsRoute.kt`, `SettingsSection.kt`, `JarvisMcp` and `JarvisAppGuide` share route metadata and access checks. Missing entities can fall back to their parent. Existing window history, visits, direct-launch boundaries and service callbacks remain in place. |
+
+**Adaptations.** In addition to the pinned GPLv3 sources in the comparison above, used Eta’s `ui/app/AgentAppShell.kt` and `ui/components/TopBarButtons.kt` for action geometry. Preserve the existing Miuix collapse, capture and motion. Use 12 dp gutters, 32 dp tinted tiles, 20 dp symbols, 16/21 sp medium titles, 13/18 sp supporting copy, a 4 dp text gap and inset separators. AntiGem lets labels wrap. The palette sample disappears on narrow layouts or at increased font scale. In the main window `MainActivity` requests the Settings-only edge grip from `FloatingSwitcherWidget`. The optional overview grip uses the opposite edge. Normal icon, size and horizontal position are retained outside Settings.
+
+**Search and guards.** `SettingsScreen` delegates to `SearchPresentation`, `SettingsSearchField`, `SettingsSearchSession`, `SettingsSearchScreen` and `SettingsResultRow`. The field reveals from the trailing edge with Eta’s 0.88 / 360 spring. Index creation waits for settlement. Matching runs off the UI thread. The generated index remains authoritative. Names, localized paths, language versions, runtime, PC and agent availability feed results. The result list stays detached during pending reads. Last selection, editor selection and lazy offsets are scoped to the visit. A new search replaces the old one. Recent-item writes follow successful navigation. Jarvis result values and switches still use existing actions.
+
+`SearchTargets`, `SettingsSearchApi`, `SearchList` and `SettingsForm` use generated IDs, agent pages, entity IDs and visit tokens. Language, pet, plugin, REA group and troubleshooting lists account for conditional items. Agent marketplace, plugin repository and skills tabs, manual setup and removal disclosures open without running their actions. Examples of hidden destinations include Monet, SSH, launcher style, message grouping, queue, vibration and notification options, pet speech and overlay, switcher layout, cloud, server mode and Jarvis voice. The final mounted static control is matched within the page using its localized accessor and tag metadata. A manual interaction or navigation can cancel a pending jump. Placement and settlement govern the tint and focus. Search result selection, Manage, Back, Done and new launches pass through the server leave guard. Credentials remain out of saved route state. Text changes use `en.json` and `L`, including counts, prompts, descriptions, search feedback and encountered legacy strings.
+
+**Remaining risks.** The code has not been compiled or exercised. Confirm the generated index, translated collisions within one page, async availability and the actual focus target for legacy controls. Non-saveable legacy editor state on deep suspension still needs the owning feature migration. Existing jump and header dialogs remain in `SettingsDialog.kt` for 8.4. Retain the broader localization audit for 8.12. Cold and prepared entry, repeated search, motion, frame deadlines, memory and accessibility are unmeasured.
+
+**Phone checklist when authorized**
+
+1. N04 and N12. Compare the same expanded and scrolled positions on AntiGem Dev. Check the four groups, short copy, Aa sample, edge grip, optional overview, switches and chevrons. Return through Teams and the same open drawer. Repeat with large text, long translations, RTL, split screen, both glass paths and zero motion.
+2. N08. From a scrolled Terminal SSH draft open Search during entry. Type immediately, change the cursor and select text. Visit a deep result and a child. Back should return to the child’s caller, then the same focused result and offsets, then the original header, draft and scroll. Repeat with keyboard, TalkBack, Clear, Escape, recents and a new search.
+3. N05–N08. Try both MCP labels, an unavailable agent, languages, pets, a removed server, plugin marketplaces, a hidden switch, hardware restrictions and the PC notice. Check that no setting toggles itself. From an unsaved Servers edit try search, Manage, a new link and Close Settings. Cancel the guard and confirm the draft remains.
+4. N06, N07, N12 and N18. Repeat direct Terminal, Network and Pet entries, foreground changes, repeated callbacks, interrupted slides, rotation and predictive cancellation in both supported windows. Include N09’s empty chat, draft, attachment and saved-chat controls from the earlier ledger.
+
+**Next action.** Await explicit authorization for verification. Phase 8.3 has not begun.
+
+### 2026-12-16 · 8.2 · Theme & appearance card
+
+The user requested a more prominent first destination. `home/AppearanceCard.kt` replaces the Aa row with a separate card above Personalize. The whole card opens APPEARANCE and has one button action. The localized mode follows the resolved app theme, including System. `SettingsHome.kt` keeps the original lazy key. `SettingsRows.kt` no longer needs a preview slot. Navigation-only cards use the existing section search result.
+
+Adapted the container-aware, theme-colored drawing in `ThemeModePreview` and `ThemeModeIllustration` from Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt), GPLv3. AntiGem uses an original static sun and cloud or crescent and stars over hills. Brushes and paths use Compose’s drawing cache. No image loading, animation, new preference or service. Mirror the art in RTL and omit it on narrow layouts or at larger scales.
+
+No verification commands or phone capture. In the 8.2 checklist, replace the Aa comparison with the following checks.
+
+1. Compare Light, Dark and System with classic and Monet colors. Check the landscape, mode text and scroll under the existing header.
+2. Tap both the text and illustration. Expect the same Appearance page and a single TalkBack action. Return to the same position.
+3. Try RTL, a long translation, a narrow floating window and large text. Check wrapping and that the artwork gives way to labels.
+
+Phase 8.3 remains untouched.
+
+### 2026-12-16 · 8.2 · Header flash during page changes
+
+The user reported a brief circle behind Back and Search when opening a child from the top of Settings. Losing input ownership switched the outgoing header to the filled, outlined fallback while it was still visible. `components/SettingsScaffold.kt` keeps the header style tied to the effects preference and window capability. Active ownership still gates backdrop capture, overlays and input. Scroll thresholds, title collapse and page motion are unchanged.
+
+Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, in `ui/components/ScaffoldPage.kt`, `AdaptiveTopAppBar.kt` and `TopBarButtons.kt`. Eta keeps the same button component when the page backdrop is absent.
+
+Source change only. No verification commands. On a future authorized phone run, open a child at the top, return and reverse a partial push. Neither icon should gain a circle during the slide. Repeat while scrolled to check the existing glass and with effects off to check the solid fallback.
+
+### 2026-12-16 · 8.2 · Main Settings icon comparison
+
+At the user’s request, `SettingsHome.kt` opts out of the tinted icon backgrounds for its four groups. `SettingsRows.kt` and `SettingsCards.kt` keep the 32 dp slot and 20 dp colored symbol. Compared the unboxed marks in Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt) with its grouped Settings cards. Nested lists retain the tinted tiles.
+
+No verification commands. Phone comparison pending in light and dark modes.
 
 ### Entry template
 

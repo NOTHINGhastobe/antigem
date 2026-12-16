@@ -1,6 +1,13 @@
 package ai.antigem.ui.settings.search
 
 import androidx.compose.material3.MaterialTheme
+import ai.antigem.i18n.L
+import android.widget.Toast
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import ai.antigem.ui.settings.components.LocalSearchInset
 import ai.antigem.ui.settings.LocalSettingsReady
 import ai.antigem.ui.settings.SettingsSection
 import androidx.compose.animation.core.Animatable
@@ -10,7 +17,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +35,7 @@ import ai.antigem.ui.components.talkBackFocusMark
  * A row is found by search when it has `Modifier.searchableSetting(…)` or sits in `SearchableSetting(…) { … }`:
  *
  *     SettingSwitchRow(title = L.x.lockThePills, …, modifier = Modifier.searchableSetting(SettingsSection.APPEARANCE, L.x.lockThePills))
- *     SearchableSetting(SettingsSection.AGENTS, L.x.vibrate, hint = L.x.vibrateHint, keywords = "buzz haptic") { VibrateRow(…) }
+ *     SearchableSetting(SettingsSection.NOTIFICATIONS, L.x.vibrate, hint = L.x.vibrateHint, keywords = "buzz haptic") { VibrateRow(…) }
  *
  * The generateSettingsIndex build task reads these calls from the sources and writes the search index
  * (GeneratedSettingsIndex), so the arguments must be plain: `SettingsSection.X`, `L.a.b.c` texts (no function texts
@@ -38,36 +44,9 @@ import ai.antigem.ui.components.talkBackFocusMark
  * shows, a switch for true/false ones). At run time the call only makes the row the target of a search result:
  * the page scrolls to it and it flashes.
  *
- * Things that aren't in the sources (a theme's name, a pet) use `Modifier.searchTarget(section, title)`: the same
+ * Dynamic rows use `Modifier.searchTarget(section, title, entity)`: the same
  * scroll and flash, nothing for the index.
  */
-
-/** The row a search result opened: [title] on [section] scrolls into view and flashes once it is shown. */
-internal class SearchTarget(val section: SettingsSection, val title: String, val token: Long)
-
-/** Only the current Settings page receives its presentation's search target. */
-internal val LocalSettingsSearchNav = compositionLocalOf<SettingsSearchNav?> { null }
-
-internal class SettingsSearchNav {
-    /** Snapshot state: rows read it while composing, and only the matching one reacts. */
-    var target by mutableStateOf<SearchTarget?>(null)
-
-    fun consume(token: Long) {
-        if (target?.token == token) target = null
-    }
-
-    /** Set by Settings when Back on a result's page goes back to the results; the search screen reads it once. */
-    var backToResults = false
-
-    fun takeBackToResults(): Boolean = backToResults.also { backToResults = false }
-
-    /** TalkBack names (see talkBackFocusMark): the row a result opened, and a page's title in the top bar. */
-    companion object {
-        const val TARGET_MARK = "settings-search-target"
-        const val SEARCH_MARK = "settings-search-button"
-        const val PAGE_TITLE_MARK = "settings-page-title"
-    }
-}
 
 /** This row in the search index (read at build time) and the target of its search result. */
 @Suppress("UNUSED_PARAMETER")
@@ -78,7 +57,7 @@ fun Modifier.searchableSetting(
     keywords: String? = null,
     page: String? = null,
     jarvis: String? = null,
-): Modifier = searchTarget(section, title)
+): Modifier = searchTarget(section, title, page = page, keywords = keywords)
 
 /** [content] (a row that takes no modifier) in the search index, like [searchableSetting]. */
 @Suppress("UNUSED_PARAMETER")
@@ -92,51 +71,52 @@ fun SearchableSetting(
     jarvis: String? = null,
     content: @Composable () -> Unit,
 ) {
-    Box(Modifier.searchTarget(section, title)) { content() }
+    Box(Modifier.searchTarget(section, title, page = page, keywords = keywords)) { content() }
 }
 
-/** Scrolls to this row and flashes it when a search result points at [title] on [section] (nothing for the index). */
-fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier = composed {
+/** A lazy owner resolves the stable key first. Only its mounted, placed control
+ * on this agent page can receive focus or consume the request. */
+fun Modifier.searchTarget(section: SettingsSection, title: String, entity: String? = null, page: String? = null, keywords: String? = null): Modifier = composed {
     val nav = LocalSettingsSearchNav.current
     val t = nav?.target
-    if (nav == null || t == null || t.section != section || t.title != title) {
-        Modifier
-    } else {
-        val requester = remember { BringIntoViewRequester() }
-        val flash = remember { Animatable(0f) }
-        // the row's height, from its last draw (a plain holder: drawing must not change state)
-        val height = remember { floatArrayOf(0f) }
-        val talkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
-        val view = androidx.compose.ui.platform.LocalView.current
-        val accent = MaterialTheme.colorScheme.primary
-        if (LocalSettingsReady.current) LaunchedEffect(t.token) {
-            androidx.compose.runtime.withFrameNanos { }
-            // the row with some room above and below, close to the middle instead of at an edge
-            val h = height[0]
-            runCatching { requester.bringIntoView(Rect(0f, -h * 1.5f, 1f, h * 2.5f)) }
-            // TalkBack: the flash isn't seen, so TalkBack is put on the row (it reads it out, and the next swipe goes on
-            // from there); if that can't be done, the row's name is said as before
-            if (talkBackOn) {
-                androidx.compose.runtime.withFrameNanos { }
-                @Suppress("DEPRECATION")
-                if (!ai.antigem.ui.components.moveTalkBackFocus(view, SettingsSearchNav.TARGET_MARK)) view.announceForAccessibility(title)
-            }
-            flash.animateTo(1f, tween(220))
-            flash.animateTo(0f, tween(380))
-            nav.consume(t.token)
+    if (nav == null || t == null || t.section != section || t.page != page ||
+        (if (entity != null) t.id != entity else t.id.startsWith("lang:") || t.id.startsWith("mcp:") || !t.matches(title, keywords))
+    ) return@composed Modifier
+
+    val requester = remember { BringIntoViewRequester() }
+    val focus = remember { FocusRequester() }
+    val flash = remember(t.token) { Animatable(0f) }
+    var height by remember(t.token) { mutableStateOf(0) }
+    val speak = ai.antigem.ui.components.rememberTalkBackOn()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val inset = LocalSearchInset.current
+    val gap = with(LocalDensity.current) { 12.dp.toPx() }
+    val accent = MaterialTheme.colorScheme.primary
+    if (LocalSettingsReady.current && height > 0) LaunchedEffect(t) {
+        androidx.compose.runtime.withFrameNanos { }
+        if (nav.target != t) return@LaunchedEffect
+        // Focus a descendant when it has a keyboard action. A static card may only have semantics.
+        if (!speak) focus.requestFocus()
+        requester.bringIntoView(Rect(0f, -inset() - gap, 1f, minOf(height.toFloat(), view.height * .45f) + gap))
+        androidx.compose.runtime.withFrameNanos { }
+        if (nav.target != t) return@LaunchedEffect
+        if (speak) {
+            @Suppress("DEPRECATION")
+            if (!ai.antigem.ui.components.moveTalkBackFocus(view, SettingsSearchNav.TARGET_MARK))
+                view.announceForAccessibility(title)
         }
-        Modifier
-            .bringIntoViewRequester(requester)
-            .then(if (talkBackOn) Modifier.talkBackFocusMark(SettingsSearchNav.TARGET_MARK) else Modifier)
-            .drawWithContent {
-                height[0] = size.height
-                drawContent()
-                if (flash.value > 0f) {
-                    drawRoundRect(
-                        accent.copy(alpha = 0.22f * flash.value),
-                        cornerRadius = CornerRadius(14.dp.toPx())
-                    )
-                }
-            }
+        t.dependency?.let { Toast.makeText(view.context, L.settings.targets.requires(it), Toast.LENGTH_SHORT).show() }
+        flash.animateTo(1f, tween(220))
+        flash.animateTo(0f, tween(380))
+        nav.consume(t.token)
     }
+    Modifier.onGloballyPositioned { height = it.size.height }
+        .focusRequester(focus).bringIntoViewRequester(requester)
+        .talkBackFocusMark(SettingsSearchNav.TARGET_MARK)
+        .drawWithContent {
+            drawContent()
+            if (flash.value > 0f) drawRoundRect(
+                accent.copy(alpha = .22f * flash.value), cornerRadius = CornerRadius(14.dp.toPx())
+            )
+        }
 }

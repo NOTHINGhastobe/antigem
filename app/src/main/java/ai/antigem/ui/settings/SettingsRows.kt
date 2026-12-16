@@ -47,10 +47,12 @@ fun SettingsRowList(
     }
 }
 
-internal fun LazyListScope.navigationGroup(group: String, rows: List<SettingsRowItem>, color: Color) {
+internal fun LazyListScope.navigationGroup(
+    group: String, rows: List<SettingsRowItem>, color: Color, showIconBackground: Boolean = true
+) {
     itemsIndexed(rows, key = { index, row -> "nav:$group:${row.id ?: index}" },
         contentType = { _, _ -> "navigation" }) { index, item ->
-        SettingsRow(item, index, rows.size, color)
+        SettingsRow(item, index, rows.size, color, showIconBackground)
         if (rows.size == 1) Spacer(Modifier.height(SettingsGap))
     }
 }
@@ -62,25 +64,29 @@ fun SettingsRowGroup(items: List<SettingsRowItem>, cardBg: Color) {
 }
 
 @Composable
-private fun SettingsRow(item: SettingsRowItem, index: Int, count: Int, color: Color) {
+private fun SettingsRow(
+    item: SettingsRowItem, index: Int, count: Int, color: Color, showIconBackground: Boolean = true
+) {
+    val scheme = MaterialTheme.colorScheme
     SettingsCardRow(index, count, color, separatorStart = 60.dp) {
         Row(
             Modifier.fillMaxWidth().settingsFocusRing().clickable(role = Role.Button, onClick = item.onClick)
-                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = if (item.value.isNullOrBlank()) 12.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingsTile(item.tint, item.icon)
-            Column(Modifier.weight(1f)) {
-                Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface)
+            SettingsTile(item.tint.takeIf { showIconBackground }, item.icon)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.title, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Medium, color = scheme.onSurface)
                 item.value?.takeIf(String::isNotBlank)?.let {
-                    Text(it, fontSize = 13.sp, lineHeight = 18.sp,
-                        color = item.valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(it, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp,
+                        color = item.valueColor ?: scheme.onSurfaceVariant)
                 }
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                tint = scheme.onSurfaceVariant.copy(alpha = .72f))
         }
     }
 }

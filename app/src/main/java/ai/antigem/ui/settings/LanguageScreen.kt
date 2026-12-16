@@ -145,7 +145,7 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
     var details by remember { mutableStateOf<LanguageDetails?>(null) }
     var sending by remember { mutableStateOf<LanguageManager.Info?>(null) }
     var ready by remember { mutableStateOf<LanguageManager.Language?>(null) }
-    var query by remember { mutableStateOf("") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
 
     suspend fun refresh() {
         withContext(Dispatchers.IO) { runCatching { LanguageManager.refreshList() } }
@@ -295,7 +295,16 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
     }
 
     val listState = rememberLazyListState()
-    SettingsList(state = listState, spacing = 10.dp) {
+    ai.antigem.ui.settings.search.SearchList(state = listState, spacing = 10.dp, complete = !loading, keyFor = { t ->
+        when (t.row) {
+            "settings.language.appLanguage" -> "head"
+            "settings.language.newLanguage", "settings.language.importLanguage" -> "actions"
+            "settings.language.getMore" -> "community"
+            "settings.language.aiReplies" -> "ai"
+            "settings.language.translateWithAi" -> "translate"
+            else -> t.id
+        }
+    }) {
         item(key = "head", contentType = "head") {
             SearchableSetting(
                 SettingsSection.LANGUAGE, L.settings.language.appLanguage, hint = L.settings.language.appLanguageAbout, keywords = "translation locale english",
@@ -329,7 +338,7 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
                 onCopy = { copyJson(info) },
                 onSend = { sending = info },
                 onDelete = { deleting = info },
-                modifier = Modifier.animateItem().searchTarget(SettingsSection.LANGUAGE, info.name)
+                modifier = Modifier.animateItem().searchTarget(SettingsSection.LANGUAGE, info.name, "lang:${info.id}")
             )
         }
         item(key = "actions", contentType = "actions") {
@@ -946,7 +955,7 @@ private fun LanguageDetailsSheet(
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$percent%", fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = if (complete) success else primary)
+                        Text(L.settings.shell.percent(percent), fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = if (complete) success else primary)
                         Spacer(Modifier.width(10.dp))
                         Text(
                             L.settings.languageTexts.progress(translated, total) + if (outdated > 0) "  ·  " + L.settings.language.outdatedCount(outdated) else "",
@@ -1436,7 +1445,7 @@ private object TextSaver {
  * status, part of the app or a search. Built-in languages and English are read-only (duplicate to change).
  */
 @Composable
-fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
+fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var src by remember { mutableStateOf<LanguageManager.Source?>(null) }
     var lang by remember(id) { mutableStateOf<LanguageManager.Language?>(null) }
@@ -1447,6 +1456,7 @@ fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
             val s = LanguageManager.source()
             val l = LanguageManager.load(id)
             src = s; lang = l; base = l
+            if (l == null) withContext(Dispatchers.Main) { onGone() }
         }
     }
     DisposableEffect(id) {
@@ -1462,9 +1472,9 @@ fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
     }
     val editable = !l.readOnly
     val english = l.id == LanguageManager.ENGLISH
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(if (editable) TextFilter.MISSING else TextFilter.ALL) }
-    var area by remember { mutableStateOf<String?>(null) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (editable) TextFilter.MISSING else TextFilter.ALL) }
+    var area by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var areaMenu by remember { mutableStateOf(false) }
     val areas = remember(s) { s.keys.groupingBy { it.substringBefore('.') }.eachCount() }
     val rows = remember(s, b, query, filter, area) {
@@ -1550,7 +1560,7 @@ fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
                         AppDropdownMenu(expanded = areaMenu, onDismissRequest = { areaMenu = false }) {
                             DropdownMenuItem(text = { Text(L.settings.languageTexts.allParts) }, onClick = { area = null; areaMenu = false })
                             areas.forEach { (a, n) ->
-                                DropdownMenuItem(text = { Text("$a  ·  $n") }, onClick = { area = a; areaMenu = false; base = lang })
+                                DropdownMenuItem(text = { Text(L.settings.targets.phraseCount(a, n)) }, onClick = { area = a; areaMenu = false; base = lang })
                             }
                         }
                     }

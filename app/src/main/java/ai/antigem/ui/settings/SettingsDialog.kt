@@ -386,15 +386,7 @@ internal fun AppearanceSubScreen(
     cardBorder: BorderStroke,
     onSetChatFontScale: (Float) -> Unit,
     onApplyAppFontScale: (Float) -> Unit,
-    onOpenFloatingPills: () -> Unit,
-    chatHeaderItems: List<String>,
-    onSetChatHeaderItems: (List<String>) -> Unit,
-    groupAgentSteps: Boolean,
-    onToggleGroupAgentSteps: (Boolean) -> Unit,
-    groupStepsMin: Int,
-    onSetGroupStepsMin: (Int) -> Unit,
-    showMessageStats: Boolean,
-    onToggleShowMessageStats: (Boolean) -> Unit
+    open: (SettingsSection) -> Unit
 ) {
     val appFontScale = ai.antigem.theme.LocalAppFontScale.current
     var pendingAppFontScale by rememberSaveable(appFontScale) { mutableFloatStateOf(appFontScale) }
@@ -402,10 +394,14 @@ internal fun AppearanceSubScreen(
     val linkPrefs = remember(context) { AuthPreferences(context) }
     val linkScope = rememberCoroutineScope()
     SettingsForm {
-        part("theme", "palette", L.settings.eta.monet, L.settings.eta.palette, L.settings.eta.accent, L.settings.eta.black) {
+        part("appearance-links", "links") {
+            ai.antigem.ui.settings.home.DirectoryLinks(
+                SettingsSection.THEMES to Icons.Outlined.Palette, SettingsSection.PETS to Icons.Outlined.Pets, open = open)
+        }
+        part("theme", "palette", "settings.eta.monet", "settings.eta.palette", "settings.eta.accent", "settings.eta.black") {
             ThemeGallery(cardBg)
         }
-        part("app", "slider", L.settings.dialog.appTextSize) {
+        part("app", "slider", "settings.dialog.appTextSize") {
             // its shown title has the size in it: search knows it by the plain one
             Column(Modifier.searchableSetting(
                 SettingsSection.APPEARANCE, L.settings.dialog.appTextSize, hint = L.settings.dialog.settingsListsMenusAndDialogsChat,
@@ -486,12 +482,12 @@ internal fun AppearanceSubScreen(
                 }
             }
         }
-        part("chat", "slider", L.settings.dialog.chatTextSize) {
+        part("chat", "slider", "settings.dialog.chatTextSize") {
             // Font Scaling Section
             Row(
                 modifier = Modifier.searchableSetting(
                     SettingsSection.APPEARANCE, L.settings.dialog.chatTextSize, hint = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
-                    keywords = "font zoom scale message bigger smaller", jarvis = "chat_font_scale"
+                    keywords = "font zoom scale messages bigger smaller", jarvis = "chat_font_scale"
                 ).fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -637,184 +633,10 @@ internal fun AppearanceSubScreen(
                 }
             }
         }
-        part("steps", "switch", L.settings.dialog.groupAgentSteps, L.settings.dialog.foldAfterStepsInARow) {
-            SettingsCardRow(color = cardBg) {
-                SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.groupAgentSteps,
-                    hint = L.settings.dialog.runsOfThinkingAndToolCalls, keywords = "fold collapse tool calls pill", jarvis = "group_agent_steps") {
-                    SettingsSwitch(L.settings.dialog.groupAgentSteps, groupAgentSteps, onToggleGroupAgentSteps,
-                        hint = L.settings.dialog.runsOfThinkingAndToolCalls)
-                }
-                if (groupAgentSteps) {
-                    SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.foldAfterStepsInARow,
-                        keywords = "group agent minimum pill", jarvis = "group_steps_min") {
-                        SettingsChoice(L.settings.dialog.foldAfterStepsInARow, groupStepsMin,
-                            (0..6).map { it to L.settings.shell.minimumSteps(it) }, onSetGroupStepsMin)
-                    }
-                }
-            }
-        }
-        part("stats", "switch", L.settings.dialog.showMessageStats) {
-            SettingsCardRow(color = cardBg) {
-                SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.showMessageStats,
-                    hint = L.settings.dialog.tokenCountsCachePercentageAndTime, keywords = "tokens usage time", jarvis = "show_message_stats") {
-                    SettingsSwitch(L.settings.dialog.showMessageStats, showMessageStats, onToggleShowMessageStats,
-                        hint = L.settings.dialog.tokenCountsCachePercentageAndTime)
-                }
-            }
-        }
-        part("cost", "switch", L.settings.dialog.showReplyCost) {
-            SettingsCardRow(color = cardBg) {
-                SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.showReplyCost,
-                    hint = L.settings.dialog.whatEachReplyCostWhenTheAgent, keywords = "price money dollars reply") {
-                    SettingsSwitch(L.settings.dialog.showReplyCost, ai.antigem.data.preferences.ReplyCostSetting.show.homeValue(),
-                        { ai.antigem.data.preferences.ReplyCostSetting.set(it) }, hint = L.settings.dialog.whatEachReplyCostWhenTheAgent)
-                }
-            }
-        }
-        part("modern", "choices", L.settings.modern.title, L.settings.eta.effects, L.settings.modern.picker, L.settings.modern.filterIcons, L.settings.modern.markers, L.settings.modern.art) {
+        part("modern", "choices", "settings.modern.title", "settings.eta.effects", "settings.modern.picker", "settings.modern.filterIcons", "settings.modern.markers", "settings.modern.art") {
             ModernUiCard(cardBg)
         }
-        part("jump", "navigation", L.settings.dialog.jumpToBottomButton) {
-            // Jump-to-bottom button: single compact row opening its customization dialog
-            JumpButtonSettingRow(cardBg = cardBg, cardBorder = cardBorder)
-        }
-        part("header", "icons", L.settings.dialog.chatHeaderIcons) {
-            // Chat Header Icons Card: shortcut buttons in the chat's top bar, next to the project
-            ChatHeaderIconsCard(
-                items = chatHeaderItems,
-                cardBg = cardBg,
-                cardBorder = cardBorder,
-                onSetItems = onSetChatHeaderItems
-            )
-        }
-        part("navigation", "navigation") {
-            // Navigation Pills subsection entry (floating switcher, right-edge handle, page overview, lock & order)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = cardBg,
-                border = cardBorder,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.Button, onClick = onOpenFloatingPills)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Widgets,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = L.settings.dialog.navigationPills,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.navigationPillsSubtitle,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                    )
-                }
-            }
-        }
-        part("links", "choice", L.settings.dialog.chatLinksOpenIn) {
-            val chatLinkOpenMode by linkPrefs.chatLinkOpenMode.collectAsState(initial = null)
-            Surface(
-                shape = RoundedCornerShape(SettingsCorner),
-                color = cardBg,
-                border = cardBorder,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .searchableSetting(
-                            SettingsSection.APPEARANCE,
-                            L.settings.dialog.chatLinksOpenIn,
-                            hint = L.settings.dialog.chatLinksOpenInHint,
-                            keywords = "browser url localhost link default"
-                        )
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = L.settings.dialog.chatLinksOpenIn,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = L.settings.dialog.chatLinksOpenInHint,
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            "ASK" to L.settings.dialog.chatLinksAsk,
-                            "IN_APP" to L.settings.dialog.chatLinksInApp,
-                            "EXTERNAL" to L.settings.dialog.chatLinksExternal
-                        ).forEach { (mode, label) ->
-                            val isSel = chatLinkOpenMode?.equals(mode, ignoreCase = true) == true
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .selectable(selected = isSel, role = Role.RadioButton) {
-                                        linkScope.launch { linkPrefs.saveChatLinkOpenMode(mode) }
-                                    },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                                )
-                            ) {
-                                Box(modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        part("launcher", "launcher", L.settings.dialog.separateTerminalAppIcon, L.settings.dialog.launcherIconNameStyle) {
+        part("launcher", "launcher", "settings.dialog.separateTerminalAppIcon", "settings.dialog.launcherIconNameStyle") {
             LauncherSettings(cardBg, cardBorder, linkPrefs, linkScope)
         }
     }
@@ -841,6 +663,10 @@ private fun LauncherSettings(
         return
     }
     var isTerminalLauncherEnabled by remember(loaded) { mutableStateOf(loaded.first) }
+    ai.antigem.ui.settings.search.searchDependency(!isTerminalLauncherEnabled,
+        "settings.dialog.separateTerminalAppIcon", L.settings.dialog.separateTerminalAppIcon) {
+        it == "settings.dialog.launcherIconNameStyle"
+    }
     var terminalLauncherStyle by remember(loaded) { mutableStateOf(loaded.second) }
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -1545,7 +1371,7 @@ internal fun FloatingPillsSubScreen(
 
 /** Compact single-row entry in Appearance settings that opens the jump-to-bottom button customization dialog. */
 @Composable
-private fun JumpButtonSettingRow(
+internal fun JumpButtonSettingRow(
     cardBg: Color,
     cardBorder: BorderStroke
 ) {
@@ -1572,7 +1398,7 @@ private fun JumpButtonSettingRow(
         border = cardBorder,
         modifier = Modifier
             .searchableSetting(
-                SettingsSection.APPEARANCE,
+                SettingsSection.CHAT_NAVIGATION,
                 L.settings.dialog.jumpToBottomButton,
                 hint = L.settings.dialog.jumpToBottomButtonHint,
                 keywords = "scroll bottom arrow opacity fade position left right center gap height"
@@ -2033,7 +1859,7 @@ private fun JumpSliderControl(
 
 /** Picks which shortcut icons the chat's top bar shows (none is fine) and their order, like the floating switcher. */
 @Composable
-private fun ChatHeaderIconsCard(
+internal fun ChatHeaderIconsCard(
     items: List<String>,
     cardBg: Color,
     cardBorder: BorderStroke,
@@ -2044,7 +1870,7 @@ private fun ChatHeaderIconsCard(
         color = cardBg,
         border = cardBorder,
         modifier = Modifier.searchableSetting(
-            SettingsSection.APPEARANCE, L.settings.dialog.chatHeaderIcons, hint = L.settings.dialog.shortcutButtonsInTheChatsTop,
+            SettingsSection.CHAT_NAVIGATION, L.settings.dialog.chatHeaderIcons, hint = L.settings.dialog.shortcutButtonsInTheChatsTop,
             keywords = "top bar toolbar buttons shortcuts"
         ).fillMaxWidth()
     ) {
@@ -2193,6 +2019,9 @@ internal fun McpSubScreen(
     onOpenReaGroups: () -> Unit = {}
 ) {
     var showDialog by remember { mutableStateOf(false) }
+    val wantedServer = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.id
+    ai.antigem.ui.settings.search.missingSearchItem(!isLoading && wantedServer?.startsWith("mcp:") == true &&
+        mcpServers.none { "mcp:${it.name}" == wantedServer })
     var chooseWebViewExtension by remember { mutableStateOf(false) }
     var showReaDialog by remember { mutableStateOf(false) }
     var showCascadeCatalogDialog by remember { mutableStateOf(false) }
@@ -2651,7 +2480,7 @@ internal fun McpSubScreen(
 
             Card(
                 // a server opened from Settings search
-                modifier = Modifier.searchTarget(SettingsSection.MCP, server.name).fillMaxWidth(),
+                modifier = Modifier.searchTarget(SettingsSection.MCP, server.name, "mcp:${server.name}").fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = cardBg),
                 border = cardBorder

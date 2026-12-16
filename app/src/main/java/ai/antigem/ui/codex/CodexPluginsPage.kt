@@ -140,7 +140,10 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
     var data by remember { mutableStateOf<CxPluginData?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var tab by remember { mutableIntStateOf(0) }
+    val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target
+    var tab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(if (target?.row == "codex.plugins.addAMarketplace") 2 else 0)
+    }
     var query by remember { mutableStateOf("") }
     var marketSource by remember { mutableStateOf("") }
     var addingMarket by remember { mutableStateOf(false) }
@@ -218,8 +221,8 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
             if (tab == 2 && i >= 0) listState.animateScrollToItem((if (error != null) 1 else 0) + d.loadErrors.size + 2 + i)
             scrollToMarket = null
         }
-        LazyColumn(
-            Modifier.fillMaxSize(), state = listState,
+        ai.antigem.ui.settings.search.SearchList(
+            Modifier.fillMaxSize(), state = listState, keyFor = { "add" },
             contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (error != null) item(key = "error") { Text(error!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
@@ -244,7 +247,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                             }
                         }) {
                             OutlinedButton(onClick = {
-                                run(p.id, "uninstall", "plugin/uninstall", buildJsonObject { put("pluginId", p.id) }) { "${p.title} uninstalled" }
+                                run(p.id, "uninstall", "plugin/uninstall", buildJsonObject { put("pluginId", p.id) }) { L.settings.targets.uninstalled(p.title) }
                             }, enabled = ops[p.id] == null) { Text(L.common.uninstall, fontSize = 12.sp, color = QuotaRed) }
                         }
                     }
@@ -253,7 +256,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                     item(key = "search") {
                         OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text(L.codex.plugins.searchAvailablecountPlugins(available.size)) }, modifier = Modifier.fillMaxWidth())
                     }
-                    item(key = "count") { Hint("${results.size} plugin(s)") }
+                    item(key = "count") { Hint(L.settings.targets.plugins(results.size)) }
                     items(results.size, key = { "a_" + results[it].id }) { i ->
                         val p = results[i]
                         PluginCard(p, ops[p.id]) {
@@ -279,7 +282,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(marketSource, { marketSource = it.trim() }, singleLine = true, placeholder = { Text("owner/repo") }, modifier = Modifier.weight(1f), enabled = !addingMarket)
+                                OutlinedTextField(marketSource, { marketSource = it.trim() }, singleLine = true, placeholder = { Text(L.settings.targets.repo) }, modifier = Modifier.weight(1f), enabled = !addingMarket)
                                 Spacer(Modifier.width(8.dp))
                                 Button(onClick = {
                                     addingMarket = true
@@ -324,7 +327,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(m.title, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                                            Hint("${m.plugins.size} plugin(s)" + (if (builtIn) L.codex.plugins.builtIntoCodex else "") + (if (m.title != m.name) " · ${m.name}" else ""))
+                                            Hint(L.settings.targets.plugins(m.plugins.size) + (if (builtIn) L.codex.plugins.builtIntoCodex else "") + (if (m.title != m.name) " · ${m.name}" else ""))
                                         }
                                         Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (open) L.codex.plugins.hidePlugins else L.codex.plugins.showPlugins)
                                     }
@@ -337,7 +340,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                             }
                                         }) { Icon(Icons.Outlined.Refresh, L.codex.plugins.updateCatalog) }
                                         if (!builtIn) IconButton(onClick = {
-                                            run("m:" + m.name, "remove", "marketplace/remove", buildJsonObject { put("marketplaceName", m.name) }) { "${m.title} removed" }
+                                            run("m:" + m.name, "remove", "marketplace/remove", buildJsonObject { put("marketplaceName", m.name) }) { L.settings.targets.removed(m.title) }
                                         }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = QuotaRed.copy(alpha = 0.8f)) }
                                     }
                                 }

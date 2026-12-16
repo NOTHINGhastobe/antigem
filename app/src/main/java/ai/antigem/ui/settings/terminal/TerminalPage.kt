@@ -9,6 +9,8 @@ import ai.antigem.ui.settings.search.SearchableSetting
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -31,6 +33,8 @@ internal fun TerminalPage(
     onSaveSshSettings: (String, Int, String, String) -> Unit,
     onSaveTerminalPreferences: (Int, String, Int, String) -> Unit,
     onOpenLocalTerminal: () -> Unit,
+    chroot: Boolean?,
+    open: (SettingsSection) -> Unit,
     onOpenRuntime: () -> Unit
 ) {
     val context = LocalContext.current
@@ -45,6 +49,11 @@ internal fun TerminalPage(
     var extraKeys by remember { mutableStateOf(false) }
     if (extraKeys && LocalSettingsPresented.current) ExtraKeysEditorDialog { extraKeys = false }
 
+    ai.antigem.ui.settings.search.searchDependency(!useSshTerminal || remote,
+        "settings.dialog.useTerminalViaSsh", L.settings.dialog.useTerminalViaSsh) {
+        it in setOf("settings.dialog.sshHost", "common.port", "common.user", "settings.dialog.password",
+            "settings.dialog.testSshConnection", "settings.dialog.saveSshSettings")
+    }
     val buffers = listOf(1000, 5000, 10000, 20000, 50000).map {
         it to L.settings.shell.thousands(it / 1000)
     } + (100000 to L.settings.dialog.unlimited)
@@ -60,7 +69,7 @@ internal fun TerminalPage(
             }
         }
     }) else null) {
-        part("connection", "switch", L.settings.dialog.useTerminalViaSsh) {
+        part("connection", "switch", "settings.dialog.useTerminalViaSsh") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.useTerminalViaSsh, keywords = "remote shell termux sshd") {
                     if (remote) {
@@ -78,17 +87,17 @@ internal fun TerminalPage(
             }
         }
         if (useSshTerminal && !remote) {
-            part("ssh", "editor", L.settings.dialog.sshHost, L.common.port, L.common.user, L.settings.dialog.password,
-                L.settings.dialog.testSshConnection, L.settings.dialog.saveSshSettings) {
+            part("ssh", "editor", "settings.dialog.sshHost", "common.port", "common.user", "settings.dialog.password",
+                "settings.dialog.testSshConnection", "settings.dialog.saveSshSettings") {
                 SshFields(ssh, scope)
             }
         }
-        part("heading", "label", L.settings.dialog.terminalCustomization) {
+        part("heading", "label", "settings.dialog.terminalCustomization") {
             SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.terminalCustomization, keywords = "appearance look style") {
                 SettingsGroupLabel(L.settings.dialog.terminalCustomization)
             }
         }
-        part("size", "slider", L.settings.dialog.fontSize) {
+        part("size", "slider", "settings.dialog.fontSize") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.fontSize, keywords = "text zoom bigger smaller") {
                     Box(Modifier.padding(16.dp)) {
@@ -98,8 +107,8 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("font", "preview", L.settings.dialog.terminalFont) { fontRow() }
-        part("cursor", "choice", L.settings.dialog.cursorStyle) {
+        part("font", "preview", "settings.dialog.terminalFont") { fontRow() }
+        part("cursor", "choice", "settings.dialog.cursorStyle") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.cursorStyle, keywords = "caret block underline bar") {
                     SettingsChoice(L.settings.dialog.cursorStyle, cursor, listOf(
@@ -109,7 +118,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("buffer", "choice", L.settings.dialog.scrollbackBuffer) {
+        part("buffer", "choice", "settings.dialog.scrollbackBuffer") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.scrollbackBuffer, keywords = "history lines rows") {
                     SettingsChoice(L.settings.dialog.scrollbackBuffer, buffer.coerceAtMost(100000), buffers) {
@@ -119,7 +128,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("pill", "switch", L.settings.dialog.floatingSessionPill) {
+        part("pill", "switch", "settings.dialog.floatingSessionPill") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.floatingSessionPill, hint = L.settings.dialog.theSessionNameAtTheTop, keywords = "tab name label") {
                     val enabled by prefs.terminalSessionPillEnabled.collectAsState(initial = null)
@@ -129,7 +138,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("theme", "switch", L.settings.dialog.terminalUseAppTheme) {
+        part("theme", "switch", "settings.dialog.terminalUseAppTheme") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.terminalUseAppTheme,
                     hint = L.settings.dialog.terminalUseAppThemeHint, keywords = "colors colours black termux original background palette") {
@@ -138,7 +147,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("area", "choice", L.settings.dialog.drawerSwipeArea) {
+        part("area", "choice", "settings.dialog.drawerSwipeArea") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.drawerSwipeArea,
                     hint = L.settings.dialog.withGestureNavigationASwipeFrom, keywords = "gesture edge sessions back") {
@@ -155,7 +164,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("hint", "switch", L.settings.dialog.showDrawerSwipeHint) {
+        part("hint", "switch", "settings.dialog.showDrawerSwipeHint") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.showDrawerSwipeHint,
                     hint = L.settings.dialog.showDrawerSwipeHintDesc, keywords = "gesture edge indicator bar marker") {
@@ -166,7 +175,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("keys", "link", L.settings.extraKeys.extraKeysAndShortcuts) {
+        part("keys", "link", "settings.extraKeys.extraKeysAndShortcuts") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.extraKeys.extraKeysAndShortcuts,
                     hint = L.settings.extraKeys.theKeysAboveTheKeyboardAnd, keywords = "keyboard ctrl esc toolbar") {
@@ -177,7 +186,7 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("input", "switch", L.settings.dialog.characterBasedInput) {
+        part("input", "switch", "settings.dialog.characterBasedInput") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.characterBasedInput,
                     hint = L.settings.dialog.forKeyboardsThatMisbehaveInThe, keywords = "keyboard ime typing") {
@@ -188,7 +197,12 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("launch", "action", L.settings.dialog.launchTerminalNow) {
+        if (chroot != null) part("integration", "link") {
+            ai.antigem.ui.settings.home.DirectoryLinks(
+                if (chroot) SettingsSection.X11_DESKTOP to Icons.Outlined.DesktopWindows
+                else SettingsSection.TERMUX_SUPPORT to Icons.Outlined.Cable, open = open)
+        }
+        part("launch", "action", "settings.dialog.launchTerminalNow") {
             SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.launchTerminalNow) {
                 Button(onClick = onOpenLocalTerminal, modifier = Modifier.fillMaxWidth()) {
                     Text(L.settings.dialog.launchTerminalNow)

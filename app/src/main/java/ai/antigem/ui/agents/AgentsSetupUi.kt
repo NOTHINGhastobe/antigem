@@ -68,6 +68,7 @@ import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 private data class AgentOption(val agent: AgentKind, val title: String, val description: String)
 
@@ -84,7 +85,7 @@ private val AGENT_OPTIONS get() = listOf(
     ),
     AgentOption(
         AgentKind.OPENCODE,
-        "OpenCode",
+        L.drawer.chatHistoryDrawer.opencode,
         L.agents.setupUi.openSourceCodingAgent200Providers
     ),
     AgentOption(
@@ -138,6 +139,14 @@ fun AgentSelector(selected: Set<AgentKind>, onSelect: (Set<AgentKind>) -> Unit, 
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AGENT_OPTIONS.forEach { option ->
+            val target = when (option.agent) {
+                AgentKind.AGY -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.antigravity, keywords = "enable disable")
+                AgentKind.CLAUDE -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.claudeCode, keywords = "enable disable")
+                AgentKind.OPENCODE -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.drawer.chatHistoryDrawer.opencode, keywords = "enable disable")
+                AgentKind.CODEX -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.codex, keywords = "enable disable")
+                AgentKind.DSH -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.deepseekHarness, keywords = "enable disable")
+                AgentKind.LOCAL -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.onDevice, keywords = "enable disable")
+            }
             val isOn = option.agent in selected
             val accent = option.agent.accent()
             val blocked = unavailable(option.agent)?.takeIf { !isOn }
@@ -152,7 +161,7 @@ fun AgentSelector(selected: Set<AgentKind>, onSelect: (Set<AgentKind>) -> Unit, 
                 shape = RoundedCornerShape(16.dp),
                 color = if (isOn) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
                 border = BorderStroke(if (isOn) 1.5.dp else 1.dp, if (isOn) accent.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                modifier = Modifier.fillMaxWidth().semantics {
+                modifier = target.fillMaxWidth().semantics {
                     this.role = Role.Checkbox
                     toggleableState = ToggleableState(isOn)
                 }
@@ -160,8 +169,8 @@ fun AgentSelector(selected: Set<AgentKind>, onSelect: (Set<AgentKind>) -> Unit, 
                 Row(Modifier.padding(14.dp).alpha(if (blocked != null) 0.5f else 1f), verticalAlignment = Alignment.CenterVertically) {
                     AgentMark(option.agent, size = 40.dp)
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(option.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(option.title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
                         Text(blocked?.label ?: option.description, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f))
                     }
                     Spacer(Modifier.width(10.dp))
@@ -197,12 +206,8 @@ fun AgentsSettingsPage(
     isApplying: Boolean,
     onApply: (Set<AgentKind>) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenGlobalContext: (() -> Unit)? = null,
-    onOpenAgentMemory: (() -> Unit)? = null,
-    onOpenQueue: (() -> Unit)? = null,
-    onOpenEgm: (() -> Unit)? = null
 ) {
-    var selected by remember(enabled) { mutableStateOf(enabled) }
+    var selected by androidx.compose.runtime.saveable.rememberSaveable(enabled) { mutableStateOf(HashSet(enabled)) }
     var confirm by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)) {
         Text(
@@ -212,90 +217,28 @@ fun AgentsSettingsPage(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
         )
         Spacer(Modifier.height(14.dp))
-        AgentSelector(selected, { selected = it })
+        AgentSelector(selected, { selected = HashSet(it) })
         Spacer(Modifier.height(18.dp))
         Button(
             onClick = { confirm = true },
             enabled = selected != enabled && !isApplying,
             shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(vertical = 12.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().searchableSetting(
+                SettingsSection.AGENT_SELECTION, L.agents.setupUi.applyAndRestartApp, keywords = "enable disable agents")
         ) {
             if (isApplying) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
                 Spacer(Modifier.width(10.dp))
                 Text(L.common.restarting)
             } else {
-                Text(if (selected == enabled) L.agents.setupUi.noChanges else L.agents.setupUi.applyAndRestartApp, fontWeight = FontWeight.SemiBold)
+                Text(L.agents.setupUi.applyAndRestartApp, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (onOpenGlobalContext != null) {
-            Spacer(Modifier.height(24.dp))
-            ai.antigem.ui.settings.GlobalContextEntryRow(onClick = onOpenGlobalContext)
+        if (selected == enabled && !isApplying) {
+            Text(L.agents.setupUi.noChanges, Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (onOpenAgentMemory != null) {
-            Spacer(Modifier.height(12.dp))
-            ai.antigem.ui.settings.AgentMemoryEntryRow(onClick = onOpenAgentMemory)
-        }
-        if (onOpenEgm != null) {
-            Spacer(Modifier.height(12.dp))
-            ai.antigem.ui.settings.EgmEntryRow(onClick = onOpenEgm)
-        }
-        Spacer(Modifier.height(12.dp))
-        if (onOpenQueue != null) {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
-            val settings by ai.antigem.ui.chat.ChatViewModelHolder.get(app).messageQueue.settings.collectAsState()
-            Surface(onClick = onOpenQueue, shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(L.queue.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(when {
-                            !settings.enabled -> L.settings.agentMemory.off
-                            settings.automatic -> L.queue.auto + " · " + L.queue.seconds(settings.delaySeconds)
-                            else -> L.queue.manual
-                        }, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        val vibrateOnDone by ai.antigem.data.agent.ChatCompletionMonitor.vibrate.collectAsState()
-        val vibrateNeedsYou by ai.antigem.data.attention.AgentNotifier.vibrateNeedsYou.collectAsState()
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column {
-                SearchableSetting(
-                    SettingsSection.AGENTS, L.agents.setupUi.vibrateWhenAChatFinishes, hint = L.agents.setupUi.oneLightBuzzWhenAChat,
-                    keywords = "buzz haptic done", jarvis = "vibrate_when_chat_done"
-                ) {
-                    AgentSwitchRow(
-                        L.agents.setupUi.vibrateWhenAChatFinishes, L.agents.setupUi.oneLightBuzzWhenAChat,
-                        vibrateOnDone, { ai.antigem.data.agent.ChatCompletionMonitor.setVibrate(it) }
-                    )
-                }
-                SearchableSetting(
-                    SettingsSection.AGENTS, L.agents.setupUi.vibrateWhenAChatNeedsYou, hint = L.agents.setupUi.twoShortBuzzesWhenAChat,
-                    keywords = "buzz haptic question approval"
-                ) {
-                    AgentSwitchRow(
-                        L.agents.setupUi.vibrateWhenAChatNeedsYou, L.agents.setupUi.twoShortBuzzesWhenAChat,
-                        vibrateNeedsYou, { ai.antigem.data.attention.AgentNotifier.setVibrateNeedsYou(it) }
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        ai.antigem.ui.attention.ChatAlertsSettings()
     }
     if (confirm) {
         AlertDialog(
@@ -340,6 +283,9 @@ fun MessageQueueSettings() {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application
     val manager = remember(app) { ai.antigem.ui.chat.ChatViewModelHolder.get(app).messageQueue }
     val settings by manager.settings.collectAsState()
+    ai.antigem.ui.settings.search.searchDependency(!settings.enabled, "queue.enable", L.queue.enable) {
+        it.startsWith("queue.")
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,

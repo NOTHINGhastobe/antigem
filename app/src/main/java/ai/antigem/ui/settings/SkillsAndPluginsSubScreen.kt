@@ -77,7 +77,14 @@ fun SkillsAndPluginsSubScreen(
     cardBg: Color,
     cardBorder: BorderStroke
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Skills, 1: Installed Plugins, 2: Google Marketplace
+    val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target
+    var selectedTab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableIntStateOf(when (target?.row) {
+            "settings.skillsAndPlugins.store" -> 2
+            "settings.skillsAndPlugins.installAPluginFromGithub" -> 1
+            else -> 0
+        })
+    } // 0: Skills, 1: Installed Plugins, 2: Google Marketplace
     var selectedSkillForDetail by remember { mutableStateOf<SkillDefinitionDto?>(null) }
     var showSkillsFromGitHub by remember { mutableStateOf(false) }
     var showPluginFromGitHub by remember { mutableStateOf(false) }
@@ -155,7 +162,7 @@ fun SkillsAndPluginsSubScreen(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Outlined.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("Skills (${skills.size})", fontSize = 13.sp, fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal)
+                            Text(L.settings.targets.skillsTab(skills.size), fontSize = 13.sp, fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 )
@@ -165,7 +172,7 @@ fun SkillsAndPluginsSubScreen(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Outlined.Extension, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("Plugins (${installedPlugins.size})", fontSize = 13.sp, fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal)
+                            Text(L.settings.targets.pluginsTab(installedPlugins.size), fontSize = 13.sp, fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 )
@@ -473,7 +480,7 @@ private fun SkillItemCard(
                         }
                         if (!skill.pluginName.isNullOrBlank()) {
                             Text(
-                                text = "from ${skill.pluginName}",
+                                text = L.settings.targets.source(skill.pluginName),
                                 fontSize = 11.sp,
                                 color = GeminiBlue,
                                 maxLines = 1,
@@ -648,7 +655,7 @@ private fun InstalledPluginCard(
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text(L.settings.skillsAndPlugins.deletePlugin) },
             text = {
-                Text("Are you sure you want to delete '${plugin.displayName.ifBlank { plugin.name }}' (${plugin.name})? This will remove its bundled skills from ~/.gemini/config/plugins/.")
+                Text(L.settings.targets.removePlugin(plugin.displayName.ifBlank { plugin.name }, plugin.name))
             },
             confirmButton = {
                 TextButton(
@@ -801,7 +808,7 @@ private fun InstalledPluginCard(
             if (plugin.skills.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Bundled Skills (${plugin.skills.size}):",
+                        text = L.settings.targets.bundled(plugin.skills.size),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)

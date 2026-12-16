@@ -65,6 +65,9 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
     val quiet by P.quietMode.state.collectAsState()
     val policy by P.permissionPolicy.state.collectAsState()
     val voiceSide by P.voiceAssistant.state.collectAsState()
+    ai.antigem.ui.settings.search.searchDependency(!enabled, "jarvis.settings.turnOnJarvis", L.jarvis.settings.turnOnJarvis) {
+        it == "jarvis.settings.floatingButtonVoice" || it == "jarvis.settings.jarvisChatsInTheChatList"
+    }
 
     Column(
         Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
@@ -124,7 +127,7 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
                 row(JarvisSettingsPage.AGENT, I.SmartToy, c.info, L.jarvis.settings.voiceAgentModel, when (agentName) {
                     AgentKind.AGY.name -> L.common.antigravity
                     AgentKind.CLAUDE.name -> L.common.claudeCode
-                    AgentKind.OPENCODE.name -> "OpenCode"
+                    AgentKind.OPENCODE.name -> L.drawer.chatHistoryDrawer.opencode
                     AgentKind.CODEX.name -> L.common.codex
                     AgentKind.DSH.name -> L.common.deepseekHarness
                     else -> L.jarvis.settings.notSet
@@ -140,7 +143,7 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
                 row(JarvisSettingsPage.VOICE, I.RecordVoiceOver, c.accentAlt, L.jarvis.settings.voiceOutput, when {
                     quiet -> L.jarvis.settings.quiet
                     engine == "google_cloud" -> L.jarvis.settings.googleCloud
-                    engine == "openai" -> "OpenAI"
+                    engine == "openai" -> L.settings.targets.openAi
                     else -> L.jarvis.settings.thisDevice
                 })
             ),
@@ -193,7 +196,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                 JCard(cardBg, cardBorder, "") {
                     val enabledAgents by vm.enabledAgents.collectAsState()
                     JChips(
-                        listOf(AgentKind.CLAUDE.name to L.common.claudeCode, AgentKind.AGY.name to L.common.antigravity, AgentKind.OPENCODE.name to "OpenCode", AgentKind.CODEX.name to L.common.codex, AgentKind.DSH.name to L.common.deepseekHarness),
+                        listOf(AgentKind.CLAUDE.name to L.common.claudeCode, AgentKind.AGY.name to L.common.antigravity, AgentKind.OPENCODE.name to L.drawer.chatHistoryDrawer.opencode, AgentKind.CODEX.name to L.common.codex, AgentKind.DSH.name to L.common.deepseekHarness),
                         agentName
                     ) { P.agent.set(it); P.modelId.set("") }
                     if (agent == null) {
@@ -399,9 +402,13 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         )
                     )
                     JChips(listOf("push" to L.jarvis.settings.buttonTileHeadset, "phrase" to L.jarvis.settings.wakePhraseToo), hotword) { P.hotword.set(it) }
+                    ai.antigem.ui.settings.search.searchDependency(hotword != "phrase",
+                        "jarvis.settings.trigger", L.jarvis.settings.trigger) { it == "settings.targets.wake" }
                     if (hotword == "phrase") {
                         val phrase by P.wakePhrase.state.collectAsState()
-                        JField("Wake phrase(s), comma separated", phrase) { P.wakePhrase.set(it.lowercase()) }
+                        SearchableSetting(SettingsSection.JARVIS_WAKE, L.settings.targets.wake) {
+                            JField(L.settings.targets.wake, phrase) { P.wakePhrase.set(it.lowercase()) }
+                        }
                         val match by P.wakeMatch.state.collectAsState()
                         JChips(listOf("phrase" to L.jarvis.settings.wholePhrase, "name" to L.jarvis.settings.theNameAlone), match) { P.wakeMatch.set(it) }
                         JHint(L.jarvis.settings.heyJarvisOpenMyProjectStarts)
@@ -457,7 +464,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                     SearchableSetting(
                         SettingsSection.JARVIS_LISTEN, L.jarvis.settings.pauseBeforeSending, keywords = "silence delay seconds", jarvis = "jarvis_pause_seconds"
                     ) {
-                        JSlider(L.jarvis.settings.pauseBeforeSending, silence.toFloat(), 600f..4000f, "%.1f s".format(silence / 1000f)) { P.silenceMs.set(it.toInt()) }
+                        JSlider(L.jarvis.settings.pauseBeforeSending, silence.toFloat(), 600f..4000f, L.queue.seconds("%.1f".format(silence / 1000f))) { P.silenceMs.set(it.toInt()) }
                     }
                     val answers by P.answerSend.state.collectAsState()
                     Text(
@@ -520,13 +527,17 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         "never" -> L.jarvis.settings.theMicrophoneOnlyOpensWhenYou
                         else -> L.jarvis.settings.jarvisDecidesAfterDoneWantMe
                     })
+                    ai.antigem.ui.settings.search.searchDependency(listenAfter == "never",
+                        "jarvis.settings.afterJarvisSpeaksListenForYour", L.jarvis.settings.afterJarvisSpeaksListenForYour) {
+                        it == "jarvis.settings.waitForAReply"
+                    }
                     if (listenAfter != "never") {
                         val follow by P.followUpSeconds.state.collectAsState()
                         SearchableSetting(
                             SettingsSection.JARVIS_LISTEN, L.jarvis.settings.waitForAReply, hint = L.jarvis.settings.ifYouSayNothingAtAll,
                             keywords = "follow up seconds timeout", jarvis = "jarvis_follow_up_seconds"
                         ) {
-                            JSlider(L.jarvis.settings.waitForAReply, follow.toFloat(), 3f..20f, "$follow s") { P.followUpSeconds.set(it.toInt()) }
+                            JSlider(L.jarvis.settings.waitForAReply, follow.toFloat(), 3f..20f, L.queue.seconds(follow)) { P.followUpSeconds.set(it.toInt()) }
                         }
                         JHint(L.jarvis.settings.ifYouSayNothingAtAll)
                     }
@@ -535,7 +546,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         SettingsSection.JARVIS_LISTEN, L.jarvis.settings.longestSingleMessage, keywords = "max capture length seconds",
                         jarvis = "jarvis_max_listen_seconds"
                     ) {
-                        JSlider(L.jarvis.settings.longestSingleMessage, maxListen.toFloat(), 20f..240f, "$maxListen s") { P.maxListenSeconds.set(it.toInt()) }
+                        JSlider(L.jarvis.settings.longestSingleMessage, maxListen.toFloat(), 20f..240f, L.queue.seconds(maxListen)) { P.maxListenSeconds.set(it.toInt()) }
                     }
                     val side by P.sideTalk.state.collectAsState()
                     Text(
@@ -603,7 +614,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             val raw by pref.state.collectAsState()
                             val list = remember(raw) { J.parse(raw) }
                             FoldedPhrases(title, list.size) {
-                                PhraseEditor(list, emptyList(), "other", J.SUGGESTED_SHORTCUTS[id].orEmpty()) { pref.set(J.format(it)) }
+                                PhraseEditor(list, emptyList(), L.settings.targets.other, J.SUGGESTED_SHORTCUTS[id].orEmpty()) { pref.set(J.format(it)) }
                             }
                         }
                     }
@@ -619,7 +630,22 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         JSwitch(L.jarvis.settings.quietMode, L.jarvis.settings.jarvisShowsItsAnswersOnThe, quiet) { P.quietMode.set(it) }
                     }
                     val engine by P.ttsEngine.state.collectAsState()
-                    JChips(listOf("android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud, "openai" to "OpenAI-compatible"), engine) { P.ttsEngine.set(it) }
+                    ai.antigem.ui.settings.search.searchDependency(true, "settings.targets.voiceEngine", L.settings.targets.voiceEngine) {
+                        when (it) {
+                            "common.apiKey" -> engine == "android"
+                            "jarvis.settings.languageOptionalEGEnUs" -> engine != "android"
+                            "jarvis.settings.voiceNameEGEnUs", "jarvis.settings.languageCodeEGEnUs" -> engine != "google_cloud"
+                            "settings.targets.voiceUrl", "jarvis.settings.modelDefaultTts1", "jarvis.settings.voiceDefaultAlloy" -> engine != "openai"
+                            else -> false
+                        }
+                    }
+                    SearchableSetting(SettingsSection.JARVIS_VOICE, L.settings.targets.voiceEngine) {
+                        Column {
+                            Text(L.settings.targets.voiceEngine)
+                            JChips(listOf("android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud,
+                                "openai" to L.settings.targets.openAi), engine) { P.ttsEngine.set(it) }
+                        }
+                    }
                     val voice by P.ttsVoice.state.collectAsState()
                     val language by P.ttsLanguage.state.collectAsState()
                     if (engine == "android") {
@@ -653,7 +679,9 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         } else {
                             val base by P.ttsBaseUrl.state.collectAsState()
                             val model by P.ttsModel.state.collectAsState()
-                            JField("Base URL (default https://api.openai.com/v1)", base) { P.ttsBaseUrl.set(it) }
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.settings.targets.voiceUrl) {
+                                JField(L.settings.targets.voiceUrl, base) { P.ttsBaseUrl.set(it) }
+                            }
                             SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.modelDefaultTts1, keywords = "tts openai") {
                                 JField(L.jarvis.settings.modelDefaultTts1, model) { P.ttsModel.set(it) }
                             }
@@ -715,7 +743,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             SettingsSection.JARVIS_TASKS, L.jarvis.settings.reportATaskWithNoProgress, keywords = "stall stuck minutes", jarvis = "jarvis_stall_minutes"
                         )
                     )
-                    JChips(listOf("0" to L.common.never, "5" to "5 min", "10" to "10 min", "20" to "20 min", "45" to "45 min"), stall.toString()) { P.stallMinutes.set(it.toInt()) }
+                    JChips(listOf("0" to L.common.never, "5" to L.vscreen.settingsCard.minutes(5), "10" to L.vscreen.settingsCard.minutes(10), "20" to L.vscreen.settingsCard.minutes(20), "45" to L.vscreen.settingsCard.minutes(45)), stall.toString()) { P.stallMinutes.set(it.toInt()) }
                     val done by P.announceDone.state.collectAsState()
                     SearchableSetting(
                         SettingsSection.JARVIS_TASKS, L.jarvis.settings.sayWhenAnyOtherChatFinishes, hint = L.jarvis.settings.chatTitleIsDonePleaseCheck,
@@ -778,7 +806,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                 hint = L.jarvis.settings.whateverComesInMeanwhileAndEverything, keywords = "batch delay events"
                             )
                         )
-                        JChips(listOf("0" to L.jarvis.settings.atOnce, "2000" to "2 s", "5000" to "5 s", "15000" to "15 s"), batch.toString()) { P.eventBatchMs.set(it.toInt()) }
+                        JChips(listOf("0" to L.jarvis.settings.atOnce, "2000" to L.queue.seconds(2), "5000" to L.queue.seconds(5), "15000" to L.queue.seconds(15)), batch.toString()) { P.eventBatchMs.set(it.toInt()) }
                         JHint(L.jarvis.settings.whateverComesInMeanwhileAndEverything)
                         val nudges by P.autopilotMaxNudges.state.collectAsState()
                         Text(
@@ -788,7 +816,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                 keywords = "nudges retries"
                             )
                         )
-                        JChips(listOf("2" to "2 nudges", "4" to "4 nudges", "8" to "8 nudges", "15" to "15 nudges"), nudges.toString()) { P.autopilotMaxNudges.set(it.toInt()) }
+                        JChips(listOf("2" to L.settings.targets.nudges(2), "4" to L.settings.targets.nudges(4), "8" to L.settings.targets.nudges(8), "15" to L.settings.targets.nudges(15)), nudges.toString()) { P.autopilotMaxNudges.set(it.toInt()) }
                         JHint(L.jarvis.settings.withAutopilotOnJarvisIsNudged)
                         JHint(L.jarvis.settings.whetherJarvisChatsAlsoShowIn)
                         JHint(L.jarvis.settings.severalJarvisChatsCanWorkAt)
@@ -933,7 +961,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             jarvis = "jarvis_rotate_idle_minutes"
                         )
                     )
-                    JChips(listOf("0" to L.common.never, "5" to "5 min", "15" to "15 min", "30" to "30 min", "60" to "1 h", "180" to "3 h"), idle.toString()) { P.rotateIdleMinutes.set(it.toInt()) }
+                    JChips(listOf("0" to L.common.never, "5" to L.vscreen.settingsCard.minutes(5), "15" to L.vscreen.settingsCard.minutes(15), "30" to L.vscreen.settingsCard.minutes(30), "60" to L.privateSpace.settings.hours(1), "180" to L.privateSpace.settings.hours(3)), idle.toString()) { P.rotateIdleMinutes.set(it.toInt()) }
                     val maxMsgs by P.rotateMaxMessages.state.collectAsState()
                     Text(
                         L.jarvis.settings.startAFreshChatAfterThis, fontSize = 13.sp, fontWeight = FontWeight.Medium,
@@ -985,7 +1013,7 @@ private fun FoldedPhrases(title: String, count: Int, editor: @Composable () -> U
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open = !open }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("$title · $count", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
+        Text(L.settings.targets.phraseCount(title, count), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f), modifier = Modifier.weight(1f))
         Text(if (open) L.common.done else L.common.edit, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
     }
     if (open) editor()
@@ -1055,7 +1083,7 @@ private fun PhraseEditor(phrases: List<String>, other: List<String>, otherName: 
     // nothing is active until added: suggestions are offered, never applied by themselves
     val missing = defaults.map { J.normalize(it) }.filter { it !in phrases && it !in other }
     Row {
-        if (missing.isNotEmpty()) TextButton(onClick = { onChange(phrases + missing); note = null }) { Text("Add suggestions (${missing.size})", fontSize = 12.sp) }
+        if (missing.isNotEmpty()) TextButton(onClick = { onChange(phrases + missing); note = null }) { Text(L.settings.targets.suggestions(missing.size), fontSize = 12.sp) }
         if (phrases.isNotEmpty()) TextButton(onClick = { onChange(emptyList()); note = null }) { Text(L.jarvis.settings.removeAll, fontSize = 12.sp) }
     }
 }
@@ -1167,7 +1195,7 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
         if (on && previews.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.searchableSetting(SettingsSection.JARVIS_SCREEN, L.jarvis.settings.avatarSize, keywords = "avatar scale").weight(1f)) {
-                    JSlider(L.jarvis.settings.avatarSize, fill, 0.6f..1f, "${(fill * 100).toInt()}%") { P.avatarScale.set(it) }
+                    JSlider(L.jarvis.settings.avatarSize, fill, 0.6f..1f, L.settings.shell.percent((fill * 100).toInt())) { P.avatarScale.set(it) }
                 }
                 Spacer(Modifier.width(12.dp))
                 IdleOrb(54.dp, 0, false)

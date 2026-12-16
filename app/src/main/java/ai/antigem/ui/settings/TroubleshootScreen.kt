@@ -101,7 +101,8 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
     var pending by remember { mutableStateOf<Troubleshoot.Finding?>(null) }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
 
-    LaunchedEffect(runKey) {
+    var lastRun by remember { mutableIntStateOf(-1) }
+    if (LocalSettingsReady.current && lastRun != runKey) LaunchedEffect(runKey) {
         running = true
         step = ""
         val r = runCatching { Troubleshoot.run(context) { step = it } }.getOrNull()
@@ -114,6 +115,7 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
             }
         }
         running = false
+        lastRun = runKey
     }
 
     fun rerunLater(ms: Long) {
@@ -150,7 +152,9 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
         )
     }
 
-    LazyColumn(
+    ai.antigem.ui.settings.search.SearchList(
+        keyFor = { if (it.row == "settings.troubleshoot.logs") "logs-title" else "header" },
+        complete = !running,
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)

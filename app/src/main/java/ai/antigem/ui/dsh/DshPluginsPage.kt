@@ -738,8 +738,16 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     }
 
     val d = data
-    LazyColumn(
+    ai.antigem.ui.settings.search.SearchList(
         Modifier.fillMaxSize(), state = listState,
+        complete = !loading && !cachedShown && (d != null || error != null),
+        keyFor = {
+            when (it.row) {
+                "dsh.plugins.shippedWithDeepseekHarness" -> "h_shipped"
+                "dsh.plugins.officialPluginsToDownload" -> "h_offered"
+                else -> "install"
+            }
+        },
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "head") {
@@ -877,7 +885,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     toRemove?.let { b ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text("Remove ${b.title}?", fontWeight = FontWeight.Bold) },
+            title = { Text(L.settings.agentSkills.removeName(b.title), fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     L.dsh.plugins.itIsUninstalledFromDeepseekHarness,
@@ -1059,7 +1067,7 @@ private fun DpInstallCard(
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = spec, onValueChange = onSpec, singleLine = true, enabled = !busy,
-            placeholder = { Text("@scope/name, owner/repo or URL") },
+            placeholder = { Text(L.settings.targets.packageHint) },
             modifier = Modifier.fillMaxWidth()
         )
         if (normalized.isNotEmpty() && normalized != spec.trim()) DpHint(L.dsh.plugins.installsNormalized(normalized))

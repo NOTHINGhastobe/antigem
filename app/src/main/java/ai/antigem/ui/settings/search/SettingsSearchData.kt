@@ -1,9 +1,11 @@
 package ai.antigem.ui.settings.search
 
 import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.i18n.LanguageManager
 import ai.antigem.ui.settings.chain
+import ai.antigem.ui.settings.termuxOnly
+import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SettingsIndexEntry.Kind
-import android.content.Context
 
 /** Builds what Settings search finds, in the app's language now. */
 internal object SettingsSearchData {
@@ -33,30 +35,30 @@ internal object SettingsSearchData {
     fun chain(section: SettingsSection): List<SettingsSection> = section.chain()
 
     /** "Agents › Chat alerts": [section]'s place, its sub-page's title instead of the generic one. */
-    fun path(section: SettingsSection, page: String?, includeSelf: Boolean = true): String {
-        val c = chain(section).let { if (includeSelf) it else it.dropLast(1) }
+    fun path(section: SettingsSection, page: String?, includeSelf: Boolean = true, chroot: Boolean = false): String {
+        val c = section.chain(chroot).let { if (includeSelf) it else it.dropLast(1) }
         return c.mapIndexed { i, s -> if (i == c.lastIndex && s == section) pageTitle(s, page) ?: s.title else s.title }
-            .joinToString(" › ")
+            .reduceOrNull { parent, child -> L.settings.home.path(parent, child) }.orEmpty()
     }
 
     /** The top page [section] is under (the group a result shows in). */
-    fun top(section: SettingsSection): SettingsSection = chain(section).firstOrNull() ?: section
+    fun top(section: SettingsSection): SettingsSection = section.chain(false).firstOrNull() ?: section
 
     /**
      * Everything searchable now: the rows the build found, every page and sub-page, and [dynamic] items. [available]
      * leaves out pages the user can't open now (an agent that is off).
      */
-    fun build(available: (SettingsSection) -> Boolean, dynamic: List<SettingsIndexEntry>): SettingsSearchIndex {
+    fun build(available: (SettingsSection) -> Boolean, dynamic: List<SettingsIndexEntry>, chroot: Boolean = false, pcActive: Boolean = false): SettingsSearchIndex {
         val out = ArrayList<SettingsIndexEntry>(GeneratedSettingsIndex.COUNT + 120 + dynamic.size)
         // pages
         for (s in SettingsSection.entries) {
             if (s in NOT_PAGES || !available(s)) continue
-            out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false))
+            out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false, chroot = chroot))
         }
         for (s in listOf(SettingsSection.CLAUDE_PAGE, SettingsSection.OPENCODE_PAGE, SettingsSection.CODEX_PAGE, SettingsSection.DSH_PAGE)) {
             if (!available(s)) continue
             for ((name, title, subtitle) in subPages(s)) {
-                out += SettingsIndexEntry("page:${s.name}:$name", s, name, title, subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false))
+                out += SettingsIndexEntry("page:${s.name}:$name", s, name, title, subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false, chroot = chroot))
             }
         }
         // rows (written by the build from every searchableSetting(…) / SearchableSetting(…))
@@ -64,24 +66,29 @@ internal object SettingsSearchData {
         for (i in 0 until GeneratedSettingsIndex.COUNT) {
             val f = lines.getOrNull(i)?.split('\t') ?: continue
             val section = GeneratedSettingsIndex.section(i)
-            if (!available(section)) continue
+            if (!available(section) || (chroot && section.termuxOnly) ||
+                (pcActive && section == SettingsSection.SERVERS)) continue
             val page = f.getOrNull(1)?.takeIf { it.isNotEmpty() }
             out += SettingsIndexEntry(
                 id = f[0], section = section, page = page,
                 title = GeneratedSettingsIndex.title(i), hint = GeneratedSettingsIndex.hint(i),
                 keywords = f.getOrNull(2).orEmpty(), jarvis = f.getOrNull(3)?.takeIf { it.isNotEmpty() },
-                kind = Kind.SETTING, path = path(section, page)
+                kind = Kind.SETTING, path = path(section, page, chroot = chroot), generatedRow = i
             )
         }
         out += dynamic.filter { available(it.section) }
         return SettingsSearchIndex(out)
     }
 
+    @Suppress("UNUSED_PARAMETER")
+    fun dynamic(context: android.content.Context, mcpNames: List<String>): List<SettingsIndexEntry> =
+        dynamic(mcpNames, LanguageManager.languages)
+
     /** Things the app has now: languages, pets and the Antigravity MCP servers ([mcpNames]). */
-    fun dynamic(context: Context, mcpNames: List<String>): List<SettingsIndexEntry> {
+    fun dynamic(mcpNames: List<String>, languages: List<LanguageManager.Info>): List<SettingsIndexEntry> {
         val out = ArrayList<SettingsIndexEntry>()
         runCatching {
-            for (l in ai.antigem.i18n.LanguageManager.languages) {
+            for (l in languages) {
                 out += SettingsIndexEntry("lang:${l.id}", SettingsSection.LANGUAGE, null, l.name,
                     l.nativeName.takeIf { it.isNotBlank() && it != l.name }, "language ${l.code}", null, Kind.ITEM,
                     path(SettingsSection.LANGUAGE, null))

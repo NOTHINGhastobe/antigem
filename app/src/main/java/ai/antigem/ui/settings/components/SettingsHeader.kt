@@ -4,6 +4,8 @@ package ai.antigem.ui.settings.components
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.*
 import ai.antigem.ui.settings.search.SettingsSearchNav
+import ai.antigem.ui.settings.search.LocalSettingsSearchNav
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -43,9 +45,11 @@ internal fun SettingsHeader(
 ) {
     val surface = MaterialTheme.colorScheme.surface
     val closeLabel = L.settings.shell.close
+    val titleFocus = LocalSettingsSearchNav.current?.titleFocus
+    val focusableTitle = if (titleFocus == null) Modifier else Modifier.focusRequester(titleFocus).focusable()
     GlassTopAppBar(
         title = title,
-        contentModifier = Modifier.semantics(mergeDescendants = true) {
+        contentModifier = focusableTitle.semantics(mergeDescendants = true) {
             heading()
             contentDescription = title
         }.talkBackFocusMark(SettingsSearchNav.PAGE_TITLE_MARK),

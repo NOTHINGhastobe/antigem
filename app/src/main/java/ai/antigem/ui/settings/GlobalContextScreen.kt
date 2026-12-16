@@ -37,37 +37,6 @@ import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.ui.semantics.contentDescription
 
-/** The row on Settings → Agents that opens [GlobalContextScreen]. */
-@Composable
-fun GlobalContextEntryRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val builtInOn by GlobalContext.builtInEnabled.collectAsState()
-    val entries by GlobalContext.entries.collectAsState()
-    val own = entries.count { it.enabled }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Outlined.Psychology, null, tint = MaterialTheme.colorScheme.primary) }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(L.settings.globalContext.globalContext, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    L.settings.globalContext.builtInValueOwnOfYours(if (builtInOn) "on" else "off", own),
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 /**
  * Settings → Agents → Global context: the app's built-in context (read-only, can be turned off) and the user's own
  * entries, each sent in the first message of a chat or with every message, and to Jarvis only when allowed.

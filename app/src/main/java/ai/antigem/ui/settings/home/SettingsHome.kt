@@ -1,74 +1,73 @@
-// Based on Mangi-11/Eta 0fbbd4b, screens/settings/SettingsScreen.kt, GPL-3.0.
+// Adapted from Mangi-11/Eta 0fbbd4b, screens/settings/SettingsScreen.kt, GPL-3.0.
 package ai.antigem.ui.settings.home
 
-import ai.antigem.domain.model.AgentKind
-import ai.antigem.ui.components.AgentLogo
+import ai.antigem.i18n.L
+import ai.antigem.theme.AppColors
 import ai.antigem.ui.settings.SettingsRowItem
-import ai.antigem.ui.settings.SettingsRowList
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.SettingsSection.*
+import ai.antigem.ui.settings.components.SettingsGroupLabel
+import ai.antigem.ui.settings.components.SettingsList
 import ai.antigem.ui.settings.navigation.SettingsAvailability
+import ai.antigem.ui.settings.navigationGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** Keep the original routes until the home hierarchy moves. No account or device probes here. */
+/** No runtime, account or package reads in the drawer's preparation slot. */
 @Composable
-internal fun SettingsHome(access: SettingsAvailability, chroot: Boolean?, open: (SettingsSection) -> Unit) {
+internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    fun row(section: SettingsSection, icon: ImageVector) =
-        SettingsRowItem(icon, colors.primary, section.title, section.subtitle, id = section.name) { open(section) }
-    fun agent(section: SettingsSection, kind: AgentKind) =
-        SettingsRowItem({ AgentLogo(kind, it) }, colors.primary, section.title, section.subtitle,
-            id = section.name) { open(section) }
-    val groups = listOf(
-        listOf(
-            row(THEMES, Icons.Outlined.Palette), row(LANGUAGE, Icons.Outlined.Translate),
-            row(APPEARANCE, Icons.Outlined.Tune), row(PETS, Icons.Outlined.Pets),
-            row(HOME_SCREEN, Icons.Outlined.Widgets), row(FILE_PICKER, Icons.Outlined.FolderShared),
-            row(STEM_RENDERING, Icons.Outlined.Science), row(SERVERS, Icons.Outlined.Dns),
-            row(CONNECT_PC, Icons.Outlined.Computer)
-        ),
-        buildList {
-            add(row(AGENTS, Icons.Outlined.SmartToy))
-            if (access.allows(ANTIGRAVITY)) add(agent(ANTIGRAVITY, AgentKind.AGY))
-            if (access.allows(CLAUDE)) add(agent(CLAUDE, AgentKind.CLAUDE))
-            if (access.allows(OPENCODE)) add(agent(OPENCODE, AgentKind.OPENCODE))
-            if (access.allows(CODEX)) add(agent(CODEX, AgentKind.CODEX))
-            if (access.allows(DSH)) add(agent(DSH, AgentKind.DSH))
-            if (access.allows(LOCAL)) add(row(LOCAL, Icons.Outlined.Memory))
-            add(row(TEAMS, Icons.Outlined.Groups))
-            add(row(JARVIS, Icons.Outlined.RecordVoiceOver))
-        },
-        listOf(row(WEBVIEW_EXTENSIONS, Icons.Outlined.Extension), row(SLASH_COMMANDS, Icons.Outlined.Bolt),
-            row(PROJECT_CHECKPOINTS, Icons.Outlined.History)),
-        buildList {
-            add(row(TERMINAL, Icons.Outlined.Terminal))
-            add(row(GITHUB, Icons.Outlined.AccountTree))
-            add(row(ADB_CONNECT, Icons.Outlined.PhonelinkSetup))
-            add(row(ANDROID_AUTOMATION, Icons.Outlined.TouchApp))
-            add(row(NETWORK_INTERCEPTOR, Icons.Outlined.NetworkCheck))
-            add(row(REA, Icons.Outlined.BugReport))
-            if (access.allows(ANDROID_DEV)) add(row(ANDROID_DEV, Icons.Outlined.Android))
-            when (chroot) {
-                true -> add(row(X11_DESKTOP, Icons.Outlined.DesktopWindows))
-                false -> add(row(TERMUX_SUPPORT, Icons.Outlined.Cable))
-                null -> Unit
-            }
-        },
-        buildList {
-            if (access.allows(BACKUPS)) add(row(BACKUPS, Icons.Outlined.Backup))
-            add(row(DATA_PROTECTION, Icons.Outlined.Security))
-        },
-        buildList {
-            add(row(UPDATES, Icons.Outlined.SystemUpdateAlt))
-            add(row(TROUBLESHOOT, Icons.Outlined.HealthAndSafety))
-            add(row(ABOUT, Icons.Outlined.Info))
-            if (access.allows(DEVELOPER)) add(row(DEVELOPER, Icons.Outlined.DeveloperMode))
-        },
-        if (access.allows(DONATE)) listOf(row(DONATE, Icons.Outlined.FavoriteBorder)) else emptyList()
+    val c = AppColors
+    fun row(section: SettingsSection, icon: ImageVector, tint: Color) =
+        SettingsRowItem(icon, tint, section.title, section.homeSummary, id = section.name) { open(section) }
+    val personal = listOf(
+        row(CHAT_NAVIGATION, Icons.Outlined.Forum, c.info),
+        row(NOTIFICATIONS, Icons.Outlined.Notifications, c.warning)
     )
-    SettingsRowList(groups, colors.surfaceContainer)
+    val ai = listOf(
+        row(AGENTS, Icons.Outlined.SmartToy, c.accentIndigo),
+        row(JARVIS, Icons.Outlined.GraphicEq, c.accentTeal),
+        row(TEAMS, Icons.Outlined.Groups, c.info)
+    )
+    val workspace = listOf(
+        row(TERMINAL, Icons.Outlined.Terminal, c.accentTeal),
+        row(CONNECTIONS, Icons.Outlined.Devices, c.info),
+        row(DEVICE_TOOLS, Icons.Outlined.PhonelinkSetup, c.accentIndigo),
+        row(EXTENSIONS, Icons.Outlined.Extension, c.accentAlt)
+    )
+    val app = buildList {
+        add(row(LANGUAGE, Icons.Outlined.Translate, c.info))
+        add(row(HOME_SCREEN, Icons.Outlined.Widgets, c.accentPink))
+        add(row(DATA_RECOVERY, Icons.Outlined.FolderShared, c.accentTeal))
+        add(row(ABOUT_HELP, Icons.Outlined.Info, colors.primary))
+        if (access.allows(DEVELOPER)) add(row(DEVELOPER, Icons.Outlined.DeveloperMode, c.accentAlt))
+    }
+    SettingsList {
+        item("nav:personal:APPEARANCE", "appearance") { AppearanceCard { open(APPEARANCE) } }
+        item("personal", "heading") { SettingsGroupLabel(L.settings.home.personalize) }
+        navigationGroup("personal", personal, colors.surfaceContainer, showIconBackground = false)
+        item("ai", "heading") { SettingsGroupLabel(L.browser.screen.ai) }
+        navigationGroup("ai", ai, colors.surfaceContainer, showIconBackground = false)
+        item("workspace", "heading") { SettingsGroupLabel(L.common.workspace) }
+        navigationGroup("workspace", workspace, colors.surfaceContainer, showIconBackground = false)
+        item("app", "heading") { SettingsGroupLabel(L.components.interactiveUiView.app) }
+        navigationGroup("app", app, colors.surfaceContainer, showIconBackground = false)
+    }
 }
+
+internal val SettingsSection.homeSummary: String
+    get() = when (this) {
+        SettingsSection.APPEARANCE -> L.settings.home.appearanceHint
+        SettingsSection.AGENTS -> L.settings.home.agentsHint
+        SettingsSection.LANGUAGE -> L.settings.home.languageHint
+        SettingsSection.JARVIS -> L.settings.home.jarvisHint
+        SettingsSection.TEAMS -> L.settings.home.teamsHint
+        SettingsSection.TERMINAL -> L.settings.home.terminalHint
+        SettingsSection.DEVELOPER -> L.settings.home.developerHint
+        SettingsSection.HOME_SCREEN -> L.settings.home.homeHint
+        else -> subtitle
+    }

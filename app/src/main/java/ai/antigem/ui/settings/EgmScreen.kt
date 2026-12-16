@@ -44,42 +44,6 @@ import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SearchableSetting
 
-/** The EGM row of Settings → Agents, with what is installed. */
-@Composable
-fun EgmEntryRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { EgmManager.init(context) }
-    val state by EgmManager.state.collectAsState()
-    val settings by EgmManager.settings.collectAsState()
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Outlined.Psychology, null, tint = MaterialTheme.colorScheme.tertiary) }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(L.settings.egm.egmElephantGoldfish, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    when {
-                        state.version == null -> L.settings.egm.notInstalledReviewADesignBefore
-                        !settings.enabled -> L.settings.egm.labelCommandsOff(state.label)
-                        else -> "${state.label}  ·  " + EgmManager.Command.entries.filter { EgmManager.available(it, state) }.joinToString { "/${it.token}" }
-                    },
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 /**
  * Settings → Agents → EGM: installs Google's Elephant-Goldfish Model ([EgmManager]) and sets how its slash commands
  * run: which reviewers, how many at once, re-reviews, where the documents go, who the Elephant is in a Jarvis chat,
