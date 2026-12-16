@@ -402,12 +402,12 @@ internal fun ApiCodeEditor(fileName: String, text: String, onChange: (String) ->
     AndroidView(
         factory = { ctx ->
             CodeEditorView(ctx).also { v ->
-                v.applyThemeColors(theme)
+                v.applyAppearance(theme)
                 v.setFile(fileName, text)
                 v.onContentChangeListener = { t -> current(t) }
             }
         },
-        update = { v -> v.applyThemeColors(theme); v.updateContentIfDifferent(text) },
+        update = { v -> v.applyAppearance(theme); v.updateContentIfDifferent(text) },
         onRelease = { v -> v.onContentChangeListener = null },
         modifier = modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp))
     )

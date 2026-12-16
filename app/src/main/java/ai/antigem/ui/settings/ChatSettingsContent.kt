@@ -13,18 +13,16 @@ import ai.antigem.ui.claude.ClaudeSettingsDeps
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.home.SettingsHome
 import ai.antigem.ui.settings.runtime.TermuxSupportMenu
-import ai.antigem.ui.settings.appearance.ThemesPage
+import ai.antigem.ui.settings.appearance.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import ai.antigem.ui.components.pet.PetKind
 import ai.antigem.ui.settings.SettingsSection.*
 import ai.antigem.ui.settings.navigation.SettingsAvailability
 import ai.antigem.ui.settings.navigation.SettingsLaunch
 import ai.antigem.ui.settings.navigation.SettingsRoute
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -99,36 +97,17 @@ internal fun ChatSettingsContent(
                     onGone = { nav.missingEntity(visit.id) }) {
                     nav.open(SettingsRoute.LanguageTexts(it))
                 }
-                PETS -> PetsSettingsScreen(
-                    onEditPet = { nav.open(SettingsRoute.Pet(it.id)) },
-                    onEditPack = { nav.open(SettingsRoute.Pet("pack:$it")) },
-                    onCloseSettings = nav::done,
-                    onOpenStore = { nav.open(PET_STORE) },
-                    listState = rememberLazyListState()
-                )
-                PET_STORE -> PetStoreScreen()
-                PET_EDIT -> {
-                    val id = (route as SettingsRoute.Pet).id
-                    if (id.startsWith("pack:")) {
-                        PackEditScreen(id.removePrefix("pack:"), onGone = { nav.missingEntity(visit.id) })
-                    } else {
-                        val kind = PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }
-                        if (kind != null) PetEditScreen(kind)
-                        else if (LocalSettingsReady.current) LaunchedEffect(id) { nav.missingEntity(visit.id) }
-                    }
-                }
+                PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_STORE, PET_EDIT ->
+                    PetDestination(route, nav::open, { nav.open(SettingsRoute.Pet(it)) }, nav::done,
+                        { if (nav.visit.id == visit.id && !nav.searchOpen) nav.back() },
+                        { nav.missingEntity(visit.id) })
                 THEMES -> ThemesPage(vm.themeMode.homeValue(), vm::setThemeMode)
-                APPEARANCE -> AppearanceSubScreen(
-                    chatFontScale = chatFontScale,
-                    cardBg = bg,
-                    cardBorder = border,
-                    onSetChatFontScale = vm::setChatFontScale,
-                    onApplyAppFontScale = { scale ->
-                        vm.setAppFontScale(scale)
-                        AppFontScale.restart(context)
-                    },
-                    open = nav::open
-                )
+                APPEARANCE -> AppearancePage(vm.themeMode.homeValue(), chatFontScale, nav::open)
+                CUSTOM_FONTS -> CustomFontsPage(chatFontScale)
+                TEXT_SIZE -> TextSizePage(chatFontScale, vm::setChatFontScale) { scale ->
+                    vm.setAppFontScale(scale)
+                    AppFontScale.restart(context)
+                }
                 CHAT_NAVIGATION -> ai.antigem.ui.settings.chat.ChatNavigationPage(
                     cardBg = bg, cardBorder = border, open = nav::open,
                     chatHeaderItems = vm.chatHeaderItems.homeValue(),
@@ -227,7 +206,10 @@ internal fun ChatSettingsContent(
                 }
                 AGY_CLOUD -> LegacyCardColumn { ai.antigem.ui.cloud.AgyCloudSettingsCard() }
                 AGY_VOICE -> LegacyCardColumn { ai.antigem.ui.voice.AgyVoiceCallSettingsCard() }
-                HOME_SCREEN -> LegacyCardColumn { ai.antigem.ui.homescreen.HomeScreenSettingsCard() }
+                HOME_SCREEN -> LegacyCardColumn {
+                    LauncherSettings()
+                    ai.antigem.ui.homescreen.HomeScreenSettingsCard()
+                }
                 FILE_PICKER -> LegacyCardColumn { ai.antigem.ui.files.FilePickerSettingsCard() }
                 CLAUDE -> ai.antigem.ui.claude.ClaudeSettingsGroup(claude, bg) { nav.open(SettingsRoute.Claude(it)) }
                 OPENCODE -> ai.antigem.ui.opencode.OpenCodeSettingsGroup(vm.openCodeBackend, bg) { nav.open(SettingsRoute.OpenCode(it)) }
@@ -297,8 +279,8 @@ private fun SettingsDestination(
     }
     when (target) {
         MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
-        CHAT_NAVIGATION, THEMES, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
-        LANGUAGE, LANGUAGE_TEXTS, PETS, REA, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
+        CHAT_NAVIGATION, THEMES, TEXT_SIZE, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
+        LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
         ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
         FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
         else -> {

@@ -1537,7 +1537,7 @@ fun IdeScreen(
                             AndroidView<CodeEditorView>(
                                 factory = { ctx ->
                                     CodeEditorView(ctx).apply {
-                                        applyThemeColors(editorThemeColors)
+                                        applyAppearance(editorThemeColors)
                                         // the pinch-zoomed size carries over to the next tab
                                         rememberTextSize()
                                         isWordWrapEnabled = isWordWrap
@@ -1561,7 +1561,7 @@ fun IdeScreen(
                                 },
                                 update = { view ->
                                     currentEditorView = view
-                                    view.applyThemeColors(editorThemeColors)
+                                    view.applyAppearance(editorThemeColors)
                                     view.editor.isFocusable = isVisible
                                     view.editor.isFocusableInTouchMode = isVisible
                                     view.isFocusable = isVisible

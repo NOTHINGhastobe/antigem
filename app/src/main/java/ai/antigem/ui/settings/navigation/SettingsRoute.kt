@@ -25,7 +25,9 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
         is OpenCode -> L.settings.shell.agentPage(section.title, page.title)
         is Codex -> L.settings.shell.agentPage(section.title, page.title)
         is Dsh -> L.settings.shell.agentPage(section.title, page.title)
-        is Pet -> PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }?.displayName ?: section.title
+        is Pet -> if (id.startsWith("pack:")) {
+            ai.antigem.ui.components.pet.pack.PetPacks.info(id.removePrefix("pack:"))?.name ?: section.title
+        } else PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }?.displayName ?: section.title
         else -> section.title
     }
 
@@ -59,7 +61,9 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
             SettingsSection.OPENCODE_PAGE -> OpenCodeSettingsPage.entries.find { it.name == page }?.let { OpenCode(it) }
             SettingsSection.CODEX_PAGE -> CodexSettingsPage.entries.find { it.name == page }?.let { Codex(it) }
             SettingsSection.DSH_PAGE -> DshSettingsPage.entries.find { it.name == page }?.let { Dsh(it) }
-            SettingsSection.PET_EDIT -> PetKind.entries.find { it != PetKind.PACK && it.id == page }?.let { Pet(it.id) }
+            SettingsSection.PET_EDIT -> if (page != null && page.startsWith("pack:")) {
+                ai.antigem.ui.components.pet.pack.PetPacks.info(page.removePrefix("pack:"))?.let { Pet(page) }
+            } else PetKind.entries.find { it != PetKind.PACK && it.id == page }?.let { Pet(it.id) }
             else -> of(section)
         }
     }

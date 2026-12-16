@@ -62,7 +62,7 @@ internal fun AppearanceCard(onOpen: () -> Unit) {
 }
 
 /** Cache the brushes and silhouettes at the card's measured size. Keep the text area clear. */
-private fun Modifier.landscape(base: Color, accent: Color, dark: Boolean, art: Float) = drawWithCache {
+internal fun Modifier.landscape(base: Color, accent: Color, dark: Boolean, art: Float) = drawWithCache {
     val w = size.width
     val h = size.height
     val rtl = layoutDirection == LayoutDirection.Rtl

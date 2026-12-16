@@ -27,7 +27,10 @@ internal object SettingsSearchData {
     /** A sub-page's title (a pet's name for a pet's page), null when [page] is none or unknown. */
     fun pageTitle(section: SettingsSection, page: String?): String? {
         if (page == null) return null
-        if (section == SettingsSection.PET_EDIT) return runCatching { ai.antigem.ui.components.pet.PetKind.of(page).displayName }.getOrNull()
+        if (section == SettingsSection.PET_EDIT) {
+            if (page.startsWith("pack:")) return ai.antigem.ui.components.pet.pack.PetPacks.info(page.removePrefix("pack:"))?.name
+            return ai.antigem.ui.components.pet.PetKind.entries.firstOrNull { it.id == page }?.displayName
+        }
         return subPages(section).firstOrNull { it.first == page }?.second
     }
 
@@ -85,7 +88,8 @@ internal object SettingsSearchData {
         dynamic(mcpNames, LanguageManager.languages)
 
     /** Things the app has now: languages, pets and the Antigravity MCP servers ([mcpNames]). */
-    fun dynamic(mcpNames: List<String>, languages: List<LanguageManager.Info>): List<SettingsIndexEntry> {
+    fun dynamic(mcpNames: List<String>, languages: List<LanguageManager.Info>,
+        packs: List<ai.antigem.ui.components.pet.pack.PackInfo> = ai.antigem.ui.components.pet.pack.PetPacks.packs.value): List<SettingsIndexEntry> {
         val out = ArrayList<SettingsIndexEntry>()
         runCatching {
             for (l in languages) {
@@ -98,7 +102,12 @@ internal object SettingsSearchData {
             for (p in ai.antigem.ui.components.pet.PetKind.entries) {
                 if (p == ai.antigem.ui.components.pet.PetKind.PACK) continue
                 out += SettingsIndexEntry("pet:${p.id}", SettingsSection.PET_EDIT, p.id, p.displayName, null, "pet",
-                    null, Kind.ITEM, path(SettingsSection.PETS, null))
+                    null, Kind.ITEM, path(SettingsSection.MY_PETS, null))
+            }
+            for (pack in packs) {
+                out += SettingsIndexEntry("pet:pack:${pack.id}", SettingsSection.PET_EDIT, "pack:${pack.id}",
+                    pack.name, pack.author.takeIf { it.isNotBlank() }, "pet pack", null, Kind.ITEM,
+                    path(SettingsSection.MY_PETS, null))
             }
         }
         for (name in mcpNames.distinct()) {

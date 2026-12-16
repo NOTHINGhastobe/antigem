@@ -130,16 +130,16 @@ internal fun WelcomeStep(updateInfo: AppUpdateInfo?, onOpenUpdate: () -> Unit, o
             fontSize = 15.sp,
             lineHeight = 21.sp,
             textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.76f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 6.dp).staggerIn(1)
         )
         Spacer(Modifier.height(24.dp))
         SetupCard(Modifier.staggerIn(2)) {
-            FeatureRow(Icons.Outlined.SmartToy, AppColors.accentIndigo, L.onboarding.steps.featureAgentsTitle, L.onboarding.steps.featureAgentsText)
+            FeatureRow(Icons.Outlined.SmartToy, L.onboarding.steps.featureAgentsTitle, L.onboarding.steps.featureAgentsText)
             Spacer(Modifier.height(14.dp))
-            FeatureRow(Icons.Outlined.Terminal, AppColors.accentTeal, L.onboarding.steps.featureLinuxTitle, L.onboarding.steps.featureLinuxText)
+            FeatureRow(Icons.Outlined.Terminal, L.onboarding.steps.featureLinuxTitle, L.onboarding.steps.featureLinuxText)
             Spacer(Modifier.height(14.dp))
-            FeatureRow(Icons.Outlined.Tune, AppColors.accentPink, L.onboarding.steps.featureChoiceTitle, L.onboarding.steps.featureChoiceText)
+            FeatureRow(Icons.Outlined.Tune, L.onboarding.steps.featureChoiceTitle, L.onboarding.steps.featureChoiceText)
         }
         AnimatedVisibility(visible = suggestion != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             val pack = suggestion
@@ -180,13 +180,16 @@ internal fun WelcomeStep(updateInfo: AppUpdateInfo?, onOpenUpdate: () -> Unit, o
 }
 
 @Composable
-private fun FeatureRow(icon: ImageVector, tint: Color, title: String, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) { }) {
-        RowIcon(icon, tint, size = 40)
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-            Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = AppColors.textSecondary)
+private fun FeatureRow(icon: ImageVector, title: String, text: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = colors.onSurface)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+            Text(text, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -211,7 +214,7 @@ internal fun PermissionsStep(onNext: () -> Unit) {
         }
     ) {
         AppPermissionsCard(state, Modifier.staggerIn(2), panel = Modifier.chatGlass(SetupShape)) { onAllow ->
-            SetupTextButton(L.common.allow, onAllow, Modifier)
+            PermissionAllowButton(onAllow)
         }
         Spacer(Modifier.height(12.dp))
         Text(
@@ -307,7 +310,7 @@ internal fun LookStep(
                 onChange = { onTerminal(it, terminalStyle) },
                 leading = {
                     Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                        RowIcon(Icons.Outlined.Terminal, AppColors.accentTeal, size = 44)
+                        Icon(Icons.Outlined.Terminal, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             )

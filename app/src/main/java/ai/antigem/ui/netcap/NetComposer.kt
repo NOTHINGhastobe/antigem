@@ -395,12 +395,12 @@ internal fun BodyEditor(d: EditDraft, flowId: Long?, side: String) {
                 AndroidView(
                     factory = { ctx ->
                         CodeEditorView(ctx).also { v ->
-                            v.applyThemeColors(theme)
+                            v.applyAppearance(theme)
                             v.setFile(d.textName, d.text)
                             d.editor = v
                         }
                     },
-                    update = { it.applyThemeColors(theme) },
+                    update = { it.applyAppearance(theme) },
                     onRelease = { v -> d.text = v.getText(); if (d.editor === v) d.editor = null },
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp))
                 )

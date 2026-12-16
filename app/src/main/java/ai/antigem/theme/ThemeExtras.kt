@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -32,43 +31,6 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-
-/**
- * TEST: themes that change more than colors. A few built-in themes (by id) have a wallpaper drawn in code (original
- * art: no pictures shipped) behind the whole chat screen and the sidebar ([themeWallpaper]), one of them a font too.
- * The user's own picture ([ChatWallpaper]) takes the theme's place when chosen. Every other theme has neither.
- *
- * Readability first: the art sits at the edges and stays faint where replies are; a picture always gets a layer of the
- * theme's background strong enough for its text ([ChatWallpaper.minFade]).
- */
-object ThemeExtras {
-    /** The font of the theme [themeId] for the whole app (code keeps its own monospace font); null: the normal one. */
-    @Suppress("UNUSED_PARAMETER")
-    private fun fontOf(themeId: String): FontFamily? = null
-
-    /** The app's typography in the theme's font (every style: Material's own parts and plain text alike). */
-    fun typographyFor(themeId: String): androidx.compose.material3.Typography {
-        val base = ai.antigem.theme.Typography
-        val f = fontOf(themeId) ?: return base
-        return base.copy(
-            displayLarge = base.displayLarge.copy(fontFamily = f),
-            displayMedium = base.displayMedium.copy(fontFamily = f),
-            displaySmall = base.displaySmall.copy(fontFamily = f),
-            headlineLarge = base.headlineLarge.copy(fontFamily = f),
-            headlineMedium = base.headlineMedium.copy(fontFamily = f),
-            headlineSmall = base.headlineSmall.copy(fontFamily = f),
-            titleLarge = base.titleLarge.copy(fontFamily = f),
-            titleMedium = base.titleMedium.copy(fontFamily = f),
-            titleSmall = base.titleSmall.copy(fontFamily = f),
-            bodyLarge = base.bodyLarge.copy(fontFamily = f),
-            bodyMedium = base.bodyMedium.copy(fontFamily = f),
-            bodySmall = base.bodySmall.copy(fontFamily = f),
-            labelLarge = base.labelLarge.copy(fontFamily = f),
-            labelMedium = base.labelMedium.copy(fontFamily = f),
-            labelSmall = base.labelSmall.copy(fontFamily = f)
-        )
-    }
-}
 
 /** The drawn wallpaper of the theme [id], or null when it has none. */
 private fun artOf(id: String): (DrawScope.() -> Unit)? = when (id) {

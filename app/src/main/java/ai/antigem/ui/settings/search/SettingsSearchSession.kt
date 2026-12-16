@@ -57,7 +57,8 @@ private data class IndexInputs(
     val languages: List<LanguageManager.Info>,
     val access: SettingsAvailability,
     val servers: List<String>,
-    val chroot: Boolean
+    val chroot: Boolean,
+    val packs: List<ai.antigem.ui.components.pet.pack.PackInfo>
 )
 
 internal data class IndexLoad(val index: SettingsSearchIndex? = null, val failed: Boolean = false)
@@ -79,17 +80,18 @@ internal fun rememberSettingsIndex(
     val version = LanguageManager.version
     val languages = LanguageManager.languages
     val servers = if (access.allows(SettingsSection.MCP)) names() else emptyList()
+    val packs by ai.antigem.ui.components.pet.pack.PetPacks.packs.collectAsState()
     val path by ai.antigem.data.local.chroot.ChrootManager.activePath.collectAsState()
-    var result by remember(language, version, languages, access, servers, path, retry) { mutableStateOf(IndexLoad()) }
-    LaunchedEffect(language, version, languages, access, servers, path, retry) {
+    var result by remember(language, version, languages, access, servers, path, packs, retry) { mutableStateOf(IndexLoad()) }
+    LaunchedEffect(language, version, languages, access, servers, path, packs, retry) {
         try {
             val input = withContext(Dispatchers.IO) {
                 val installed = languages.ifEmpty { LanguageManager.refreshList() }
                 val chroot = !access.remote && ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
-                IndexInputs(language, version, installed, access, servers, chroot)
+                IndexInputs(language, version, installed, access, servers, chroot, packs)
             }
             val index = cache?.takeIf { it.first == input }?.second ?: withContext(Dispatchers.Default) {
-                val data = SettingsSearchData.dynamic(servers, input.languages)
+                val data = SettingsSearchData.dynamic(servers, input.languages, input.packs)
                 SettingsSearchData.build(access::allows, data, input.chroot, access.pcActive)
             }
             cache = input to index

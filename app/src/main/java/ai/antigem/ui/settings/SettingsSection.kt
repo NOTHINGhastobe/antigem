@@ -17,13 +17,20 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     DATA_RECOVERY({ L.settings.home.data }, { L.settings.home.dataHint }),
     ABOUT_HELP({ L.settings.home.about }, { L.settings.home.aboutHint }),
     AGENT_SELECTION({ L.settings.home.selection }, { L.settings.home.selectionHint }),
-    THEMES({ L.common.themes }, { L.settings.dialog.lightAndDarkModeAndThe }),
+    THEMES({ L.settings.eta.colors }, { L.settings.dialog.lightAndDarkModeAndThe }),
+    CUSTOM_FONTS({ L.settings.fonts.title }, { L.settings.fonts.hint }),
+    TEXT_SIZE({ L.settings.eta.textSize }, { L.settings.eta.textHint }),
     LANGUAGE({ L.common.language }, { L.settings.dialog.theAppsLanguageYourOwnTranslations }),
     /** The texts of one language (which one: language ID). */
     LANGUAGE_TEXTS({ L.settings.dialog.languageTexts }, { L.settings.dialog.everyTextOfTheAppWith }),
     APPEARANCE({ L.settings.dialog.appearance }, { L.settings.dialog.appearanceSubtitle }),
     FLOATING_PILLS({ L.settings.dialog.navigationPills }, { L.settings.dialog.navigationPillsSubtitle }),
     PETS({ L.pets.settings.title }, { L.pets.settings.subtitle }),
+    MY_PETS({ L.pets.settings.collection }, { L.pets.settings.editSubtitle }),
+    PET_ADD({ L.pets.settings.add }, { L.pets.settings.addHint }),
+    PET_BEHAVIOR({ L.pets.settings.behaviour }, { L.pets.settings.behaviorHint }),
+    PET_OUTSIDE({ L.pets.settings.outside }, { L.pets.settings.showOutsideSub }),
+    PET_POWER({ L.pets.settings.power }, { L.pets.settings.powerSub }),
     /** One pet's page (which one: pet or pack ID). */
     PET_EDIT({ L.pets.settings.editTitle }, { L.pets.settings.editSubtitle }),
     /** Settings → Pets → Pet Store: pets published on GitHub. */
@@ -123,7 +130,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     val parent: SettingsSection get() = parentFor(this == X11_DESKTOP && chrootRunsPhone())
 
     internal fun parentFor(chroot: Boolean): SettingsSection = when (this) {
-        THEMES, PETS -> APPEARANCE
+        THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
         MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS -> CHAT_NAVIGATION
         ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
         SERVERS, CONNECT_PC, GITHUB -> CONNECTIONS
@@ -145,7 +152,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         AGENT_HISTORY -> AGENT_MEMORY
         CHANGELOG -> ABOUT
         LANGUAGE_TEXTS -> LANGUAGE
-        PET_EDIT, PET_STORE -> PETS
+        PET_EDIT -> MY_PETS
+        MY_PETS, PET_STORE, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER -> PETS
         DIAGNOSTICS, DEV_LOGS, DEV_RUNTIME -> DEVELOPER
         else -> if (jarvisPage != null) JARVIS else MAIN
     }

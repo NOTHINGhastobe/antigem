@@ -257,7 +257,7 @@ fun LocalTerminalContent(
     val terminalThemeVersion = ai.antigem.theme.ThemeTerminal.version
     LaunchedEffect(terminalThemeVersion) { currentTerminalView?.onScreenUpdated() }
     // custom font (~/.termux/font.ttf) for interactive Termux terminals (Term mode & TerminalActivity)
-    val terminalTypeface = if (customSession == null) ai.antigem.theme.ThemeTerminal.typeface else android.graphics.Typeface.MONOSPACE
+    val terminalTypeface = if (customSession == null) ai.antigem.theme.CustomFonts.terminalFace else android.graphics.Typeface.MONOSPACE
     LaunchedEffect(terminalTypeface) { currentTerminalView?.setTypeface(terminalTypeface) }
     val terminalLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(terminalLifecycleOwner, isVisible, customSession) {

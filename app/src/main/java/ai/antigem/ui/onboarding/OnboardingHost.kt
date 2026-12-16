@@ -5,7 +5,8 @@ import ai.antigem.data.preferences.TerminalLauncherManager
 import ai.antigem.data.updater.AppUpdateInfo
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
-import ai.antigem.theme.AppColors
+import ai.antigem.theme.EtaSurface
+import ai.antigem.theme.LocalChatScheme
 import ai.antigem.theme.ModernUi
 import ai.antigem.ui.components.capturePage
 import ai.antigem.ui.components.hiddenWhileOffscreen
@@ -15,7 +16,6 @@ import ai.antigem.ui.components.PermissionUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,25 +145,19 @@ fun OnboardingHost(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        val glow by animateColorAsState(
-            if (step == SetupStep.DONE) AppColors.success else MaterialTheme.colorScheme.primary,
-            tween(600),
-            label = "setupGlow"
-        )
+    EtaSurface(LocalChatScheme.current) {
         // Keep the completed welcome scene available through the sheet's exit, without
         // recording the scrim, the language sheet or its controls into their own source.
         val picker = remember { MutableTransitionState(false) }
         picker.targetState = languageOpen
         val showingPicker = languageOpen || picker.currentState || !picker.isIdle
-        val background = MaterialTheme.colorScheme.background
+        val background = MaterialTheme.colorScheme.surface
         val scene = if (showingPicker && ModernUi.effects && ModernUi.effectsAvailable(LocalView.current)) {
             rememberPane(background)
         } else null
         Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().capturePage(scene).background(background)
-                    .setupSky(glow, AppColors.accentIndigo, AppColors.accentTeal)
                     .hiddenWhileOffscreen(!showingPicker)
                     .statusBarsPadding().navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally

@@ -155,9 +155,9 @@ internal fun LegacySettingsBody(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun settingsPadding(state: ScrollableState, gutter: Boolean): PaddingValues {
+internal fun settingsPadding(state: ScrollableState, gutter: Boolean, track: Boolean = true): PaddingValues {
     val scope = LocalPageInsets.current ?: return PaddingValues(if (gutter) 12.dp else 0.dp)
-    DisposableEffect(scope.scroll, state) {
+    if (track) DisposableEffect(scope.scroll, state) {
         scope.scroll.state = state
         onDispose { if (scope.scroll.state === state) scope.scroll.state = null }
     }

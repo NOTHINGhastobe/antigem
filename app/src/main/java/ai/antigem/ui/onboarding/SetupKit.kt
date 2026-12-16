@@ -194,6 +194,28 @@ internal fun SetupPrimaryButton(
     SetupAction(text, onClick, Modifier.fillMaxWidth(), icon, primary = true, enabled = enabled)
 }
 
+/** The visible rectangle is 36 dp tall at normal text scale. Its full 48 dp slot responds to taps. */
+@Composable
+internal fun PermissionAllowButton(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val ink = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier.widthIn(min = 72.dp).heightIn(min = 48.dp)
+            .glassPress(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp)
+            .setupGlass(radius = 0)
+            .background(ink.copy(alpha = .06f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            L.common.allow, color = ink, fontSize = 14.sp, lineHeight = 20.sp,
+            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center
+        )
+    }
+}
+
 @Composable
 internal fun SetupTextButton(
     text: String,
@@ -226,7 +248,7 @@ private fun SetupAction(
     Row(
         modifier.heightIn(min = if (primary) 56.dp else 48.dp)
             .glassPress(interaction, enabled = enabled)
-            .setupGlass(radius = if (primary) 28 else 24, primary = primary, enabled = enabled)
+            .setupGlass(radius = if (primary) 28 else 24)
             .clickable(
                 interactionSource = interaction, indication = null, enabled = enabled,
                 role = Role.Button, onClick = onClick
@@ -251,13 +273,14 @@ private fun SetupAction(
     }
 }
 
-/** Match the chat controls, with an additional tint for status messages. */
+/** Grouped content uses the theme card surface. Status messages keep their semantic tint. */
 @Composable
 internal fun SetupCard(modifier: Modifier = Modifier, tint: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     val tone = if (tint == null) Modifier else Modifier.background(tint.copy(alpha = .08f), SetupShape)
         .border(1.dp, tint.copy(alpha = .32f), SetupShape)
     Column(
-        modifier.fillMaxWidth().chatGlass(SetupShape).then(tone).padding(16.dp),
+        modifier.fillMaxWidth().clip(SetupShape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(tone).padding(16.dp),
         content = content
     )
 }

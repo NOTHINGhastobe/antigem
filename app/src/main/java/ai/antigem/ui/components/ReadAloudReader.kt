@@ -209,7 +209,7 @@ private fun ReaderHeader(
     }
 }
 
-private val readerText = ChatType.answer.body.copy(fontSize = 18.sp, lineHeight = 29.sp)
+private val readerText get() = ChatType.answer.body.copy(fontSize = 18.sp, lineHeight = 29.sp)
 
 @Composable
 private fun ReaderSentence(

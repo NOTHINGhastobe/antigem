@@ -2,6 +2,7 @@ package ai.antigem.ui.settings.chat
 
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
+import ai.antigem.theme.ModernUi
 import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.home.DirectoryLinks
@@ -39,6 +40,38 @@ internal fun ChatNavigationPage(
                 SettingsSection.FLOATING_PILLS to Icons.Outlined.Widgets,
                 SettingsSection.MESSAGE_QUEUE to Icons.Outlined.Schedule,
                 SettingsSection.STEM_RENDERING to Icons.Outlined.Science, open = open)
+        }
+        part("display", "choices", "settings.modern.title", "settings.modern.picker",
+            "settings.modern.filterIcons", "settings.modern.markers") {
+            SearchableSetting(SettingsSection.CHAT_NAVIGATION, L.settings.modern.title, keywords = "agent history sidebar") {
+                SettingsGroupLabel(L.settings.modern.title)
+            }
+            SettingsCardRow {
+                SearchableSetting(SettingsSection.CHAT_NAVIGATION, L.settings.modern.picker, keywords = "compact switch agents icon row") {
+                    SettingsChoice(
+                        L.settings.modern.picker, ModernUi.compact,
+                        listOf(true to L.settings.modern.compact, false to L.settings.modern.row), ModernUi::useCompactPicker
+                    )
+                }
+                SearchableSetting(SettingsSection.CHAT_NAVIGATION, L.settings.modern.filterIcons, keywords = "sidebar agent filters color monochrome black white grayscale logos") {
+                    SettingsChoice(
+                        L.settings.modern.filterIcons, ModernUi.monochromeFilters,
+                        listOf(false to L.settings.modern.color, true to L.settings.modern.mono),
+                        ModernUi::useMonochromeFilters
+                    )
+                }
+                SearchableSetting(SettingsSection.CHAT_NAVIGATION, L.settings.modern.markers, keywords = "sessions drawer history logo icons names hide") {
+                    SettingsChoice(
+                        L.settings.modern.markers, ModernUi.marker,
+                        listOf(
+                            ModernUi.Marker.MONO to L.settings.modern.mono,
+                            ModernUi.Marker.COLOR to L.settings.modern.color,
+                            ModernUi.Marker.NAME to L.settings.modern.names,
+                            ModernUi.Marker.HIDDEN to L.settings.modern.hidden
+                        ), ModernUi::chooseMarker
+                    )
+                }
+            }
         }
         part("steps", "switch", "settings.dialog.groupAgentSteps", "settings.dialog.foldAfterStepsInARow") {
             SettingsCardRow(color = cardBg) {

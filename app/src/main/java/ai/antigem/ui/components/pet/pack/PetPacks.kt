@@ -224,7 +224,32 @@ object PetPacks {
     }
 
     /** Imports a zip the user picked (content:// from the file picker). */
-    suspend fun importUri(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun importUri(context: Context, uri: Uri): ImportResult =
+        withPickedZip(context, uri) { importZip(it) }
+
+    /** Review exactly the extracted files that will be installed. Never hold the pack lock while
+     * waiting for a decision. Cancellation discards the staging directory and the copied archive. */
+    internal suspend fun importWithReview(
+        context: Context, uri: Uri, review: suspend (PackManifest, List<String>, Boolean) -> Boolean
+    ): ImportResult? = withPickedZip(context, uri) { zip ->
+        val root = root() ?: throw PackError("storage")
+        val staging = File(root, ".import-${System.nanoTime()}")
+        try {
+            val staged = PackImport.fromZip(zip, File(staging, "source"))
+            val manifest = PackParser.parse(staged.json)
+            val target = File(root, PackParser.safeId(staged.json.optString("id")))
+            val replacing = target.exists()
+            if (!review(manifest, staged.notes + manifest.warnings, replacing)) return@withPickedZip null
+            lock.withLock {
+                if (!replacing && target.exists()) throw PackError("pack-changed")
+                installLocked(staging, staged.json, staged.origin, staged.notes)
+            }
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private suspend fun <T> withPickedZip(context: Context, uri: Uri, consume: suspend (File) -> T): T = withContext(Dispatchers.IO) {
         val tmp = File(context.cacheDir, "pet-import-${System.nanoTime()}.zip")
         try {
             val input = context.contentResolver.openInputStream(uri) ?: throw PackError("storage", "could not open the file")
@@ -241,7 +266,7 @@ object PetPacks {
                     }
                 }
             }
-            importZip(tmp)
+            consume(tmp)
         } finally {
             tmp.delete()
         }

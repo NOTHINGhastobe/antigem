@@ -21,6 +21,7 @@ Start with `ThemesSubScreen`, `AppearanceSubScreen`, `ThemeGallery.kt`, `ModernU
     ╭─────────────────────────────────╮
     │ Theme & colors          System ›│
     │ Text size             App 100% ›│
+    │ Custom fonts                   ›│
     │ Glass effects             [on]  │
     │ Welcome artwork           [on]  │
     ╰─────────────────────────────────╯
@@ -36,6 +37,7 @@ Use sample strings in the active language and the app’s real surface roles. Re
 | --- | --- |
 | **Theme & colors** (`THEMES`) | Compact day/night examples above System, Light and Dark. Mark the active mode and resolved appearance. Keep Monet in a separate group. When on, offer the existing palette set, System and supported accent choices, and pure black for dark Monet. A small surface/text/swatch strip shows the result. Show the saved accent even when System changes. A search for a hidden palette leads to the enabling switch with a reason. |
 | **Text size** | Two groups with different samples. **App text** shows a Settings row and a dialog line, with pending percentage, Reset and Apply. Preserve current recreation semantics and the return destination. **Chat text** shows prose, a short code line and both message roles, with current scale and named presets. Avoid double scaling a sample inside an already scaled page. Keep system font scaling. |
+| **Custom fonts** (`CUSTOM_FONTS`) | App, chat, terminal and code editor each have their own family, sample and file choice. Keep font sizes, terminal sessions and editor zoom independent. Preserve the Termux font file when trying built-ins. Use JetBrains Mono for code in chat. |
 | **Glass effects** | One global switch and a brief cost explanation. The sample shows a foreground glyph over patterned content. Use the same availability test as the real header. Unsupported devices explain why the effect is unavailable. Turning it off detaches all captures immediately. Do not introduce separate Settings blur preferences. |
 | **Welcome artwork** | Show the actual empty-state motif at a reduced size with the toggle. Keep existing artwork semantics. Preserve old theme data and leave retired wallpaper entry points retired. |
 | **Pets** (`PETS`) | Selected companion preview with Show pet and existing Show now action. Follow with My pets, Pet store, Behavior, Outside the app and Power. A still image is enough until visible. Provide a no-pet state that still opens the collection. |

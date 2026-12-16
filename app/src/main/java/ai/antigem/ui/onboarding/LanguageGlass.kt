@@ -3,7 +3,6 @@
 package ai.antigem.ui.onboarding
 
 import ai.antigem.i18n.L
-import ai.antigem.theme.AppColors
 import ai.antigem.theme.isAppInDarkTheme
 import ai.antigem.ui.components.ChatBackdrop
 import androidx.activity.compose.BackHandler
@@ -37,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,22 +54,17 @@ internal fun WelcomeLanguageButton(page: ChatBackdrop?, label: String, onClick: 
     val description = "${L.common.language}, $label"
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.CenterEnd) {
         Row(
-            Modifier.setupGlass(26, page)
+            Modifier.setupGlass(20, page)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description }
-                .heightIn(min = 48.dp).padding(start = 7.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                .heightIn(min = 40.dp).padding(start = 13.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Box(
-                Modifier.size(34.dp).background(
-                    Brush.linearGradient(listOf(colors.primary.copy(alpha = .23f), AppColors.accentTeal.copy(alpha = .17f))),
-                    CircleShape
-                ), contentAlignment = Alignment.Center
-            ) { Icon(Icons.Outlined.Language, null, Modifier.size(21.dp), tint = colors.primary) }
+            Icon(Icons.Outlined.Language, null, Modifier.size(20.dp), tint = colors.onSurface)
             Text(
                 label, Modifier.weight(1f, fill = false).clearAndSetSemantics { },
-                fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurface
             )
             Icon(Icons.Filled.ExpandMore, null, Modifier.size(20.dp), tint = colors.onSurface.copy(alpha = .76f))
@@ -118,6 +111,7 @@ internal fun LanguagePickerSheet(
                     .then(slide)
                     .offset { IntOffset(0, offset.roundToInt()) }
                     .setupGlass(32, scene)
+                    .background(colors.surfaceContainer.copy(alpha = .68f))
                     .semantics { paneTitle = title }
                     .onPreviewKeyEvent {
                         if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) {

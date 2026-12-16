@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**[8.2 implemented](#2026-12-16--82--home-search-and-navigation) · awaiting authorized verification.** The user approved continuing after the 8.1 home captures. Stop before 8.3. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**[8.3 · Appearance](#2026-12-16--83--appearance) implemented · awaiting phone test.** The [Custom fonts addition](#2026-12-16--83--custom-fonts) is also awaiting verification. Stop before 8.4. The user requested 8.3 after onboarding. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,9 +14,9 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented | 8.2 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 implemented | 8.2 and 8.3 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 
-[Alpha onboarding](#2026-12-16--alpha-onboarding) is a separate change while Settings is paused before 8.3. Source changes only, awaiting authorized verification.
+[Alpha onboarding](#2026-12-16--alpha-onboarding) is a separate change. Source changes only, awaiting authorized verification.
 
 ## Phase log
 
@@ -855,6 +855,68 @@ At the user’s request, restored the single 104 dp AntiGem launcher icon, its g
 - `SetupFrame.kt` and `SetupKit.kt` give each floating action its own glass backing over the shared scroll capture. Primary actions have a stronger tint. Inline controls draw the tint, rim and highlight without sampling their own layer. The solid fallback keeps the same geometry. Applied the shared styling to language, permission, installer, Terminal shortcut and safety actions. The optional Allow button slot in `AppPermissionsDialog.kt` keeps the standalone permission prompt independent.
 - Compared the capsule, press interaction and glass icon controls in Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components), GPLv3, in `AgentModelPicker.kt`, `TopBarButtons.kt` and `chat/AgentChatInputBar.kt`. The tinted actions and launcher animation are AntiGem adaptations.
 - Source only. No verification commands. When authorized, compare the logo, Get Started, paired installer actions and disabled quiz controls in both themes, with effects off and on. Check long labels, reduced motion and the inline layout in landscape. Awaiting user feedback. Settings 8.3 remains paused.
+
+### 2026-12-16 · Alpha onboarding · Welcome screen color correction
+
+The user requested an ADB screenshot. The physical CPH2487 showed the previous dark Welcome page with a multicolor background, a blue-to-teal Get Started capsule, a tinted globe and three different feature badges. The user rejected those additions.
+
+- `OnboardingHost.kt` now provides the existing chat scheme. `SetupFrame.kt` captures the opaque chat surface with the scrolling body, uses the chat footer fade and passes the backdrop directly to `livePanel`. Removed the custom color washes and painted highlights. `SetupKit.kt`, `OnboardingSteps.kt` and `LanguageGlass.kt` use neutral card and ink roles and unboxed Welcome icons. The original floating logo remains.
+- Compared the pinned [Eta source](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3, in `components/AgentModelPicker.kt` and `components/chat/AgentChatInputBar.kt` with AntiGem’s `ChatFrame.kt` and `ChatBackdrop.kt`. The 40 dp language capsule uses the picker geometry. Floating actions share the composer material.
+- The screenshot predates this fix. No build, install or post-change verification. On a future authorized run, compare Welcome, the language sheet and the actions over scrolled content in both modes and with effects disabled. Settings 8.3 remains paused.
+
+### 2026-12-16 · Alpha onboarding · Permission buttons
+
+The requested ADB screenshot on the CPH2487 showed Files with a short Allow label inside a 48 dp high capsule with a 24 dp radius. Notifications and Microphone showed granted checks. The installed screen still showed the previous color treatment.
+
+`OnboardingSteps.kt` and `SetupKit.kt` now give the three inline permission actions a rectangular button with square corners, a 72 × 36 dp minimum visible area and a 48 dp minimum tap height. This adapts the press feedback in Mangi-11’s [Eta AgentModelPicker.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt), GPLv3, to the user’s requested shape. The footer, granted state and permission callbacks are unchanged.
+
+The capture preceded this source change. No build or installation. On the next authorized run, compare the pending and granted rows at normal and enlarged text sizes. Settings 8.3 remains paused.
+
+### 2026-12-16 · 8.3 · Appearance
+
+The user requested the [Appearance slice](08-settings/personal.md#83--appearance) after the onboarding work. This is a source handoff. No build, compile, search index generation, tests, lint, installation, emulator, device commands or measurements. Awaiting phone results and user feedback.
+
+**Ownership and routing**
+
+- `ChatSettingsContent.kt` now binds `APPEARANCE` to `appearance/AppearancePage.kt`, `THEMES` to `ThemesPage.kt` and `TEXT_SIZE` to `TextSizePage.kt`. Removed `AppearanceSubScreen` and the launcher body from `SettingsDialog.kt`. Retired `ModernUiCard.kt`. The agent picker, filter icons and marker choices now live in `chat/ChatNavigationPage.kt`. `LauncherSettings.kt` keeps the Android launcher aliases, style previews and preference writes on `HOME_SCREEN`. The broader Chat and Home screen work remains in 8.4.
+- The hub uses the chat scheme, chat text styles and `NewChatEmblem` with a local patterned glass sample. Only the background supplies its capture. Effects use the existing global switch and window gate. No chat, parser, account, editor or pet service starts for the sample. Theme examples share the drawing in `home/AppearanceCard.kt`. Settings renders `ThemeGallery.kt` only in Theme & colors. The drawer still shares the gallery and onboarding still uses the same mode owner. Old wallpaper and theme data are untouched.
+- App size uses a saved pending value, Reset and Apply. Keep the original activity recreation and one-time return to Appearance. Chat presets and the chat slider change the saved scale immediately. Samples use the existing `AppFontScale.forMessages` calculation to substitute the chosen scale while retaining Android font size. `SettingsForm.kt` labels the sliders for accessibility.
+- `appearance/PetDestination.kt` replaces the old Pets binding. `PETS` has the selected pet, Show pet and conditional Show now. `PetCollection.kt` owns `MY_PETS` with lazy rows. `PetDetails.kt` and `SettingsPetSample.kt` share the bounded stage for built-ins and `pack:` IDs under `PET_EDIT`. Keep individual looks, actions, state coverage, source, notes, export and confirmed deletion. The work animation choice is global for picture pets. `PetBehavior.kt` owns `PET_BEHAVIOR`, `PET_OUTSIDE` and `PET_POWER`. Reset keeps the selection, installed packs, names and looks. Overlay access has a separate Allow action and a resume check.
+- `AddPetPage.kt` owns `PET_ADD`, its picker, inspection, errors and the AI prompt dialog. `PetPacks.kt` stages a picked ZIP and presents its manifest, warnings and any replacement before installation. It releases temporary files on cancellation. The existing parser, import limits, installer and noninteractive API remain. Only Start chat explicitly requests a new draft. The old `PetsSettingsScreen.kt` is retired.
+- `appearance/PetStoreScreen.kt` owns `PET_STORE`. The selected grid supplies the header scroll state via `SettingsScaffold.kt`. The source, pager and detail key belong to the visit. Installed includes local packs absent from catalogs. A replacement across sources and deletion both require confirmation. The store and editor share selection repair after deletion.
+- `SettingsSection.kt`, `navigation/SettingsRoute.kt`, `SettingsSearchData.kt`, `SettingsSearchSession.kt` and `SettingsSearchIndex.kt` cover breadcrumbs, installed pack IDs, static tags and recent results under the old Appearance and Pets prefixes. Hidden palette, speech, overlay and launcher rows lead to their prerequisites. Search never enables them. New copy and the pet prompt use `en.json` and `L`. User data, manifest notes, remote diagnostics and identifiers retain their source text.
+
+**Reference and adaptations**
+
+Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3, on 2026-12-16. In `screens/settings/AppearanceSettingsScreen.kt` the two resolved mode examples use a 4 dp gap, 26 dp outer corners, 6 dp inset, 3 dp selection border and 180 ms tint. AntiGem uses those cues with shorter landscape illustrations, an explicit three-mode choice and saved accent. Compared `app/AgentAppShell.kt`, `components/TopBarBackdrop.kt`, `AgentModelPicker.kt`, `GlassBackdrop.kt`, `chat/AgentChatBody.kt` and `chat/AgentChatInputBar.kt` for layer ownership and glass. The hub reuses AntiGem’s header capability gate and thin glass. Preview text and pet controls are AntiGem adaptations. Real project and agent controls and the taller composer are unchanged.
+
+**Phone checklist when authorized**
+
+1. Leave a draft. From the drawer quick panel choose Monet, a palette and an accent. Open Appearance → Theme & colors. Compare System, Light, Dark and pure black. Turn Monet off and search for Accent color. Expect the switch and an explanation. Return to the same search and drawer.
+2. Compare both Text size samples. Drag App text, Reset, then Apply a different size. Expect one recreation back to Appearance. Change Chat text and a preset. Only messages should resize immediately. Check enlarged Android text and a long translation.
+3. Scroll Appearance and toggle Glass effects. Compare the patterned glyph and header with effects off and on. On unsupported hardware expect a disabled switch with a reason. Toggle Welcome artwork and return to Chat with the selector. Expect the diamond to follow the switch, a single announcement and the original draft unchanged.
+4. From Pets open My pets, try a built-in and inspect a test ZIP. Cancel before installation, then import a disposable pack. Rename it, try actions and colors, open Pet store and return. Check the same pet, scroll and source filter. Try offline Installed, export, cancellation of replacement and deletion, and a failed import. Copying an AI prompt must leave the conversation alone.
+5. Try Behavior, cancel Restore pet defaults, visit Outside the app and return from Android permission settings. Check status and power presets. Search for a pet, a hidden speech duration, sidebar labels and launcher style. Repeat Back and interruption checks in both windows with TalkBack, RTL and reduced motion. Cover N07, N08, N12 and N18.
+
+**Remaining risks and next action.** Generated strings and index, actual preview sizing, hardware fallback, restored scroll and focus, interrupted import or download, Android handoffs and device performance are unverified. A pending ZIP review belongs to the page and cancels on disposal. Re-select the file if that page is recreated. Await explicit authorization for verification and the user’s phone result before 8.4.
+
+### 2026-12-16 · 8.3 · Custom fonts
+
+Added Appearance → Custom fonts (`CUSTOM_FONTS`) on request. Each of the four searchable selectors has a sample, built-ins, a default and one imported file slot. A saved file can be selected again after trying a built-in. Choosing another file replaces that area’s copy. Deletion requires confirmation.
+
+- `CustomFontsPage.kt`, `AppearancePage.kt`, `SettingsSection.kt`, `ChatSettingsContent.kt` and `en.json` own the visit, picker, controls and labels. The old `TerminalFontRow.kt` was replaced by a link in `TerminalPage.kt`. `SettingsSearchIndex.kt` resolves the former terminal font recent to its new owner.
+- `CustomFonts.kt` and `AntiGemApplication.kt` restore independent choices. `FontFiles.kt` extracts the Termux size limit, header checks, decoding and file replacement for reuse. App, chat and editor files have separate private paths. The interactive terminal still uses `ThemeTerminal.kt` and `~/.termux/font.ttf`. A built-in override leaves that file intact. Re-select the file to follow external changes again. Run output with a custom session keeps its previous fixed typeface in `LocalTerminalDialog.kt`.
+- `Type.kt` and `EtaAppearance.kt` set Material and Miuix families. Retired the inactive theme-ID font mapping from `ThemeExtras.kt`. `ChatType.kt` and `ReadAloudReader.kt` separate chat prose, composer and reader from app controls. `CodeEditorView.kt`, `IdeScreen.kt`, `ApiRequest.kt` and `NetComposer.kt` apply the editor family to text and line numbers in place. Font size and zoom preferences are unchanged.
+- Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3, in `components/EtaFonts.kt`, `markdown/MarkdownStyle.kt` and `app/AgentAppTheme.kt`, plus Miuix 0.9.5-rc06 theme text styles. AntiGem keeps the bundled JetBrains Mono NL for inline code and blocks in chat. The four selectors and imports are AntiGem additions. The terminal and editor warn when sample glyph widths differ.
+- No compile, build, generated index, test, lint, install, emulator or phone run. Device fallback, long labels, picker cancellation, import persistence and live layout updates remain unverified.
+
+**Phone checklist when authorized**
+
+1. Choose different app and chat families. Check Settings, history, a draft, a Markdown reply and a code block. The code block should remain monospace. Change text size and restart. Both families should persist.
+2. Import a TTF or OTF for one area. Try a different built-in, reselect the file, cancel a replacement and try an invalid file. Expect the working selection to remain. Removing the private copy should leave the original document and other choices intact.
+3. From Terminal settings and search, open the same font controls. Try JetBrains Mono with a session open. Compare the terminal and a zoomed editor with unsaved edits, including line numbers and undo. Try a proportional font and check the warning. Return with Back in both windows and check the original caller and search position (N07, N08, N12, N18).
+
+Awaiting user feedback. Phase 8.4 remains paused.
 
 ### Entry template
 

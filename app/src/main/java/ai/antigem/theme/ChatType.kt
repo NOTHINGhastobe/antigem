@@ -4,6 +4,8 @@ package ai.antigem.theme
 
 import ai.antigem.R
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -21,8 +23,9 @@ internal val ChatMono = FontFamily(
 
 private val centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
-internal class ChatType private constructor(thinking: Boolean) {
+internal class ChatType private constructor(thinking: Boolean, family: FontFamily) {
     val body = TextStyle(
+        fontFamily = family,
         fontSize = if (thinking) 13.5.sp else 16.sp,
         lineHeight = if (thinking) 21.sp else 25.sp,
         letterSpacing = if (thinking) 0.sp else 0.1.sp,
@@ -43,15 +46,19 @@ internal class ChatType private constructor(thinking: Boolean) {
     fun heading(level: Int) = headings[(level - 1).coerceIn(headings.indices)]
 
     companion object {
-        val answer = ChatType(false)
-        val thinking = ChatType(true)
-        val user = TextStyle(fontSize = 16.sp, lineHeight = 23.sp, lineHeightStyle = centered)
-        val editor = user.copy(lineHeight = 22.sp)
-        val title = TextStyle(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-        val project = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal)
-        val effort = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp)
-        val history = TextStyle(fontSize = 15.5.sp)
-        val subtitle = TextStyle(fontSize = 12.sp)
-        val section = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        val answer by derivedStateOf { ChatType(false, CustomFonts.chatFamily) }
+        val thinking by derivedStateOf { ChatType(true, CustomFonts.chatFamily) }
+        val user by derivedStateOf {
+            TextStyle(fontFamily = CustomFonts.chatFamily, fontSize = 16.sp, lineHeight = 23.sp, lineHeightStyle = centered)
+        }
+        val editor by derivedStateOf { user.copy(lineHeight = 22.sp) }
+        private fun interfaceStyle(style: TextStyle) = derivedStateOf { style.copy(fontFamily = CustomFonts.appFamily) }
+
+        val title by interfaceStyle(TextStyle(fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold))
+        val project by interfaceStyle(TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Normal))
+        val effort by interfaceStyle(TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp))
+        val history by interfaceStyle(TextStyle(fontSize = 15.5.sp))
+        val subtitle by interfaceStyle(TextStyle(fontSize = 12.sp))
+        val section by interfaceStyle(TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium))
     }
 }

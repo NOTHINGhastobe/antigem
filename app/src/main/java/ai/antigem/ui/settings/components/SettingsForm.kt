@@ -10,6 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -62,7 +65,11 @@ internal fun SettingsSlider(
             Text(format(value), color = MaterialTheme.colorScheme.primary)
             if (onReset != null) TextButton(onClick = onReset) { Text(L.settings.dialog.reset) }
         }
-        Slider(value, onValueChange = onChange, valueRange = range, steps = steps)
+        Slider(value, onValueChange = onChange, valueRange = range, steps = steps,
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = format(value)
+            })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(format(range.start), style = MaterialTheme.typography.labelSmall)
             Text(format(range.endInclusive), style = MaterialTheme.typography.labelSmall)

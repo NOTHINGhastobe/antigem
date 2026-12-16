@@ -161,9 +161,12 @@ internal val LocalChatScheme = staticCompositionLocalOf<EtaScheme> { error("Miss
 
 @Composable
 internal fun EtaSurface(scheme: EtaScheme, content: @Composable () -> Unit) {
-    MiuixTheme(colors = scheme.colors) {
+    val family = CustomFonts.appFamily
+    val typography = remember(family) { appTypography(family) }
+    val styles = remember(family) { top.yukonga.miuix.kmp.theme.defaultTextStyles().withAppFont(family) }
+    MiuixTheme(colors = scheme.colors, textStyles = styles) {
         CompositionLocalProvider(LocalContentColor provides scheme.colors.onBackground) {
-            MaterialTheme(colorScheme = scheme.material, typography = Typography, content = content)
+            MaterialTheme(colorScheme = scheme.material, typography = typography, content = content)
         }
     }
 }

@@ -45,7 +45,6 @@ internal fun TerminalPage(
     var cursor by rememberSaveable { mutableStateOf(terminalCursorStyle) }
     var buffer by rememberSaveable { mutableIntStateOf(terminalBufferSize) }
     fun persist() = onSaveTerminalPreferences(font, cursor, buffer, terminalTheme)
-    val fontRow = rememberTerminalFontRow()
     var extraKeys by remember { mutableStateOf(false) }
     if (extraKeys && LocalSettingsPresented.current) ExtraKeysEditorDialog { extraKeys = false }
 
@@ -107,7 +106,12 @@ internal fun TerminalPage(
                 }
             }
         }
-        part("font", "preview", "settings.dialog.terminalFont") { fontRow() }
+        part("font", "link") {
+            val colors = MaterialTheme.colorScheme
+            SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.TextFields, colors.primary,
+                L.settings.dialog.terminalFont, L.settings.fonts.title) { open(SettingsSection.CUSTOM_FONTS) }),
+                colors.surfaceContainer)
+        }
         part("cursor", "choice", "settings.dialog.cursorStyle") {
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.cursorStyle, keywords = "caret block underline bar") {

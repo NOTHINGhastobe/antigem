@@ -51,12 +51,16 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
     fun byId(id: String): SettingsIndexEntry? {
         items.firstOrNull { it.e.id == id }?.let { return it.e }
         // Recently opened rows from before the home split.
-        val owner = when (id.substringBefore('/')) {
-            "AGENTS" -> "NOTIFICATIONS"
-            "APPEARANCE" -> "CHAT_NAVIGATION"
+        val owners = when (id.substringBefore('/')) {
+            "AGENTS" -> listOf("NOTIFICATIONS")
+            "TERMINAL" -> listOf("CUSTOM_FONTS")
+            "APPEARANCE" -> listOf("CHAT_NAVIGATION", "THEMES", "TEXT_SIZE", "HOME_SCREEN")
+            "PETS" -> listOf("PET_ADD", "PET_BEHAVIOR", "PET_OUTSIDE", "PET_POWER")
             else -> return null
         }
-        return items.firstOrNull { it.e.id == owner + "/" + id.substringAfter('/') }?.e
+        return owners.firstNotNullOfOrNull { owner ->
+            items.firstOrNull { it.e.id == owner + "/" + id.substringAfter('/') }?.e
+        }
     }
 
     /** The best [limit] results for [query]: every word of it must match somewhere. */
