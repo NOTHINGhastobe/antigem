@@ -8,7 +8,7 @@ import ai.antigem.i18n.L
  * `Modifier.searchableSetting(…)` (see ui/settings/search/SettingsSearchApi.kt and the top of AGENTS.md).
  */
 enum class SettingsSection(private val titleText: () -> String, private val subtitleText: () -> String) {
-    MAIN({ L.settings.dialog.settingsPreferences }, { L.settings.dialog.configureYourAntigemExperience }),
+    MAIN({ L.common.settings }, { L.settings.dialog.configureYourAntigemExperience }),
     THEMES({ L.common.themes }, { L.settings.dialog.lightAndDarkModeAndThe }),
     LANGUAGE({ L.common.language }, { L.settings.dialog.theAppsLanguageYourOwnTranslations }),
     /** The texts of one language (which one: language ID). */
@@ -44,9 +44,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     CLAUDE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
     /** One Claude Code page (which one: the agent page enum); not a page of its own for Jarvis. */
     CLAUDE_PAGE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
-    OPENCODE({ "OpenCode" }, { L.settings.dialog.cliProvidersCustomOpenaiCompatible }),
+    OPENCODE({ L.drawer.chatHistoryDrawer.opencode }, { L.settings.dialog.cliProvidersCustomOpenaiCompatible }),
     /** One OpenCode page (which one: the agent page enum). */
-    OPENCODE_PAGE({ "OpenCode" }, { L.settings.dialog.cliProvidersEndpointsMcpApprovals }),
+    OPENCODE_PAGE({ L.drawer.chatHistoryDrawer.opencode }, { L.settings.dialog.cliProvidersEndpointsMcpApprovals }),
     CODEX({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
     /** One Codex page (which one: the agent page enum). */
     CODEX_PAGE({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
@@ -74,7 +74,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     JARVIS_CHAT({ L.settings.dialog.jarvisJarvisChat }, { L.settings.dialog.liveContextFreshChatsAndJarvis }),
     DIAGNOSTICS({ L.settings.dialog.diagnosticsPerformance }, { L.settings.dialog.liveNetworkConnectionsActiveStreams }),
     UTILITIES({ L.settings.dialog.utilities }, { L.settings.dialog.handyDeviceTools }),
-    GITHUB({ "GitHub" }, { L.settings.dialog.signInWithTheGithubCli }),
+    GITHUB({ L.settings.shell.github }, { L.settings.dialog.signInWithTheGithubCli }),
     ADB_CONNECT({ L.settings.dialog.adbConnect }, { L.settings.dialog.shellAccessToThisPhoneThrough }),
     ANDROID_AUTOMATION({ L.settings.dialog.androidAutomation }, { L.settings.dialog.letAiAgentsSeeAndControl }),
     NETWORK_INTERCEPTOR({ L.settings.dialog.networkInterceptor }, { L.settings.dialog.networkInterceptorSubtitle }),
@@ -82,7 +82,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     REA_GROUPS({ L.settings.dialog.reaToolGroups }, { L.settings.dialog.whichReaToolsEachReaMcp }),
     ANDROID_DEV({ L.settings.dialog.androidDevelopment }, { L.settings.dialog.buildKotlinComposeFlutterAndReact }),
     TERMUX_SUPPORT({ L.settings.dialog.termuxSupport }, { L.settings.dialog.termuxApiAndTheX11Desktop }),
-    TERMUX_API({ "Termux:API" }, { L.settings.dialog.howTermuxApiCommandsAreHandled }),
+    TERMUX_API({ L.settings.shell.termuxApi }, { L.settings.dialog.howTermuxApiCommandsAreHandled }),
     X11_DESKTOP({ L.settings.dialog.x11Desktop }, { L.settings.dialog.linuxDesktopAppsWithTermuxX11 }),
     UPDATES({ L.settings.dialog.updates }, { L.settings.dialog.betaUpdatesAndHowOftenAntigem }),
     /** Unlocked by tapping the version in About 7 times (ai.antigem.data.debug.DeveloperOptions). */
@@ -146,7 +146,7 @@ private val termuxOnlySections = setOf(
 private fun chrootRunsPhone(): Boolean =
     !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode && ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
 
-internal fun SettingsSection.requiresTermuxNotice(): Boolean = this in termuxOnlySections && chrootRunsPhone()
+internal val SettingsSection.termuxOnly: Boolean get() = this in termuxOnlySections
 
 /** Canonical breadcrumbs for search. Back follows actual visits. Excludes MAIN. */
 internal fun SettingsSection.chain(): List<SettingsSection> {

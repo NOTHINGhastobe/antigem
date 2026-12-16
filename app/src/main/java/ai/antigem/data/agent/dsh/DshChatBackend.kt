@@ -683,14 +683,14 @@ class DshChatBackend(
         if (current == null || current.observedAt <= observedAt) sessionModels[id] = SessionModel(selection, observedAt)
     }
 
-    override fun startNewChat() {
-        val id = "session-" + UUID.randomUUID()
-        _selectedModelId.value = defaultModelId()
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: "session-" + UUID.randomUUID()
+        _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: defaultModelId()
         _effort.value = prefs.effort.value
         syncEfforts()
         // The worker resets the transcript later. Never publish the new id with the old messages.
         _messages.value = emptyList()
-        store.currentConversation.value = Conversation(
+        store.currentConversation.value = draft ?: Conversation(
             id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id,
             workspaceUri = defaultWorkspaceUri(), agent = AgentKind.DSH
         )

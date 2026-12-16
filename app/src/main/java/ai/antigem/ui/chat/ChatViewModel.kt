@@ -444,7 +444,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     /** New chat with [agent] (e.g. `/clear` in a Claude chat), without changing the new-chat default. */
-    fun startNewChat(agent: AgentKind, useSharedDraft: Boolean = false) {
+    fun startNewChat(agent: AgentKind, useSharedDraft: Boolean = false) =
+        attachNewChat(agent, useSharedDraft, null)
+
+    private fun attachNewChat(agent: AgentKind, useSharedDraft: Boolean, draft: Conversation?) {
         _dmHandoff.value = null
         flushMemoryWait()
         when (agent) {
@@ -454,7 +457,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 codexBackend.detach()
                 localBackend.detach()
                 dshBackend.detach()
-                claudeBackend.startNewChat()
+                claudeBackend.startNewChat(draft)
             }
             AgentKind.OPENCODE -> {
                 agyBackend.detach()
@@ -462,7 +465,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 codexBackend.detach()
                 localBackend.detach()
                 dshBackend.detach()
-                openCodeBackend.startNewChat()
+                openCodeBackend.startNewChat(draft)
             }
             AgentKind.CODEX -> {
                 agyBackend.detach()
@@ -470,7 +473,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 openCodeBackend.detach()
                 localBackend.detach()
                 dshBackend.detach()
-                codexBackend.startNewChat()
+                codexBackend.startNewChat(draft)
             }
             AgentKind.LOCAL -> {
                 agyBackend.detach()
@@ -478,7 +481,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 openCodeBackend.detach()
                 codexBackend.detach()
                 dshBackend.detach()
-                localBackend.startNewChat()
+                localBackend.startNewChat(draft)
             }
             AgentKind.DSH -> {
                 agyBackend.detach()
@@ -486,7 +489,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 openCodeBackend.detach()
                 codexBackend.detach()
                 localBackend.detach()
-                dshBackend.startNewChat()
+                dshBackend.startNewChat(draft)
             }
             AgentKind.AGY -> {
                 claudeBackend.detach()
@@ -494,7 +497,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 codexBackend.detach()
                 localBackend.detach()
                 dshBackend.detach()
-                agyBackend.startNewChat()
+                agyBackend.startNewChat(draft)
             }
         }
         store.newChatDraftId.value = if (useSharedDraft) currentConversation.value?.id else null
@@ -605,10 +608,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private var outsideOpenJob: Job? = null
 
-    internal fun restoreVisitedChat(id: String, agent: AgentKind) {
+    /** Capture before switching agents. Absence on return alone can also mean deletion. */
+    internal fun unsentVisit(chat: Conversation): Conversation? {
+        if (!chat.isEmptyDraft(messages.value, dmHandoff.value) || chat.isRunning || chat.stepCount != 0) return null
+        if (chat.id == newChatDraftId.value) return chat
+        if (isLoadingConversation.value || isStreaming.value) return null
+        return chat.takeUnless { allConversations.value.any { it.id == chat.id && it.agent == chat.agent } }
+    }
+
+    internal fun restoreVisitedChat(id: String, agent: AgentKind, draft: Conversation?, shared: Boolean) {
+        outsideOpenJob?.cancel()
         val current = currentConversation.value
         if (current?.id == id && current.agent == agent) return
-        outsideOpenJob?.cancel()
         if (agent !in enabledAgents.value) {
             ai.antigem.ui.components.AppToastHelper.showToast(
                 L.chat.viewModel.agentlabelIsTurnedOffTurnIt(ai.antigem.data.homescreen.HomeIcons.agentLabel(agent)),
@@ -617,7 +628,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val chats = allConversations.value
-        if (chats.any { it.agent == agent } && chats.none { it.id == id && it.agent == agent }) {
+        val listed = chats.any { it.id == id && it.agent == agent }
+        if (!listed && draft?.id == id && draft.agent == agent) {
+            attachNewChat(agent, shared, draft)
+            return
+        }
+        if (!listed && chats.any { it.agent == agent }) {
             ai.antigem.ui.components.AppToastHelper.showToast(L.chat.viewModel.previousChatUnavailable)
             return
         }

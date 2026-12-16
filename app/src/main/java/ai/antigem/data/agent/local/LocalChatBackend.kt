@@ -185,13 +185,13 @@ class LocalChatBackend(
 
     // ------------------------------------------------------------------ chats
 
-    override fun startNewChat() {
-        val id = NEW_PREFIX + UUID.randomUUID()
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: NEW_PREFIX + UUID.randomUUID()
         chat = null
         openId = id
-        _selectedModelId.value = prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } }
+        _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } }
             ?: _availableModels.value.firstOrNull()?.id ?: _selectedModelId.value
-        store.currentConversation.value = Conversation(id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id, agent = AgentKind.LOCAL)
+        store.currentConversation.value = draft ?: Conversation(id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id, agent = AgentKind.LOCAL)
         syncStreaming()
         _isLoadingConversation.value = false
         _messages.value = emptyList()

@@ -1,5 +1,6 @@
 package ai.antigem.ui.codex
 
+import ai.antigem.ui.settings.components.*
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -90,16 +91,16 @@ fun CodexSettingsGroup(backend: CodexChatBackend, cardBg: Color, onOpen: (CodexS
     val mode by backend.prefs.permissionMode.collectAsState()
     val providers by backend.providers.collectAsState()
     var mcp by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshStatus()
         backend.mcpServerNames().onSuccess { mcp = it.size }
     }
     fun row(page: CodexSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, CodexAccent, page.title, value, valueColor) { onOpen(page) }
+        ai.antigem.ui.settings.SettingsRowItem(icon, CodexAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
     val usingCustomApi = account == null && state.isReadyViaApi(null, providers.any { it.models.isNotEmpty() })
     val accountLabel = when {
         account?.isApiKey == true -> L.codex.settings.openaiApiKey
-        account != null -> account?.plan?.replaceFirstChar { it.uppercase() }?.let { "$it plan" } ?: L.common.signedIn
+        account != null -> account?.plan?.replaceFirstChar { it.uppercase() }?.let { L.settings.shell.plan(it) } ?: L.common.signedIn
         usingCustomApi -> CodexState.SIGNED_OUT.label
         else -> state.label
     }
@@ -113,12 +114,12 @@ fun CodexSettingsGroup(backend: CodexChatBackend, cardBg: Color, onOpen: (CodexS
         groups = listOf(
             listOf(
                 row(CodexSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle, accountLabel, accountColor),
-                row(CodexSettingsPage.USAGE, Icons.Outlined.DataUsage, limits?.primary?.let { "${it.usedPercent.toInt()}% used" }),
+                row(CodexSettingsPage.USAGE, Icons.Outlined.DataUsage, limits?.primary?.let { L.settings.shell.used(it.usedPercent.toInt()) }),
                 row(CodexSettingsPage.PROVIDERS, Icons.Outlined.Cloud, providers.size.takeIf { it > 0 }?.let { L.codex.providers.countProviders(it) })
             ),
             listOf(
                 row(CodexSettingsPage.PERMISSIONS, Icons.Outlined.Tune, codexModeLabel(mode)),
-                row(CodexSettingsPage.MCP, Icons.Outlined.Hub, mcp?.takeIf { it > 0 }?.let { "$it servers" }),
+                row(CodexSettingsPage.MCP, Icons.Outlined.Hub, mcp?.takeIf { it > 0 }?.let { L.settings.shell.servers(it) }),
                 row(CodexSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(CodexSettingsPage.SKILLS, Icons.Outlined.Psychology)
             )
@@ -148,7 +149,7 @@ fun CodexSettingsScreen(
     }
     if (page == CodexSettingsPage.SKILLS) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ai.antigem.ui.settings.AgentSkillsPanel(ai.antigem.domain.model.AgentKind.CODEX, CodexAccent)
@@ -175,16 +176,16 @@ fun CodexSettingsScreen(
         backend.refreshStatus()
         loading = false
     }
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshCliJob()
         reload()
     }
-    LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
 
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ---- CLI (install, update, restart)

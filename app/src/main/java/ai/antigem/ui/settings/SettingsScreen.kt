@@ -2,9 +2,9 @@ package ai.antigem.ui.settings
 
 import ai.antigem.i18n.L
 import ai.antigem.i18n.LanguageManager
-import ai.antigem.i18n.LanguageRepo
-import ai.antigem.theme.chatPartBackground
-import ai.antigem.ui.components.ProvideBouncyOverscroll
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.navigation.ServerLeaveDialog
+import androidx.compose.material3.MaterialTheme
 import ai.antigem.ui.components.moveTalkBackFocus
 import ai.antigem.ui.components.rememberTalkBackOn
 import ai.antigem.ui.settings.navigation.SettingsAvailability
@@ -14,13 +14,10 @@ import ai.antigem.ui.settings.navigation.SettingsRoute
 import ai.antigem.ui.settings.search.*
 import android.widget.Toast
 import ai.antigem.ui.navigation.BackBranch
-import ai.antigem.ui.components.hiddenWhileOffscreen
 import android.os.Bundle
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -29,11 +26,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.key.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** One visit. The caller binds feature data, actions and any window-specific handoffs. */
@@ -42,10 +39,10 @@ import kotlinx.coroutines.withContext
 internal fun SettingsScreen(
     launch: SettingsLaunch?,
     availability: SettingsAvailability,
-    mcpNames: List<String>,
+    mcpNames: @Composable () -> List<String>,
     windowVisible: Boolean,
     onDismiss: () -> Unit,
-    content: @Composable (SettingsRoute, SettingsNavigation) -> Unit,
+    content: @Composable (ai.antigem.ui.settings.navigation.SettingsVisit, SettingsNavigation) -> Unit,
 ) {
     val context = LocalContext.current
     val presented = windowVisible && LocalSettingsPresented.current && launch != null
@@ -85,10 +82,26 @@ internal fun SettingsScreen(
     }
 
     val search = rememberSettingsSearchState()
-    val index = if (ready) rememberSettingsIndex(availability, mcpNames) else null
+    var settledId by remember { mutableLongStateOf(activeVisit.id) }
+    val settled = ready && settledId == activeVisit.id
+    val index = rememberSettingsIndex(availability, settled && searching, mcpNames)
+    val searchFocus = remember(activeVisit.id) { FocusRequester() }
+    var returnToSearch by remember { mutableStateOf<Long?>(null) }
     val talkBack = rememberTalkBackOn()
     val view = LocalView.current
     var focusPage by remember { mutableStateOf<SettingsIndexEntry?>(null) }
+
+    LaunchedEffect(searching, presented, activeVisit.id) {
+        if (searching && presented) returnToSearch = activeVisit.id
+        if (!searching && presented && returnToSearch != null) {
+            if (returnToSearch == activeVisit.id) {
+                withFrameNanos { }
+                searchFocus.requestFocus()
+                if (talkBack) moveTalkBackFocus(view, SettingsSearchNav.SEARCH_MARK)
+            }
+            returnToSearch = null
+        }
+    }
 
     fun openResult(entry: SettingsIndexEntry) {
         val route = SettingsRoute.fromSearch(entry.section, entry.page)
@@ -99,81 +112,56 @@ internal fun SettingsScreen(
         }
     }
 
-    // Keep the existing focus timings for now, cancelling a pending announcement on departure.
-    LaunchedEffect(focusPage, current, nav.searchOpen, presented) {
+    LaunchedEffect(focusPage, current, searching, settled) {
         val entry = focusPage ?: return@LaunchedEffect
-        if (presented && !nav.searchOpen && current == SettingsRoute.fromSearch(entry.section, entry.page)) {
-            delay(400)
+        if (!settled) return@LaunchedEffect
+        if (!searching && current == SettingsRoute.fromSearch(entry.section, entry.page)) {
+            withFrameNanos { }
             @Suppress("DEPRECATION")
             if (!moveTalkBackFocus(view, SettingsSearchNav.PAGE_TITLE_MARK)) view.announceForAccessibility(entry.title)
         }
         focusPage = null
     }
-    if (ready) {
-        val pending = nav.search.target
-        LaunchedEffect(pending?.token) {
-            if (pending != null) {
-                delay(4000)
-                nav.search.consume(pending.token)
+    // The mounted row consumes its own token. A new route or search clears a stale target.
+    val surface = MaterialTheme.colorScheme.surface
+    Surface(Modifier.fillMaxSize(), color = surface) {
+        SettingsPages(activeVisit) { page, stationary ->
+            val foreground = activeVisit.id == page.id
+            val active = presented && foreground && !searching && !nav.confirmingLeave
+            if (foreground) SideEffect { settledId = if (stationary) page.id else -1L }
+            DisposableEffect(page.id) {
+                onDispose { if (!nav.contains(page.id)) pageStates.removeState(page.id) }
+            }
+            fun ownsPage() = active && nav.visit.id == page.id && !nav.searchOpen
+            BackBranch(active) {
+                pageStates.SaveableStateProvider(page.id) {
+                    CompositionLocalProvider(LocalSettingsSearchNav provides if (active) nav.search else null) {
+                        SettingsScaffold(
+                            title = page.route.title,
+                            searchFocus = if (foreground) searchFocus else remember { FocusRequester() },
+                            active = active, settled = stationary,
+                            back = { if (ownsPage()) nav.back() },
+                            close = { if (ownsPage()) nav.done() },
+                            search = { if (ownsPage()) nav.openSearch() }
+                        ) {
+                            if (availability.allows(page.route.section)) content(page, nav)
+                        }
+                    }
+                }
             }
         }
-        LaunchedEffect(Unit) { LanguageRepo.prewarm() }
-    }
-
-    ProvideBouncyOverscroll {
-        Surface(Modifier.fillMaxSize(), color = chatPartBackground()) {
-            Column(
-                Modifier.fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .windowInsetsPadding(WindowInsets.imeAnimationTarget)
-                    .then(if (nav.searchOpen) Modifier.clearAndSetSemantics { } else Modifier)
-            ) {
-                SettingsTopBar(current, nav)
-                AnimatedContent(
-                    targetState = activeVisit,
-                    transitionSpec = {
-                        if (targetState.id > initialState.id) {
-                            (slideInHorizontally { it } + fadeIn(tween(220)))
-                                .togetherWith(slideOutHorizontally { -it / 4 } + fadeOut(tween(180)))
-                        } else {
-                            (slideInHorizontally { -it / 4 } + fadeIn(tween(220)))
-                                .togetherWith(slideOutHorizontally { it } + fadeOut(tween(180)))
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().weight(1f),
-                    label = "SettingsSectionTransition"
-                ) { page ->
-                    val active = presented && activeVisit.id == page.id && !nav.searchOpen
-                    DisposableEffect(page.id) {
-                        onDispose { if (!nav.contains(page.id)) pageStates.removeState(page.id) }
-                    }
-                    if (availability.allows(page.route.section)) {
-                        BackBranch(active) {
-                            CompositionLocalProvider(LocalSettingsSearchNav provides (if (active) nav.search else null)) {
-                                Box(Modifier.fillMaxSize().hiddenWhileOffscreen(active)) {
-                                    pageStates.SaveableStateProvider(page.id) { content(page.route, nav) }
-                                }
-                            }
-                        }
+        if (searching && presented) {
+            Box(Modifier.fillMaxSize().background(surface)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .onPreviewKeyEvent {
+                    if (it.key != Key.Escape) false else {
+                        if (it.type == KeyEventType.KeyUp) nav.closeSearch()
+                        true
                     }
                 }
-            }
-            AnimatedVisibility(
-                visible = nav.searchOpen && presented,
-                enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 24 },
-                exit = fadeOut(tween(140)),
+                .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
             ) {
-                Column(
-                    Modifier.fillMaxSize()
-                        .background(chatPartBackground())
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .windowInsetsPadding(WindowInsets.imeAnimationTarget)
-                ) {
-                    SettingsSearchScreen(search, index, nav.search, onOpen = ::openResult, onClose = nav::closeSearch)
-                }
+                SettingsSearchScreen(search, index, nav.search, onOpen = ::openResult, onClose = nav::closeSearch)
             }
         }
     }
@@ -182,18 +170,24 @@ internal fun SettingsScreen(
 @Composable
 private fun rememberSettingsIndex(
     availability: SettingsAvailability,
-    mcpNames: List<String>,
+    requested: Boolean,
+    names: @Composable () -> List<String>
 ): SettingsSearchIndex? {
     val context = LocalContext.current.applicationContext
     val language = LanguageManager.currentId
     val version = LanguageManager.version
-    var index by remember(language, version, availability, mcpNames) { mutableStateOf<SettingsSearchIndex?>(null) }
-    LaunchedEffect(language, version, availability, mcpNames) {
-        index = withContext(Dispatchers.Default) {
-            runCatching {
-                SettingsSearchData.build(availability::allows, SettingsSearchData.dynamic(context, mcpNames))
-            }.getOrNull()
-        }
+    var cached by remember(language, version, availability) {
+        mutableStateOf<Pair<List<String>, SettingsSearchIndex>?>(null)
     }
-    return index
+    if (!requested) return null
+    val mcpNames = names()
+    if (cached?.first == mcpNames) return cached?.second
+    LaunchedEffect(language, version, availability, mcpNames) {
+        val result = withContext(Dispatchers.Default) {
+            runCatching { SettingsSearchData.build(availability::allows, SettingsSearchData.dynamic(context, mcpNames)) }
+        }
+        result.onSuccess { cached = mcpNames to it }
+            .onFailure { Toast.makeText(context, L.settings.shell.searchFailed, Toast.LENGTH_SHORT).show() }
+    }
+    return null
 }

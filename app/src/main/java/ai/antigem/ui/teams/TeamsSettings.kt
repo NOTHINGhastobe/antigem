@@ -1,5 +1,6 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,7 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
     fun save(key: String, card: FreshCard?) {
         TeamCore.saveCompany(company.copy(fresh = if (card == null) company.fresh - key else company.fresh + (key to card)))
     }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(modifier.settingsScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             // in the app's Settings: the way to the Teams page itself (members, teams, chats live there)
             onOpenTeams?.let { open ->
                 Card(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).clickable(onClick = open)) {
@@ -120,7 +121,7 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
             val modelCards = company.fresh.keys.filter { ':' in it }.sorted()
             modelCards.forEach { key ->
                 val agent = runCatching { AgentKind.valueOf(key.substringBefore(':')) }.getOrNull()
-                FreshCardEditor("${agent?.let { MemberHealth.agentName(it) } ?: key.substringBefore(':')} · ${key.substringAfter(':')}",
+                FreshCardEditor(L.settings.shell.agentPage(agent?.let { MemberHealth.agentName(it) } ?: key.substringBefore(':'), key.substringAfter(':')),
                     company.fresh[key], onChange = { save(key, it) }, onRemove = { save(key, null) })
             }
             Text(L.teams.settings.addACardForOneModel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.searchableSetting(
@@ -327,7 +328,7 @@ private fun SafetySettings() {
         Text(L.teams.settings.alwaysAllowed, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         rules.forEach { (mid, key) ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${TeamCore.member(mid)?.name ?: "?"} · $key", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Text(L.settings.shell.agentPage(TeamCore.member(mid)?.name ?: L.claude.settings.unknown, key), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { TeamCore.db.removeAllow(mid, key); TeamCore.bump() }) { Text(L.teams.settings.remove) }
             }
         }

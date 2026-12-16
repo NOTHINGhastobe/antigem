@@ -1,144 +1,86 @@
 package ai.antigem.ui.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ai.antigem.ui.components.bouncyVerticalScroll
 
-/**
- * One row of a settings list: an icon in a soft colored square, the title, an optional short value on the right
- * (with a status dot when [valueColor] is set) and a chevron. No description: the title says what it is.
- */
 class SettingsRowItem(
     val icon: @Composable (Modifier) -> Unit,
     val tint: Color,
     val title: String,
     val value: String? = null,
     val valueColor: Color? = null,
+    val id: String? = null,
     val onClick: () -> Unit
 ) {
     constructor(
-        icon: ImageVector,
-        tint: Color,
-        title: String,
-        value: String? = null,
-        valueColor: Color? = null,
-        onClick: () -> Unit
-    ) : this(
-        icon = { modifier -> Icon(icon, null, tint = tint, modifier = modifier) },
-        tint = tint,
-        title = title,
-        value = value,
-        valueColor = valueColor,
-        onClick = onClick
-    )
+        icon: ImageVector, tint: Color, title: String, value: String? = null, valueColor: Color? = null,
+        id: String? = null, onClick: () -> Unit
+    ) : this({ modifier -> Icon(icon, null, tint = tint, modifier = modifier) },
+        tint, title, value, valueColor, id, onClick)
 }
 
-/** A page of settings rows: rounded groups (no titles) like a phone's settings app; empty groups are skipped. */
 @Composable
 fun SettingsRowList(
     groups: List<List<SettingsRowItem>>,
     cardBg: Color,
-    modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState(),
-    // above the groups, scrolling with them (the main page's search pill)
-    header: (@Composable () -> Unit)? = null
+    modifier: Modifier = Modifier
 ) {
-    // iOS-style bounce, also when the page is short and cannot scroll
-    Column(
-        modifier.fillMaxSize()
-            .bouncyVerticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        header?.invoke()
-        groups.filter { it.isNotEmpty() }.forEach { SettingsRowGroup(it, cardBg) }
+    SettingsList(modifier) {
+        groups.filter { it.isNotEmpty() }.forEachIndexed { group, rows ->
+            navigationGroup(group.toString(), rows, cardBg)
+        }
     }
 }
 
-/** Rows in one rounded card, split by thin dividers that start after the icon. */
+internal fun LazyListScope.navigationGroup(group: String, rows: List<SettingsRowItem>, color: Color) {
+    itemsIndexed(rows, key = { index, row -> "nav:$group:${row.id ?: index}" },
+        contentType = { _, _ -> "navigation" }) { index, item ->
+        SettingsRow(item, index, rows.size, color)
+        if (rows.size == 1) Spacer(Modifier.height(SettingsGap))
+    }
+}
+
+/** Inline variant for short groups embedded in a legacy form. */
 @Composable
 fun SettingsRowGroup(items: List<SettingsRowItem>, cardBg: Color) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(cardBg)
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)), shape)
-    ) {
-        items.forEachIndexed { i, item ->
-            SettingsRow(item)
-            if (i < items.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 60.dp),
-                    thickness = 0.6.dp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
-                )
-            }
-        }
-    }
+    Column { items.forEachIndexed { i, item -> SettingsRow(item, i, items.size, cardBg) } }
 }
 
 @Composable
-private fun SettingsRow(item: SettingsRowItem) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = item.onClick)
-            .heightIn(min = 56.dp)
-            .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(item.tint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
+private fun SettingsRow(item: SettingsRowItem, index: Int, count: Int, color: Color) {
+    SettingsCardRow(index, count, color, separatorStart = 60.dp) {
+        Row(
+            Modifier.fillMaxWidth().settingsFocusRing().clickable(role = Role.Button, onClick = item.onClick)
+                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item.icon(Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Text(
-            item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = onSurface,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-        )
-        if (!item.value.isNullOrBlank()) {
-            Spacer(Modifier.width(8.dp))
-            if (item.valueColor != null) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(item.valueColor))
-                Spacer(Modifier.width(5.dp))
+            SettingsTile(item.tint, item.icon)
+            Column(Modifier.weight(1f)) {
+                Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface)
+                item.value?.takeIf(String::isNotBlank)?.let {
+                    Text(it, fontSize = 13.sp, lineHeight = 18.sp,
+                        color = item.valueColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Text(
-                item.value, fontSize = 12.5.sp, color = onSurface.copy(alpha = 0.55f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)
-            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
-            tint = onSurface.copy(alpha = 0.35f), modifier = Modifier.padding(start = 2.dp).size(20.dp)
-        )
     }
 }

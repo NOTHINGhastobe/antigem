@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.ui.components.AppModalBottomSheet
 import ai.antigem.data.clipboard.SafeClipboard
@@ -150,12 +151,9 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
         withContext(Dispatchers.IO) { runCatching { LanguageManager.refreshList() } }
         loading = false
     }
-    LaunchedEffect(Unit) {
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         launch { refresh() }
         launch { delay(300); slowLoad = true }
-        // once the page has slid in: the community list is fetched each time the page opens (that's when updates show
-        // up), unless it was fetched moments ago (the check on launch, or the last visit)
-        delay(400)
         LanguageRepo.refresh(maxAgeMs = 2 * 60_000L)
     }
 
@@ -297,15 +295,7 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
     }
 
     val listState = rememberLazyListState()
-    val bounce = rememberBouncyLazyScroll(listState)
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().then(bounce.modifier),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        userScrollEnabled = bounce.userScrollEnabled,
-        overscrollEffect = bounce.overscrollEffect
-    ) {
+    SettingsList(state = listState, spacing = 10.dp) {
         item(key = "head", contentType = "head") {
             SearchableSetting(
                 SettingsSection.LANGUAGE, L.settings.language.appLanguage, hint = L.settings.language.appLanguageAbout, keywords = "translation locale english",
@@ -1452,7 +1442,7 @@ fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
     var lang by remember(id) { mutableStateOf<LanguageManager.Language?>(null) }
     // the list is filtered from the language as it was when the filter was set, so a row doesn't vanish while typing
     var base by remember(id) { mutableStateOf<LanguageManager.Language?>(null) }
-    LaunchedEffect(id) {
+    if (LocalSettingsReady.current) LaunchedEffect(id) {
         withContext(Dispatchers.IO) {
             val s = LanguageManager.source()
             val l = LanguageManager.load(id)
@@ -1496,7 +1486,7 @@ fun LanguageTextsScreen(id: String, onOpen: (String) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val primary = MaterialTheme.colorScheme.primary
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SettingsList(spacing = 8.dp) {
         item(key = "head") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(l.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)

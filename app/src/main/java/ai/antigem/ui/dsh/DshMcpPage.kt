@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -217,7 +218,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
         withContext(Dispatchers.IO) { settings.load() }
         loading = false
     }
-    LaunchedEffect(Unit) { reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
 
     /** Saves the whole [list]; [done] (main thread) gets the error, or null when saved. */
     fun saveList(list: List<DshMcpServer>, forName: String, done: (String?) -> Unit) {
@@ -320,7 +321,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         ClaudeCard {

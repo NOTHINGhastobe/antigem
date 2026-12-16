@@ -64,7 +64,6 @@ internal class WindowNavigation(
     var agyStatus by mutableStateOf<AgentStatusEntry?>(null)
     var prepareHome by mutableStateOf(false)
     var installed by mutableStateOf<Boolean?>(null)
-    var useSsh by mutableStateOf(false)
     var chatScale by mutableFloatStateOf(1f)
     val pane get() = history.pane
     val visitId get() = history.top.id
@@ -76,6 +75,8 @@ internal class WindowNavigation(
             top.drawerOpen = drawer.revealed
             top.anchor = if (top.drawerOpen) DrawerAnchor(drawer) else null
             vm.currentConversation.value?.let {
+                top.unsent = vm.unsentVisit(it)
+                top.sharedDraft = it.id == vm.newChatDraftId.value
                 top.chat = ChatTarget(it.id, it.agent, if (history.floating) null else TeamsNav.mainChatId.value)
             }
         }
@@ -133,7 +134,7 @@ internal class WindowNavigation(
                 if (!history.floating) {
                     if (target.team != null) TeamsNav.openChatInMain(target.team) else TeamsNav.closeMainChat()
                 }
-                vm.restoreVisitedChat(target.id, target.agent)
+                vm.restoreVisitedChat(target.id, target.agent, chat.unsent, chat.sharedDraft)
             }
             if (chat.drawerOpen) {
                 chat.anchor?.restore(drawer)

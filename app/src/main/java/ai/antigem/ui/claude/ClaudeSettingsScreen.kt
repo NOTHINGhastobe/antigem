@@ -1,5 +1,6 @@
 package ai.antigem.ui.claude
 
+import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.bouncyVerticalScroll
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -160,7 +161,7 @@ fun ClaudeSettingsGroup(deps: ClaudeSettingsDeps, cardBg: Color, onOpen: (Claude
     val status by deps.account.status.collectAsState()
     val settings by deps.config.settings.collectAsState()
     val mcp by deps.config.mcpServers.collectAsState()
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         if (status == null) deps.account.refreshStatus()
         if (settings == null) deps.config.loadSettings()
     }
@@ -176,16 +177,16 @@ fun ClaudeSettingsGroup(deps: ClaudeSettingsDeps, cardBg: Color, onOpen: (Claude
     val accountColor = if (usingCustomApi) MaterialTheme.colorScheme.onSurfaceVariant else state.dotColor
     val allowCount = settings?.let { deps.config.rules("allow").size } ?: 0
     fun row(page: ClaudeSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, ClaudeAccent, page.title, value, valueColor) { onOpen(page) }
+        ai.antigem.ui.settings.SettingsRowItem(icon, ClaudeAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
     ai.antigem.ui.settings.SettingsRowList(
         cardBg = cardBg,
         groups = listOf(
             listOf(row(ClaudeSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle, accountBadge, accountColor)),
             listOf(
                 row(ClaudeSettingsPage.DEFAULTS, Icons.Outlined.Tune),
-                row(ClaudeSettingsPage.PROVIDERS, Icons.Outlined.Cloud, providers.size.takeIf { it > 0 }?.let { "$it added" }),
-                row(ClaudeSettingsPage.PERMISSIONS, Icons.Outlined.Security, allowCount.takeIf { it > 0 }?.let { "$it allowed" }),
-                row(ClaudeSettingsPage.MCP, Icons.Outlined.Hub, mcp.size.takeIf { it > 0 }?.let { "$it servers" }),
+                row(ClaudeSettingsPage.PROVIDERS, Icons.Outlined.Cloud, providers.size.takeIf { it > 0 }?.let { L.opencode.settings.countAdded(it) }),
+                row(ClaudeSettingsPage.PERMISSIONS, Icons.Outlined.Security, allowCount.takeIf { it > 0 }?.let { L.settings.shell.allowed(it) }),
+                row(ClaudeSettingsPage.MCP, Icons.Outlined.Hub, mcp.size.takeIf { it > 0 }?.let { L.settings.shell.servers(it) }),
                 row(ClaudeSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(ClaudeSettingsPage.SKILLS, Icons.Outlined.Psychology),
                 row(ClaudeSettingsPage.MEMORY, Icons.Outlined.Description)
@@ -216,7 +217,7 @@ fun ClaudeSettingsScreen(
         return
     }
     Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         when (page) {

@@ -15,7 +15,8 @@ interface AgentChatBackend {
     val isLoadingConversation: StateFlow<Boolean>
     val conversationError: StateFlow<String?>
 
-    fun startNewChat()
+    /** A suspended, unsent chat must attach its original local id without fetching a transcript. */
+    fun startNewChat(draft: Conversation? = null)
     fun selectConversation(id: String)
     fun sendMessage(content: String, delivery: ai.antigem.data.agent.queue.QueueDelivery? = null)
     fun stopStreaming()

@@ -23,6 +23,8 @@ internal class WindowVisit(
     var settings by mutableStateOf(launch)
     val teamsHistory = if (pane == AppViewMode.TEAMS && launch == null) TeamsHistory(teams, hasCaller = id != 1L) else null
     var chat: ChatTarget? = null
+    var unsent: ai.antigem.domain.model.Conversation? = null
+    var sharedDraft = false
     val conversations = mutableStateListOf<String>()
     var drawerOpen = false
     var anchor: DrawerAnchor? = null

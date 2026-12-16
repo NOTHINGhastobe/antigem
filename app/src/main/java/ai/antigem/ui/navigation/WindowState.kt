@@ -54,6 +54,13 @@ private fun WindowVisit.saveVisit() = Bundle().apply {
         putString("agent", it.agent.name)
         putString("team", it.team)
     }
+    unsent?.let {
+        putString("draftSession", it.sessionId)
+        putString("model", it.modelId)
+        putString("workspace", it.workspaceUri)
+        putString("cloud", it.cloudProjectId)
+        putBoolean("sharedDraft", sharedDraft)
+    }
     putStringArrayList("conversations", ArrayList(conversations))
 }
 
@@ -64,7 +71,16 @@ private fun Bundle.restoreVisit(): WindowVisit? {
     return WindowVisit(getLong("visit"), mode, launch, getBoolean("drawer"), teams).also { visit ->
         val agent = AgentKind.entries.find { it.name == getString("agent") }
         val chat = getString("chat")
-        if (agent != null && chat != null) visit.chat = ChatTarget(chat, agent, getString("team"))
+        if (agent != null && chat != null) {
+            visit.chat = ChatTarget(chat, agent, getString("team"))
+            visit.sharedDraft = getBoolean("sharedDraft")
+            visit.unsent = getString("draftSession")?.let { session ->
+                ai.antigem.domain.model.Conversation(
+                    id = chat, agent = agent, sessionId = session, modelId = getString("model").orEmpty(),
+                    workspaceUri = getString("workspace").orEmpty(), cloudProjectId = getString("cloud")
+                )
+            }
+        }
         visit.drawerOpen = getBoolean("open")
         getBundle("teamHistory")?.let { visit.teamsHistory?.restore(it) }
         getStringArrayList("conversations")?.let { visit.conversations.addAll(it) }

@@ -1,5 +1,6 @@
 package ai.antigem.ui.dsh
 
+import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,13 +86,13 @@ fun DshSettingsGroup(backend: DshChatBackend, cardBg: Color, onOpen: (DshSetting
     val status by backend.status.collectAsState()
     val config by backend.settings.config.collectAsState()
     val approvals by backend.approvals.collectAsState()
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshStatus()
         backend.settings.load()
         backend.refreshApprovals()
     }
     fun row(page: DshSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, DshAccent, page.title, value, valueColor) { onOpen(page) }
+        ai.antigem.ui.settings.SettingsRowItem(icon, DshAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
     val c = config
     val keys = c?.let { cfg -> cfg.providers.count { cfg.hasKey(it.id) } + cfg.custom_providers.size } ?: 0
     ai.antigem.ui.settings.SettingsRowList(
@@ -99,14 +100,16 @@ fun DshSettingsGroup(backend: DshChatBackend, cardBg: Color, onOpen: (DshSetting
         groups = listOf(
             listOf(
                 row(DshSettingsPage.SERVER, Icons.Outlined.Dns,
-                    if (state == DshState.READY) listOfNotNull(status?.version?.ifBlank { null }, if (status?.running == true) L.dsh.settings.stateRunning else null).joinToString(" · ").ifBlank { state.label }
+                    if (state == DshState.READY) status?.version?.takeIf { it.isNotBlank() }?.let {
+                        if (status?.running == true) L.settings.shell.versionStatus(it, L.dsh.settings.stateRunning) else it
+                    } ?: if (status?.running == true) L.dsh.settings.stateRunning else state.label
                     else state.label,
                     if (state == DshState.READY) DshAccent else MaterialTheme.colorScheme.error),
-                row(DshSettingsPage.PROVIDERS, Icons.Outlined.Cloud, if (keys > 0) "$keys set up" else L.dsh.settings.noKeyYet,
+                row(DshSettingsPage.PROVIDERS, Icons.Outlined.Cloud, if (keys > 0) L.settings.shell.configured(keys) else L.dsh.settings.noKeyYet,
                     if (keys > 0) null else ai.antigem.theme.AppColors.warning)
             ),
             listOf(
-                row(DshSettingsPage.MCP, Icons.Outlined.Hub, c?.mcp?.count { !it.disabled }?.takeIf { it > 0 }?.let { "$it on" }),
+                row(DshSettingsPage.MCP, Icons.Outlined.Hub, c?.mcp?.count { !it.disabled }?.takeIf { it > 0 }?.let { L.settings.shell.enabled(it) }),
                 row(DshSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(DshSettingsPage.SKILLS, Icons.Outlined.Psychology),
                 row(DshSettingsPage.BROWSER, Icons.Outlined.Language, if (c?.web == true) L.dsh.settings.on else L.common.off),
@@ -130,7 +133,7 @@ fun DshSettingsScreen(
         DshSettingsPage.MCP -> DshMcpPage(backend, onOpenRea, onOpenReaGroups)
         DshSettingsPage.PLUGINS -> DshPluginsPage(backend)
         DshSettingsPage.SKILLS -> Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // ~/.dsh/skills, which dsh watches: a skill added or turned off applies without a restart
@@ -168,11 +171,11 @@ private fun DshServerPage(backend: DshChatBackend) {
         backend.settings.load()
         loading = false
     }
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshCliJob()
         reload()
     }
-    LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
     fun done(okText: String): (String?) -> Unit = { err ->
         busy = false
         ai.antigem.ui.components.AppToastHelper.showToast(err ?: okText,
@@ -180,7 +183,7 @@ private fun DshServerPage(backend: DshChatBackend) {
         scope.launch { reload() }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val st = status
         ClaudeCard(Modifier.searchableSetting(
             SettingsSection.DSH_PAGE, L.dsh.settings.deepseekHarness, hint = L.dsh.settings.restartingOrStoppingEndsRepliesThat,
@@ -371,7 +374,7 @@ private fun DshBrowserPage(backend: DshChatBackend) {
     var showLink by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { backend.settings.load() }
     val on = config?.web == true
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ClaudeCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -416,7 +419,7 @@ private fun DshBrowserPage(backend: DshChatBackend) {
 private fun DshPermissionsPage(backend: DshChatBackend) {
     val approvals by backend.approvals.collectAsState()
     LaunchedEffect(Unit) { backend.refreshApprovals() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             L.dsh.settings.newChatsStartWith, fontWeight = FontWeight.Bold, fontSize = 14.sp,
             modifier = Modifier.searchableSetting(

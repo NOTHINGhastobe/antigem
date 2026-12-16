@@ -39,27 +39,35 @@ internal class BackPreview {
 
 /** Keep each pane's existing offscreen placement. When the caller draws later in the
  * composition, clip it to the revealed edge so it cannot paint over the moving page. */
-internal fun Modifier.paneLayer(nav: WindowNavigation, mode: AppViewMode): Modifier =
-    graphicsLayer {
+@Composable
+internal fun Modifier.paneLayer(nav: WindowNavigation, mode: AppViewMode): Modifier {
+    // Chat moves its history and content together inside ChatWindow.
+    val slide = LocalDrawerSlide.current.takeUnless { mode == AppViewMode.CHAT }
+    return graphicsLayer {
         val top = nav.history.top
         val amount = nav.preview.offset(top.id)
         val current = top.pane == mode
         val caller = amount != 0f && nav.history.caller?.pane == mode
         alpha = if (current || caller) 1f else 0f
         translationX = when {
+            current && slide != null && amount == 0f -> -slide.direction * size.width * .25f * slide.progress.value
             current && !top.isSettings -> size.width * amount
             current || caller -> 0f
             mode == AppViewMode.CHAT -> -20000f
             else -> 20000f
         }
     }.drawWithContent {
-        if (nav.pane == mode) drawContent()
+        if (nav.pane == mode) {
+            if (slide?.covered != true || nav.preview.offset(nav.visitId) != 0f) drawContent()
+        }
         else if (nav.history.caller?.pane == mode) {
             val part = nav.preview.offset(nav.visitId)
             if (part > 0f) clipRect(right = size.width * part) { this@drawWithContent.drawContent() }
             if (part < 0f) clipRect(left = size.width * (1f + part)) { this@drawWithContent.drawContent() }
         }
     }
+
+}
 
 internal fun Modifier.settingsLayer(nav: WindowNavigation, session: WindowVisit?): Modifier =
     graphicsLayer {

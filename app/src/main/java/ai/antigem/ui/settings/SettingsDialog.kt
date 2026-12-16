@@ -8,6 +8,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import ai.antigem.ui.components.bouncyVerticalScroll
+import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.accent
 import ai.antigem.ui.components.mergedIntoRow
@@ -110,231 +111,6 @@ import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
-/**
- * The main settings page: rounded groups of rows (no group titles, no descriptions), like a phone's settings app.
- * Antigravity and Claude Code are one row each that open their own page.
- */
-@Composable
-internal fun MainSettingsMenu(
-    isServerOnline: Boolean,
-    isBridgeOnline: Boolean,
-    useSshTerminal: Boolean,
-    mcpServers: List<ai.antigem.domain.model.McpServerState>,
-    isFloatingDiagnosticsEnabled: Boolean = false,
-    isLocalToolsInstalled: Boolean = false,
-    cardBg: Color,
-    scrollState: androidx.compose.foundation.lazy.LazyListState,
-    claude: ai.antigem.ui.claude.ClaudeSettingsDeps? = null,
-    openCode: ai.antigem.data.agent.opencode.OpenCodeChatBackend? = null,
-    codex: ai.antigem.data.agent.codex.CodexChatBackend? = null,
-    dsh: ai.antigem.data.agent.dsh.DshChatBackend? = null,
-    enabledAgents: Set<ai.antigem.domain.model.AgentKind> = setOf(ai.antigem.domain.model.AgentKind.AGY),
-    onSearch: (() -> Unit)? = null,
-    onNavigate: (SettingsSection) -> Unit
-) {
-    val c = ai.antigem.theme.AppColors
-    val hints = rememberSettingsHomeHints()
-    val page = rememberCoroutineScope()
-    val refreshes = remember(page) { HomeRefreshes(page) }
-    fun row(section: SettingsSection, icon: ImageVector, tint: Color, value: String? = null, valueColor: Color? = null) =
-        SettingsRowItem(icon, tint, section.title, value, valueColor) { onNavigate(section) }
-    fun agentRow(section: SettingsSection, agent: AgentKind, value: String? = null, valueColor: Color? = null) =
-        SettingsRowItem({ modifier -> AgentLogo(agent, modifier) }, agent.accent(), section.title, value, valueColor) {
-            onNavigate(section)
-        }
-
-    // Like Eta's SettingsScreen, compose each rounded card only as it approaches
-    // the viewport. Status collectors belong to their card, not the entire page.
-    val bounce = ai.antigem.ui.components.rememberBouncyLazyScroll(scrollState)
-    LazyColumn(
-        state = scrollState,
-        modifier = Modifier.fillMaxSize().then(bounce.modifier),
-        userScrollEnabled = bounce.userScrollEnabled,
-        overscrollEffect = bounce.overscrollEffect,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (onSearch != null) item(key = "search") {
-            ai.antigem.ui.settings.search.SettingsSearchPill(onSearch)
-        }
-        item(key = "general") {
-            val (serverValue, serverColor) = when {
-                isServerOnline && isBridgeOnline -> L.settings.dialog.online to QuotaGreen
-                isServerOnline || isBridgeOnline -> L.settings.dialog.partial to c.warning
-                else -> L.settings.dialog.offline to c.danger
-            }
-            // Connect to PC: off / on / the PC in use
-            val pcEnabled = ai.antigem.data.pc.PcConnect.enabled.homeValue()
-            val pcList = ai.antigem.data.pc.PcConnect.pcs.homeValue()
-            val pcActiveId = ai.antigem.data.pc.PcConnect.activeId.homeValue()
-            val pcInUse = pcList.firstOrNull { it.id == pcActiveId }?.takeIf { pcEnabled }
-            val pcRow = row(SettingsSection.CONNECT_PC, Icons.Outlined.Computer, c.accentTeal,
-                when { !pcEnabled -> L.common.off; pcInUse != null -> pcInUse.name; else -> L.common.on },
-                if (pcInUse != null) QuotaGreen else null)
-
-            // STEM & diagrams: whether the render bundle is installed
-            val stemContext = LocalContext.current
-            refreshes.Once(SettingsSection.STEM_RENDERING) { ai.antigem.data.render.RenderBundle.init(stemContext) }
-            val stemInstalled = ai.antigem.data.render.RenderBundle.installed.homeValue()
-            val stemRow = row(SettingsSection.STEM_RENDERING, Icons.Outlined.Science, c.accentTeal,
-                if (stemInstalled) L.common.installed else null, if (stemInstalled) QuotaGreen else null)
-            SettingsRowGroup(listOf(
-                row(SettingsSection.THEMES, Icons.Outlined.Palette, c.accentPink, ai.antigem.theme.ThemeManager.current.name),
-                row(SettingsSection.LANGUAGE, Icons.Outlined.Translate, c.accentTeal,
-                    ai.antigem.i18n.LanguageManager.currentId.let { id -> ai.antigem.i18n.LanguageManager.languages.firstOrNull { it.id == id }?.name ?: if (id == ai.antigem.i18n.LanguageManager.ENGLISH) L.settings.dialog.english else id }),
-                row(SettingsSection.APPEARANCE, Icons.Outlined.Tune, c.accentAlt),
-                row(SettingsSection.PETS, Icons.Outlined.Pets, c.accentPink, hints.petLabel),
-                row(SettingsSection.HOME_SCREEN, Icons.Outlined.Widgets, c.accentTeal),
-                row(SettingsSection.FILE_PICKER, Icons.Outlined.FolderShared, c.warning,
-                    hints.filePickerEnabled?.let { if (it) L.common.on else L.common.off }),
-                stemRow,
-                // where agents run (Termux, Ubuntu chroot or a server), and whether the app reaches it
-                row(SettingsSection.SERVERS, Icons.Outlined.Dns, c.info,
-                    when {
-                        ai.antigem.data.preferences.AuthPreferences.currentRemoteMode -> L.common.server
-                        hints.chroot == true -> L.common.ubuntuChroot
-                        hints.chroot == false -> "AntiGem"
-                        else -> null
-                    }?.let { if (serverColor == QuotaGreen) it else "$it · $serverValue" }, serverColor),
-                pcRow
-            ), cardBg)
-        }
-        item(key = "agents") {
-            val agyOn = ai.antigem.domain.model.AgentKind.AGY in enabledAgents
-            val claudeOn = ai.antigem.domain.model.AgentKind.CLAUDE in enabledAgents
-            val openCodeOn = ai.antigem.domain.model.AgentKind.OPENCODE in enabledAgents
-            val openCodeState = if (openCodeOn) openCode?.state?.homeValue() else null
-            val codexOn = ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
-            val localOn = ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
-            val codexState = if (codexOn) codex?.state?.homeValue() else null
-            val codexAccount = if (codexOn) codex?.account?.homeValue() else null
-            val codexHasCustomModels = codexOn && codex?.providers?.homeValue()?.any { it.models.isNotEmpty() } == true
-            val codexApiReady = codexState?.isReadyViaApi(codexAccount, codexHasCustomModels) == true
-            val dshOn = ai.antigem.domain.model.AgentKind.DSH in enabledAgents
-            val dshState = if (dshOn) dsh?.state?.homeValue() else null
-            val jarvisOn = ai.antigem.data.jarvis.JarvisPreferences.enabled.state.homeValue()
-            val activeMcp = remember(mcpServers) { mcpServers.count { it.isEnabled } }
-            // Claude Code's row shows the account state (signed in / plan / signed out)
-            var claudeValue: String? = null
-            var claudeColor: Color? = null
-            if (claude != null && claudeOn) {
-                val status = claude.account.status.homeValue()
-                val state = claude.account.state.homeValue()
-                val providers = claude.backend.providers.homeValue()
-                val apiReady = state.needsSignIn && providers.any { it.models.isNotEmpty() }
-                refreshes.Once(SettingsSection.CLAUDE) { if (status == null) claude.account.refreshStatus() }
-                claudeValue = when {
-                    apiReady -> L.common.apiConfigured
-                    state == ai.antigem.data.agent.claude.ClaudeStatus.READY ->
-                        status?.auth?.subscriptionType?.let { ai.antigem.ui.agents.claudePlanLabel(it) } ?: L.common.signedIn
-                    state == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT -> L.settings.dialog.signedOut
-                    else -> state.label
-                }
-                claudeColor = if (apiReady) QuotaGreen else state.dotColor
-            }
-            SettingsRowGroup(listOfNotNull(
-                row(SettingsSection.AGENTS, Icons.Outlined.SmartToy, MaterialTheme.colorScheme.primary, when {
-                    enabledAgents.size == ai.antigem.domain.model.AgentKind.entries.size -> L.settings.dialog.allAgents
-                    enabledAgents.size >= 3 -> "${enabledAgents.size} agents"
-                    enabledAgents.size == 2 -> ai.antigem.domain.model.AgentKind.entries.filter { it in enabledAgents }
-                        .joinToString(" + ") {
-                            when (it) {
-                                ai.antigem.domain.model.AgentKind.AGY -> "AGY"
-                                ai.antigem.domain.model.AgentKind.CLAUDE -> L.common.claude
-                                ai.antigem.domain.model.AgentKind.OPENCODE -> "OpenCode"
-                                ai.antigem.domain.model.AgentKind.CODEX -> L.common.codex
-                                ai.antigem.domain.model.AgentKind.LOCAL -> L.common.onDevice
-                                ai.antigem.domain.model.AgentKind.DSH -> L.common.deepseekHarness
-                            }
-                        }
-                    claudeOn -> L.common.claudeCode
-                    openCodeOn -> "OpenCode"
-                    codexOn -> L.common.codex
-                    dshOn -> L.common.deepseekHarness
-                    else -> L.common.antigravity
-                }),
-                if (agyOn) agentRow(SettingsSection.ANTIGRAVITY, AgentKind.AGY,
-                    if (activeMcp > 0) "$activeMcp MCP" else null) else null,
-                if (claude != null && claudeOn) agentRow(SettingsSection.CLAUDE, AgentKind.CLAUDE, claudeValue, claudeColor) else null,
-                if (openCode != null && openCodeOn) agentRow(SettingsSection.OPENCODE, AgentKind.OPENCODE, openCodeState?.label,
-                    if (openCodeState == ai.antigem.data.agent.opencode.OpenCodeState.READY) QuotaGreen else c.warning) else null,
-                if (codex != null && codexOn) agentRow(SettingsSection.CODEX, AgentKind.CODEX,
-                    if (codexApiReady) L.common.apiConfigured else codexState?.label,
-                    if (codexApiReady || codexState == ai.antigem.data.agent.codex.CodexState.READY) QuotaGreen else c.warning) else null,
-                if (dsh != null && dshOn) agentRow(SettingsSection.DSH, AgentKind.DSH, dshState?.label,
-                    if (dshState == ai.antigem.data.agent.dsh.DshState.READY) QuotaGreen else c.warning) else null,
-                if (localOn) row(SettingsSection.LOCAL, Icons.Outlined.Memory, ai.antigem.ui.components.LocalAccent) else null,
-                row(SettingsSection.TEAMS, Icons.Outlined.Groups, c.accentIndigo),
-                row(SettingsSection.JARVIS, Icons.Outlined.RecordVoiceOver, c.accentTeal, if (jarvisOn) L.common.on else L.common.off,
-                    if (jarvisOn) QuotaGreen else null)
-            ), cardBg)
-        }
-        item(key = "extensions") {
-            // Project checkpoints: off / chosen projects / all git projects
-            val checkpointSettings = ai.antigem.data.checkpoint.ProjectCheckpoints.settings.homeValue()
-            refreshes.Once(SettingsSection.PROJECT_CHECKPOINTS) { ai.antigem.data.checkpoint.ProjectCheckpoints.refreshSettings() }
-            val checkpointsRow = row(SettingsSection.PROJECT_CHECKPOINTS, Icons.Outlined.History, c.info,
-                when (checkpointSettings?.mode) {
-                    ai.antigem.data.checkpoint.CheckpointSettings.MODE_SELECTED -> L.settings.dialog.chosenProjects
-                    ai.antigem.data.checkpoint.CheckpointSettings.MODE_ALL -> L.common.allProjects
-                    null -> null
-                    else -> L.common.off
-                },
-                if (checkpointSettings?.isOn == true) QuotaGreen else null)
-            SettingsRowGroup(listOf(
-                row(SettingsSection.WEBVIEW_EXTENSIONS, Icons.Outlined.Extension, c.accentAlt),
-                row(SettingsSection.SLASH_COMMANDS, Icons.Outlined.Bolt, c.warning),
-                checkpointsRow
-            ), cardBg)
-        }
-        item(key = "tools") {
-            val deviceTools = rememberDeviceToolRows(refreshes, onNavigate)
-            val githubRow = rememberGitHubRow(refreshes, onNavigate)
-            val reaRow = rememberReaRow(refreshes, onNavigate)
-            val androidDevRow = rememberAndroidDevRow(refreshes, onNavigate)
-            SettingsRowGroup(listOfNotNull(
-                row(SettingsSection.TERMINAL, Icons.Outlined.Terminal, c.accentIndigo,
-                    if (useSshTerminal || ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) "SSH" else L.settings.dialog.local),
-                githubRow,
-                deviceTools.adb,
-                deviceTools.automation,
-                row(SettingsSection.NETWORK_INTERCEPTOR, Icons.Outlined.NetworkCheck, c.accentTeal),
-                reaRow,
-                androidDevRow,
-                // Termux:API and X11, used by the Termux packages in the terminal; with the Ubuntu chroot only X11
-                // works (Termux Support is Termux-only there), so its row takes the place of the menu
-                when {
-                    AuthPreferences.currentRemoteMode || hints.chroot == false ->
-                        row(SettingsSection.TERMUX_SUPPORT, Icons.Outlined.Cable, c.accentIndigo)
-                    hints.chroot == true -> rememberX11Row(refreshes, onNavigate)
-                    else -> null
-                },
-            ), cardBg)
-        }
-        item(key = "data") {
-            SettingsRowGroup(listOfNotNull(
-                // backups are of the phone's own Linux environment, so only with it installed and not in server mode
-                if (isLocalToolsInstalled && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode)
-                    row(SettingsSection.BACKUPS, Icons.Outlined.Backup, c.info) else null,
-                row(SettingsSection.DATA_PROTECTION, Icons.Outlined.Security, c.success)
-            ), cardBg)
-        }
-        item(key = "about") {
-            SettingsRowGroup(listOfNotNull(
-                row(SettingsSection.UPDATES, Icons.Outlined.SystemUpdateAlt, c.info),
-                row(SettingsSection.TROUBLESHOOT, Icons.Outlined.HealthAndSafety, c.warning),
-                row(SettingsSection.ABOUT, Icons.Outlined.Info, c.accentAlt, "v${BuildConfig.VERSION_NAME}"),
-                // unlocked in About (the version, 7 taps); Diagnostics & Performance is in it
-                if (ai.antigem.data.debug.DeveloperOptions.enabled) row(SettingsSection.DEVELOPER, Icons.Outlined.DeveloperMode, c.accentIndigo,
-                    if (isFloatingDiagnosticsEnabled) L.settings.dialog.hudOn else null, if (isFloatingDiagnosticsEnabled) QuotaGreen else null) else null
-            ), cardBg)
-        }
-        if (ai.antigem.ui.donate.Donate.enabled) item(key = "donate") {
-            SettingsRowGroup(listOf(row(SettingsSection.DONATE, Icons.Outlined.FavoriteBorder, c.accentPink)), cardBg)
-        }
-    }
-}
-
 /** Antigravity's own page: its MCP servers, skills & plugins, and commands & permissions. */
 @Composable
 internal fun AntigravitySettingsMenu(
@@ -359,7 +135,7 @@ internal fun AntigravitySettingsMenu(
     }
     // the CLI row shows the installed version (like Claude Code's Account & CLI row)
     val cli by ai.antigem.data.remote.BridgeInfo.agyCli.collectAsState()
-    LaunchedEffect(Unit) { if (cli == null) ai.antigem.data.remote.BridgeInfo.refreshAgyCli() }
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) { if (cli == null) ai.antigem.data.remote.BridgeInfo.refreshAgyCli() }
     val (cliValue, cliColor) = when {
         cli == null -> null to null
         cli!!.installed -> cli!!.version.ifBlank { L.common.installed } to QuotaGreen
@@ -387,177 +163,6 @@ internal fun AntigravitySettingsMenu(
     )
 }
 
-/** Settings → Termux Support: the features that work with Termux companion apps (they share AntiGem's UID). */
-@Composable
-internal fun TermuxSupportMenu(
-    cardBg: Color,
-    onNavigate: (SettingsSection) -> Unit
-) {
-    val context = LocalContext.current
-    val c = ai.antigem.theme.AppColors
-    LaunchedEffect(Unit) {
-        ai.antigem.data.x11.X11DesktopManager.init(context)
-        ai.antigem.data.x11.X11DesktopManager.refresh()
-    }
-    val x11 by ai.antigem.data.x11.X11DesktopManager.state.collectAsState()
-    val apiMode = if (ai.antigem.data.local.LocalEnvironmentManager.getTermuxApiProvider(context) ==
-        ai.antigem.data.local.LocalEnvironmentManager.TERMUX_API_PROVIDER_EXTERNAL) L.settings.dialog.termuxApiApp else L.common.builtIn
-    val (x11Value, x11Color) = when {
-        x11.running -> L.common.running to QuotaGreen
-        else -> null to null
-    }
-    SettingsRowList(
-        cardBg = cardBg,
-        groups = listOf(
-            listOf(
-                SettingsRowItem(Icons.Outlined.Api, c.accentTeal, SettingsSection.TERMUX_API.title,
-                    apiMode) { onNavigate(SettingsSection.TERMUX_API) },
-                SettingsRowItem(Icons.Outlined.DesktopWindows, c.accentIndigo, SettingsSection.X11_DESKTOP.title,
-                    x11Value, x11Color) { onNavigate(SettingsSection.X11_DESKTOP) }
-            )
-        )
-    )
-}
-
-/** The X11 Desktop row of the main settings page (Ubuntu chroot mode), with whether the X server runs. */
-@Composable
-private fun rememberX11Row(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem {
-    val context = LocalContext.current
-    refreshes.Once(SettingsSection.X11_DESKTOP) {
-        ai.antigem.data.x11.X11DesktopManager.init(context)
-        ai.antigem.data.x11.X11DesktopManager.refresh()
-    }
-    val x11 = ai.antigem.data.x11.X11DesktopManager.state.homeValue()
-    val c = ai.antigem.theme.AppColors
-    return SettingsRowItem(Icons.Outlined.DesktopWindows, c.accentIndigo, SettingsSection.X11_DESKTOP.title,
-        if (x11.running) L.common.running else null, if (x11.running) QuotaGreen else null) {
-        onNavigate(SettingsSection.X11_DESKTOP)
-    }
-}
-
-/** The GitHub row of the main settings page, with the sign-in state. */
-@Composable
-private fun rememberGitHubRow(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
-    val context = LocalContext.current
-    refreshes.Once(SettingsSection.GITHUB) {
-        ai.antigem.data.github.GitHubManager.init(context)
-        ai.antigem.data.github.GitHubManager.refreshIfStale()
-    }
-    val gh = ai.antigem.data.github.GitHubManager.state.homeValue()
-    val c = ai.antigem.theme.AppColors
-    val (value, color) = when {
-        gh.signedIn -> (gh.account?.login ?: L.common.signedIn) to QuotaGreen
-        gh.ghInstalled == false -> L.common.notInstalled to c.warning
-        gh.ghInstalled == true -> L.settings.dialog.signedOut to null
-        else -> null to null
-    }
-    return SettingsRowItem(Icons.Outlined.AccountTree, c.accentAlt, SettingsSection.GITHUB.title, value, color) {
-        onNavigate(SettingsSection.GITHUB)
-    }
-}
-
-/** The REA row of the main settings page, with the setup state. */
-@Composable
-private fun rememberReaRow(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
-    val context = LocalContext.current
-    refreshes.Once(SettingsSection.REA) {
-        ai.antigem.data.rea.ReaManager.init(context)
-        ai.antigem.data.rea.ReaManager.refresh()
-    }
-    val rea = ai.antigem.data.rea.ReaManager.state.homeValue()
-    val c = ai.antigem.theme.AppColors
-    val (value, color) = when {
-        rea.busy -> L.common.installing to c.info
-        rea.usable && rea.requiredDone -> (rea.reaVersion?.let { "v$it" } ?: L.common.ready) to QuotaGreen
-        rea.installed.isNotEmpty() -> L.common.partlySetUp to c.warning
-        else -> null to null
-    }
-    return SettingsRowItem(Icons.Outlined.BugReport, c.accentPink, SettingsSection.REA.title, value, color) {
-        onNavigate(SettingsSection.REA)
-    }
-}
-
-/** The Android Development row of the main settings page, with the setup state. */
-@Composable
-private fun rememberAndroidDevRow(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
-    // its setup (arm64 aapt2, rebuilt NDK, qemu for x86-only tools) is for arm64 phones only: hidden in the x86_64 build
-    if (ai.antigem.BuildConfig.TARGET_ABI == "x86_64") return null
-    val context = LocalContext.current
-    refreshes.Once(SettingsSection.ANDROID_DEV) {
-        ai.antigem.data.androiddev.AndroidDevManager.init(context)
-        ai.antigem.data.androiddev.AndroidDevManager.refresh()
-    }
-    val dev = ai.antigem.data.androiddev.AndroidDevManager.state.homeValue()
-    val c = ai.antigem.theme.AppColors
-    val (value, color) = when {
-        dev.busy -> L.common.working to c.info
-        dev.anyReady -> ai.antigem.data.androiddev.AndroidDevManager.Framework.entries.filter { dev.ready(it) }
-            .joinToString(" · ") { when (it) {
-                ai.antigem.data.androiddev.AndroidDevManager.Framework.KOTLIN -> L.settings.dialog.kotlin
-                ai.antigem.data.androiddev.AndroidDevManager.Framework.FLUTTER -> L.settings.dialog.flutter
-                ai.antigem.data.androiddev.AndroidDevManager.Framework.REACT_NATIVE -> "RN"
-            } } to QuotaGreen
-        dev.installed.any { it == ai.antigem.data.androiddev.AndroidDevManager.Component.SDK || it == ai.antigem.data.androiddev.AndroidDevManager.Component.LAUNCHER } -> L.common.partlySetUp to c.warning
-        else -> null to null
-    }
-    return SettingsRowItem(Icons.Outlined.Android, c.success, SettingsSection.ANDROID_DEV.title, value, color) {
-        onNavigate(SettingsSection.ANDROID_DEV)
-    }
-}
-
-/** The ADB Connect and Android Automation rows of the main settings page, with their live state. */
-private class DeviceToolRows(val adb: SettingsRowItem, val automation: SettingsRowItem)
-
-@Composable
-private fun rememberDeviceToolRows(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): DeviceToolRows {
-    val context = LocalContext.current
-    refreshes.Once(SettingsSection.ADB_CONNECT) {
-        ai.antigem.data.adb.AdbConnectManager.init(context)
-        ai.antigem.data.adb.DeviceAccess.init(context)
-        ai.antigem.data.adb.AdbConnectManager.refresh()
-        withContext(Dispatchers.IO) { ai.antigem.data.adb.ShizukuShell.refresh() }
-    }
-    val adb = ai.antigem.data.adb.AdbConnectManager.state.homeValue()
-    val connected = adb.connectedDevice
-    val accessMode = ai.antigem.data.adb.DeviceAccess.mode.homeValue()
-    val shizuku = ai.antigem.data.adb.ShizukuShell.status.homeValue()
-    val root = ai.antigem.data.adb.RootShell.state.homeValue()
-    var automationAllowed by remember { mutableStateOf(ai.antigem.data.automation.AndroidAutomation.isServiceRunning()) }
-    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
-        while (true) {
-            automationAllowed = ai.antigem.data.automation.AndroidAutomation.isServiceRunning()
-            delay(1000)
-        }
-    }
-    val c = ai.antigem.theme.AppColors
-    return DeviceToolRows(
-        adb = SettingsRowItem(
-            Icons.Outlined.PhonelinkSetup, c.accentTeal, SettingsSection.ADB_CONNECT.title,
-            when (accessMode) {
-                ai.antigem.data.adb.DeviceAccess.Mode.ADB -> when {
-                    connected != null -> L.settings.dialog.connected
-                    adb.adbInstalled == false -> L.common.notInstalled
-                    else -> null
-                }
-                ai.antigem.data.adb.DeviceAccess.Mode.SHIZUKU -> if (shizuku.ready) L.settings.dialog.shizuku else L.settings.dialog.shizukuNotReady
-                ai.antigem.data.adb.DeviceAccess.Mode.ROOT ->
-                    if (root.check == ai.antigem.data.adb.RootShell.Check.GRANTED) L.common.root else L.settings.dialog.rootNotGranted
-            },
-            when (accessMode) {
-                ai.antigem.data.adb.DeviceAccess.Mode.ADB ->
-                    if (connected != null) QuotaGreen else if (adb.adbInstalled == false) c.warning else null
-                ai.antigem.data.adb.DeviceAccess.Mode.SHIZUKU -> if (shizuku.ready) QuotaGreen else c.warning
-                ai.antigem.data.adb.DeviceAccess.Mode.ROOT ->
-                    if (root.check == ai.antigem.data.adb.RootShell.Check.GRANTED) QuotaGreen else c.warning
-            }
-        ) { onNavigate(SettingsSection.ADB_CONNECT) },
-        automation = SettingsRowItem(
-            Icons.Outlined.TouchApp, c.accentAlt, SettingsSection.ANDROID_AUTOMATION.title,
-            if (automationAllowed) L.common.allowed else L.common.off, if (automationAllowed) QuotaGreen else null
-        ) { onNavigate(SettingsSection.ANDROID_AUTOMATION) }
-    )
-}
-
 /**
  * Settings → Termux Support → Termux:API: how termux-api commands are handled, by AntiGem's built-in
  * handlers or by the external Termux:API companion app (it shares AntiGem's UID).
@@ -567,27 +172,31 @@ internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
     val env = ai.antigem.data.local.LocalEnvironmentManager
     val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf(env.getTermuxApiProvider(context)) }
+    var mode by remember { mutableStateOf<String?>(null) }
     var activeCommandExecution by remember { mutableStateOf<Pair<String, String>?>(null) }
-    // both can change outside this page (an install in the terminal, the app installed from its APK): re-checked
-    var packageInstalled by remember { mutableStateOf(env.isTermuxApiPackageInstalled(context)) }
-    var appInstalled by remember { mutableStateOf(env.isTermuxApiAppInstalled(context)) }
-    // pkg only runs inside the local environment: without it the package can't be installed from here
-    var envInstalled by remember { mutableStateOf(env.isTermuxInstalled(context)) }
-    LaunchedEffect(activeCommandExecution) {
+    var packageInstalled by remember { mutableStateOf(false) }
+    var appInstalled by remember { mutableStateOf(false) }
+    var envInstalled by remember { mutableStateOf(false) }
+    var apiPackage by remember { mutableStateOf<String?>(null) }
+    if (LocalSettingsReady.current) LaunchedEffect(activeCommandExecution) {
+        if (mode == null) mode = withContext(Dispatchers.IO) { env.getTermuxApiProvider(context) }
         while (true) {
             envInstalled = withContext(Dispatchers.IO) { env.isTermuxInstalled(context) }
             packageInstalled = withContext(Dispatchers.IO) { env.isTermuxApiPackageInstalled(context) }
             val nowInstalled = withContext(Dispatchers.IO) { env.isTermuxApiAppInstalled(context) }
-            if (nowInstalled != appInstalled) {
-                appInstalled = nowInstalled
-                // the dispatcher says whether the app is installed: rewritten now, not only at the next start
+            if (apiPackage != null && nowInstalled != appInstalled) {
                 withContext(Dispatchers.IO) { env.ensureTermuxApiDispatcher(context) }
             }
+            appInstalled = nowInstalled
+            apiPackage = withContext(Dispatchers.IO) { env.termuxApiAppPackage(context) }
             delay(2000)
         }
     }
-    val apiApp = env.termuxApiAppPackage(context)
+    val apiApp = apiPackage
+    if (apiApp == null) {
+        LegacySettingsBody { SettingsStatus(SettingsState.Busy, L.common.loading) }
+        return
+    }
 
     fun choose(newMode: String) {
         if (mode == newMode) return
@@ -598,7 +207,7 @@ internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -621,7 +230,7 @@ internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
                     TermuxApiModeOption(
                         selected = mode == env.TERMUX_API_PROVIDER_BUILTIN,
                         title = L.common.builtIn,
-                        tag = "No app needed",
+                        tag = L.settings.shell.noApp,
                         description = L.settings.dialog.antigemHandlesClipboardToastTorch,
                         enabled = true,
                         onClick = { choose(env.TERMUX_API_PROVIDER_BUILTIN) }
@@ -631,8 +240,8 @@ internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
                     TermuxApiModeOption(
                         selected = mode == env.TERMUX_API_PROVIDER_EXTERNAL,
                         title = L.settings.dialog.antigemsTermuxApiApp,
-                        tag = if (appInstalled) null else "Install it first",
-                        description = "Every termux-* command goes to the app ($apiApp), all of them supported.",
+                        tag = if (appInstalled) null else L.settings.shell.installFirst,
+                        description = L.settings.shell.apiCommands(apiApp),
                         enabled = appInstalled || mode == env.TERMUX_API_PROVIDER_EXTERNAL,
                         onClick = { choose(env.TERMUX_API_PROVIDER_EXTERNAL) }
                     )
@@ -655,7 +264,7 @@ internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 TermuxApiStatusRow(
-                    title = "termux-api package",
+                    title = L.settings.shell.apiPackage,
                     detail = L.settings.dialog.theTermuxCommandsInTheTerminal,
                     installed = packageInstalled
                 ) {
@@ -678,7 +287,7 @@ internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
                 }
                 TermuxApiStatusRow(
                     title = L.settings.dialog.antigemsTermuxApiApp,
-                    detail = "Location, camera, sensors, SMS and the other commands ($apiApp)",
+                    detail = L.settings.shell.apiPermissions(apiApp),
                     installed = appInstalled
                 ) {
                     OutlinedButton(
@@ -767,84 +376,6 @@ private fun TermuxApiStatusRow(title: String, detail: String, installed: Boolean
 }
 
 // ==========================================
-// SUB-SCREEN: THEMES (light / dark mode, theme gallery)
-// ==========================================
-@Composable
-internal fun ThemesSubScreen(
-    themeMode: String,
-    cardBg: Color,
-    onSetThemeMode: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Theme Selector Header
-        Text(
-            text = L.settings.dialog.colorTheme,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        // 3 Theme Options Cards
-        Row(
-            modifier = Modifier.searchableSetting(
-                SettingsSection.THEMES, L.settings.dialog.colorTheme, keywords = "dark light night mode system", jarvis = "theme_mode"
-            ).fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val themes = listOf(
-                Triple("SYSTEM", L.settings.dialog.autoSystem, Icons.Outlined.BrightnessAuto),
-                Triple("LIGHT", L.settings.dialog.light, Icons.Outlined.LightMode),
-                Triple("DARK", L.settings.dialog.dark, Icons.Outlined.DarkMode)
-            )
-
-            themes.forEach { (mode, label, icon) ->
-                val isSelected = themeMode.equals(mode, ignoreCase = true)
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSetThemeMode(mode) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) ClaudeTerracotta.copy(alpha = 0.12f) else cardBg,
-                    border = BorderStroke(
-                        1.5.dp,
-                        if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            tint = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        }
-
-        ThemeGallery(cardBg)
-    }
-}
-
-// ==========================================
 // SUB-SCREEN 1: APPEARANCE
 // ==========================================
 @OptIn(ExperimentalLayoutApi::class)
@@ -865,326 +396,177 @@ internal fun AppearanceSubScreen(
     showMessageStats: Boolean,
     onToggleShowMessageStats: (Boolean) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        ThemeGallery(cardBg)
-
-        // App text size: the app's own screens, menus, lists and dialogs (not chat messages). The slider only moves the
-        // sample line; Apply saves it and restarts the screen, so every popup window takes it too (see AppFontScale)
-        val appFontScale = ai.antigem.theme.LocalAppFontScale.current
-        var pendingAppFontScale by remember(appFontScale) { mutableFloatStateOf(appFontScale) }
-        // its shown title has the size in it: search knows it by the plain one
-        Column(Modifier.searchableSetting(
-            SettingsSection.APPEARANCE, L.settings.dialog.appTextSize, hint = L.settings.dialog.settingsListsMenusAndDialogsChat,
-            keywords = "font zoom scale bigger smaller"
-        )) {
-            Text(
-                text = L.settings.dialog.appTextSizeValue((pendingAppFontScale * 100).roundToInt()),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = L.settings.dialog.settingsListsMenusAndDialogsChat,
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-            )
+    val appFontScale = ai.antigem.theme.LocalAppFontScale.current
+    var pendingAppFontScale by rememberSaveable(appFontScale) { mutableFloatStateOf(appFontScale) }
+    val context = LocalContext.current
+    val linkPrefs = remember(context) { AuthPreferences(context) }
+    val linkScope = rememberCoroutineScope()
+    SettingsForm {
+        part("theme", "palette", L.settings.eta.monet, L.settings.eta.palette, L.settings.eta.accent, L.settings.eta.black) {
+            ThemeGallery(cardBg)
         }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = cardBorder
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("A", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Slider(
-                        value = pendingAppFontScale,
-                        // 5% steps
-                        onValueChange = { pendingAppFontScale = (it * 20).roundToInt() / 20f },
-                        valueRange = ai.antigem.theme.AppFontScale.MIN..ai.antigem.theme.AppFontScale.MAX,
-                        steps = 10,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = ClaudeTerracotta,
-                            activeTrackColor = ClaudeTerracotta
-                        )
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("A", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // drawn at the slider's size (this page itself still has the size the screen started with)
+        part("app", "slider", L.settings.dialog.appTextSize) {
+            // its shown title has the size in it: search knows it by the plain one
+            Column(Modifier.searchableSetting(
+                SettingsSection.APPEARANCE, L.settings.dialog.appTextSize, hint = L.settings.dialog.settingsListsMenusAndDialogsChat,
+                keywords = "font zoom scale bigger smaller"
+            )) {
                 Text(
-                    text = L.settings.dialog.thisIsHowTheAppsText,
-                    fontSize = (14f * pendingAppFontScale / appFontScale).sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { pendingAppFontScale = 1f },
-                        enabled = pendingAppFontScale != 1f
-                    ) {
-                        Text(L.settings.dialog.reset, color = if (pendingAppFontScale != 1f) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
-                    }
-                    Button(
-                        onClick = { onApplyAppFontScale(pendingAppFontScale) },
-                        enabled = pendingAppFontScale != appFontScale,
-                        colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White)
-                    ) {
-                        Text(L.settings.dialog.apply)
-                    }
-                }
-            }
-        }
-
-        // Font Scaling Section
-        Row(
-            modifier = Modifier.searchableSetting(
-                SettingsSection.APPEARANCE, L.settings.dialog.chatTextSize, hint = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
-                keywords = "font zoom scale message bigger smaller", jarvis = "chat_font_scale"
-            ).fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = L.settings.dialog.chatTextScalingValue((chatFontScale * 100).toInt()),
+                    text = L.settings.dialog.appTextSizeValue((pendingAppFontScale * 100).roundToInt()),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
+                    text = L.settings.dialog.settingsListsMenusAndDialogsChat,
                     fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
             }
-        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = cardBorder
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("A", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Slider(
-                        value = chatFontScale,
-                        onValueChange = onSetChatFontScale,
-                        valueRange = 0.75f..1.60f,
-                        steps = 16,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = ClaudeTerracotta,
-                            activeTrackColor = ClaudeTerracotta
-                        )
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("A", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                val presets = listOf(0.85f to L.settings.dialog.small, 1.00f to L.settings.dialog.normal, 1.15f to L.settings.dialog.medium, 1.30f to L.settings.dialog.large, 1.50f to L.settings.dialog.huge)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    presets.forEach { (scale, label) ->
-                        val isSelected = kotlin.math.abs(chatFontScale - scale) < 0.04f
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .a11yMinTouchTarget(LocalTalkBackOn.current)
-                                .clip(RoundedCornerShape(8.dp))
-                                .selectable(selected = isSelected, role = Role.RadioButton) { onSetChatFontScale(scale) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Live Chat Message Preview Box (Directly under Chat Text Scaling)
-        Text(
-            text = L.settings.dialog.livePreview,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-        )
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = cardBg,
-            border = cardBorder
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(SettingsCorner),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                border = cardBorder
             ) {
-                // Simulated User message
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = ClaudeTerracotta.copy(alpha = 0.15f)
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = L.settings.dialog.howDoesAntigemConnectToAgy,
-                            fontSize = (13 * chatFontScale / appFontScale).sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-
-                // Simulated Assistant reply
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = L.settings.dialog.antigemConnectsViaGrpcWebTo,
-                                fontSize = (13 * chatFontScale / appFontScale).sp,
-                                lineHeight = (18 * chatFontScale / appFontScale).sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Text(L.settings.shell.sampleLetter, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Slider(
+                            value = pendingAppFontScale,
+                            // 5% steps
+                            onValueChange = { pendingAppFontScale = (it * 20).roundToInt() / 20f },
+                            valueRange = ai.antigem.theme.AppFontScale.MIN..ai.antigem.theme.AppFontScale.MAX,
+                            steps = 10,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
                             )
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(L.settings.shell.sampleLetter, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // drawn at the slider's size (this page itself still has the size the screen started with)
+                    Text(
+                        text = L.settings.dialog.thisIsHowTheAppsText,
+                        fontSize = (14f * pendingAppFontScale / appFontScale).sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { pendingAppFontScale = 1f },
+                            enabled = pendingAppFontScale != 1f
+                        ) {
+                            Text(L.settings.dialog.reset, color = if (pendingAppFontScale != 1f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+                        }
+                        Button(
+                            onClick = { onApplyAppFontScale(pendingAppFontScale) },
+                            enabled = pendingAppFontScale != appFontScale,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+                        ) {
+                            Text(L.settings.dialog.apply)
                         }
                     }
                 }
             }
         }
-
-        // Group Agent Steps Switch: runs of a reply's thinking and tool calls fold into one progress pill
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = cardBg,
-            border = cardBorder,
-            modifier = Modifier.searchableSetting(
-                SettingsSection.APPEARANCE, L.settings.dialog.groupAgentSteps, hint = L.settings.dialog.runsOfThinkingAndToolCalls,
-                keywords = "fold collapse tool calls pill", jarvis = "group_agent_steps"
-            ).fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(groupAgentSteps, onToggleGroupAgentSteps),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = L.settings.dialog.groupAgentSteps,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.runsOfThinkingAndToolCalls,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = groupAgentSteps,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = onToggleGroupAgentSteps,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-                // Both 0+ and 1+ fold single-step runs.
-                if (groupAgentSteps) {
-                    Spacer(modifier = Modifier.height(12.dp))
+        part("chat", "slider", L.settings.dialog.chatTextSize) {
+            // Font Scaling Section
+            Row(
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.APPEARANCE, L.settings.dialog.chatTextSize, hint = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
+                    keywords = "font zoom scale message bigger smaller", jarvis = "chat_font_scale"
+                ).fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
                     Text(
-                        text = L.settings.dialog.foldAfterStepsInARow,
+                        text = L.settings.dialog.chatTextScalingValue((chatFontScale * 100).toInt()),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FlowRow(
-                        modifier = Modifier.searchableSetting(
-                            SettingsSection.APPEARANCE, L.settings.dialog.foldAfterStepsInARow,
-                            keywords = "group agent minimum pill", jarvis = "group_steps_min"
-                        ).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(SettingsCorner),
+                colors = CardDefaults.cardColors(containerColor = cardBg),
+                border = cardBorder
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        (0..6).forEach { n ->
-                            val isSelected = groupStepsMin == n
+                        Text(L.settings.shell.sampleLetter, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Slider(
+                            value = chatFontScale,
+                            onValueChange = onSetChatFontScale,
+                            valueRange = 0.75f..1.60f,
+                            steps = 16,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(L.settings.shell.sampleLetter, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val presets = listOf(0.85f to L.settings.dialog.small, 1.00f to L.settings.dialog.normal, 1.15f to L.settings.dialog.medium, 1.30f to L.settings.dialog.large, 1.50f to L.settings.dialog.huge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        presets.forEach { (scale, label) ->
+                            val isSelected = kotlin.math.abs(chatFontScale - scale) < 0.04f
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .a11yMinTouchTarget(LocalTalkBackOn.current)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .selectable(selected = isSelected, role = Role.RadioButton) { onSetGroupStepsMin(n) },
+                                    .selectable(selected = isSelected, role = Role.RadioButton) { onSetChatFontScale(scale) },
                                 shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
                             ) {
                                 Box(
                                     modifier = Modifier.padding(vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "$n+",
+                                        text = label,
                                         fontSize = 11.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -1193,235 +575,61 @@ internal fun AppearanceSubScreen(
                 }
             }
         }
+        part("preview", "preview") {
+            // Live Chat Message Preview Box (Directly under Chat Text Scaling)
+            Text(
+                text = L.settings.dialog.livePreview,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            )
 
-        // Message Stats Switch: the token, cache and time stats under each reply
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = cardBg,
-            border = cardBorder,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .searchableSetting(
-                            SettingsSection.APPEARANCE, L.settings.dialog.showMessageStats, hint = L.settings.dialog.tokenCountsCachePercentageAndTime,
-                            keywords = "tokens usage time", jarvis = "show_message_stats"
-                        )
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .toggleRowSemantics(showMessageStats, onToggleShowMessageStats),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = L.settings.dialog.showMessageStats,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.tokenCountsCachePercentageAndTime,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = showMessageStats,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = onToggleShowMessageStats,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-
-                // the reply's cost in those stats too (off by default; the details sheet always has it). Part of the
-                // stats: greyed out while they are off
-                val showReplyCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
-                val setReplyCost: (Boolean) -> Unit = { ai.antigem.data.preferences.ReplyCostSetting.set(it) }
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                )
-                Row(
-                    modifier = Modifier
-                        .searchableSetting(
-                            SettingsSection.APPEARANCE, L.settings.dialog.showReplyCost, hint = L.settings.dialog.whatEachReplyCostWhenTheAgent,
-                            keywords = "price money dollars reply"
-                        )
-                        .fillMaxWidth()
-                        .alpha(if (showMessageStats) 1f else 0.45f)
-                        .padding(start = 28.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
-                        .toggleRowSemantics(showReplyCost, setReplyCost, enabled = showMessageStats),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = L.settings.dialog.showReplyCost,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.whatEachReplyCostWhenTheAgent,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = showReplyCost,
-                        enabled = showMessageStats,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = setReplyCost,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-            }
-        }
-
-        ModernUiCard(cardBg, cardBorder)
-
-        // Jump-to-bottom button: single compact row opening its customization dialog
-        JumpButtonSettingRow(cardBg = cardBg, cardBorder = cardBorder)
-
-        // Chat Header Icons Card: shortcut buttons in the chat's top bar, next to the project
-        ChatHeaderIconsCard(
-            items = chatHeaderItems,
-            cardBg = cardBg,
-            cardBorder = cardBorder,
-            onSetItems = onSetChatHeaderItems
-        )
-
-        // Navigation Pills subsection entry (floating switcher, right-edge handle, page overview, lock & order)
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = cardBg,
-            border = cardBorder,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Button, onClick = onOpenFloatingPills)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(SettingsCorner),
+                color = cardBg,
+                border = cardBorder
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(ClaudeTerracotta.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Widgets,
-                        contentDescription = null,
-                        tint = ClaudeTerracotta,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = L.settings.dialog.navigationPills,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = L.settings.dialog.navigationPillsSubtitle,
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                )
-            }
-        }
-
-        // Default opener for web/localhost links tapped in chat (Ask / Built-in / External)
-        val linkCtx = LocalContext.current
-        val linkPrefs = remember(linkCtx) { AuthPreferences(linkCtx) }
-        val linkScope = rememberCoroutineScope()
-        val chatLinkOpenMode by linkPrefs.chatLinkOpenMode.collectAsState(initial = linkPrefs.getChatLinkOpenModeSync())
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = cardBg,
-            border = cardBorder,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .searchableSetting(
-                        SettingsSection.APPEARANCE,
-                        L.settings.dialog.chatLinksOpenIn,
-                        hint = L.settings.dialog.chatLinksOpenInHint,
-                        keywords = "browser url localhost link default"
-                    )
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = L.settings.dialog.chatLinksOpenIn,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = L.settings.dialog.chatLinksOpenInHint,
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        "ASK" to L.settings.dialog.chatLinksAsk,
-                        "IN_APP" to L.settings.dialog.chatLinksInApp,
-                        "EXTERNAL" to L.settings.dialog.chatLinksExternal
-                    ).forEach { (mode, label) ->
-                        val isSel = chatLinkOpenMode.equals(mode, ignoreCase = true)
+                    // Simulated User message
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
                         Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .selectable(selected = isSel, role = Role.RadioButton) {
-                                    linkScope.launch { linkPrefs.saveChatLinkOpenMode(mode) }
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                            )
+                            shape = RoundedCornerShape(SettingsCorner),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                         ) {
-                            Box(modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = L.settings.dialog.howDoesAntigemConnectToAgy,
+                                fontSize = (13 * chatFontScale / appFontScale).sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+
+                    // Simulated Assistant reply
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(SettingsCorner),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
-                                    text = label,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = L.settings.dialog.antigemConnectsViaGrpcWebTo,
+                                    fontSize = (13 * chatFontScale / appFontScale).sp,
+                                    lineHeight = (18 * chatFontScale / appFontScale).sp,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -1429,110 +637,352 @@ internal fun AppearanceSubScreen(
                 }
             }
         }
-
-        // Standalone Terminal Launcher Icon & Style Settings (PackageManager as source of truth)
-        val context = LocalContext.current
-        val authPrefs = remember(context) { ai.antigem.data.preferences.AuthPreferences(context) }
-        var isTerminalLauncherEnabled by remember(context) {
-            mutableStateOf(ai.antigem.data.preferences.TerminalLauncherManager.isLauncherEnabled(context))
-        }
-        var terminalLauncherStyle by remember(context) {
-            mutableStateOf(ai.antigem.data.preferences.TerminalLauncherManager.getLauncherStyle(context))
-        }
-        val coroutineScope = rememberCoroutineScope()
-
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = cardBg,
-            border = cardBorder,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                val onToggleTerminalLauncher: (Boolean) -> Unit = { enable ->
-                    isTerminalLauncherEnabled = enable
-                    ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
-                        context = context,
-                        enabled = enable,
-                        style = terminalLauncherStyle
-                    )
-                    coroutineScope.launch {
-                        authPrefs.setTerminalLauncherEnabled(enable)
+        part("steps", "switch", L.settings.dialog.groupAgentSteps, L.settings.dialog.foldAfterStepsInARow) {
+            SettingsCardRow(color = cardBg) {
+                SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.groupAgentSteps,
+                    hint = L.settings.dialog.runsOfThinkingAndToolCalls, keywords = "fold collapse tool calls pill", jarvis = "group_agent_steps") {
+                    SettingsSwitch(L.settings.dialog.groupAgentSteps, groupAgentSteps, onToggleGroupAgentSteps,
+                        hint = L.settings.dialog.runsOfThinkingAndToolCalls)
+                }
+                if (groupAgentSteps) {
+                    SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.foldAfterStepsInARow,
+                        keywords = "group agent minimum pill", jarvis = "group_steps_min") {
+                        SettingsChoice(L.settings.dialog.foldAfterStepsInARow, groupStepsMin,
+                            (0..6).map { it to L.settings.shell.minimumSteps(it) }, onSetGroupStepsMin)
                     }
                 }
+            }
+        }
+        part("stats", "switch", L.settings.dialog.showMessageStats) {
+            SettingsCardRow(color = cardBg) {
+                SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.showMessageStats,
+                    hint = L.settings.dialog.tokenCountsCachePercentageAndTime, keywords = "tokens usage time", jarvis = "show_message_stats") {
+                    SettingsSwitch(L.settings.dialog.showMessageStats, showMessageStats, onToggleShowMessageStats,
+                        hint = L.settings.dialog.tokenCountsCachePercentageAndTime)
+                }
+            }
+        }
+        part("cost", "switch", L.settings.dialog.showReplyCost) {
+            SettingsCardRow(color = cardBg) {
+                SearchableSetting(SettingsSection.APPEARANCE, L.settings.dialog.showReplyCost,
+                    hint = L.settings.dialog.whatEachReplyCostWhenTheAgent, keywords = "price money dollars reply") {
+                    SettingsSwitch(L.settings.dialog.showReplyCost, ai.antigem.data.preferences.ReplyCostSetting.show.homeValue(),
+                        { ai.antigem.data.preferences.ReplyCostSetting.set(it) }, hint = L.settings.dialog.whatEachReplyCostWhenTheAgent)
+                }
+            }
+        }
+        part("modern", "choices", L.settings.modern.title, L.settings.eta.effects, L.settings.modern.picker, L.settings.modern.filterIcons, L.settings.modern.markers, L.settings.modern.art) {
+            ModernUiCard(cardBg)
+        }
+        part("jump", "navigation", L.settings.dialog.jumpToBottomButton) {
+            // Jump-to-bottom button: single compact row opening its customization dialog
+            JumpButtonSettingRow(cardBg = cardBg, cardBorder = cardBorder)
+        }
+        part("header", "icons", L.settings.dialog.chatHeaderIcons) {
+            // Chat Header Icons Card: shortcut buttons in the chat's top bar, next to the project
+            ChatHeaderIconsCard(
+                items = chatHeaderItems,
+                cardBg = cardBg,
+                cardBorder = cardBorder,
+                onSetItems = onSetChatHeaderItems
+            )
+        }
+        part("navigation", "navigation") {
+            // Navigation Pills subsection entry (floating switcher, right-edge handle, page overview, lock & order)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = cardBg,
+                border = cardBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button, onClick = onOpenFloatingPills)
+            ) {
                 Row(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.APPEARANCE, L.settings.dialog.separateTerminalAppIcon, hint = L.settings.dialog.showADedicatedTerminalIconOn,
-                        keywords = "launcher home shortcut antiterm"
-                    ).fillMaxWidth().toggleRowSemantics(isTerminalLauncherEnabled, onToggleTerminalLauncher),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Widgets,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = L.settings.dialog.separateTerminalAppIcon,
+                            text = L.settings.dialog.navigationPills,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = L.settings.dialog.showADedicatedTerminalIconOn,
+                            text = L.settings.dialog.navigationPillsSubtitle,
                             fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Switch(
-                        checked = isTerminalLauncherEnabled,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = onToggleTerminalLauncher,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                     )
                 }
-
-                AnimatedVisibility(
-                    visible = isTerminalLauncherEnabled,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
+            }
+        }
+        part("links", "choice", L.settings.dialog.chatLinksOpenIn) {
+            val chatLinkOpenMode by linkPrefs.chatLinkOpenMode.collectAsState(initial = null)
+            Surface(
+                shape = RoundedCornerShape(SettingsCorner),
+                color = cardBg,
+                border = cardBorder,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .searchableSetting(
+                            SettingsSection.APPEARANCE,
+                            L.settings.dialog.chatLinksOpenIn,
+                            hint = L.settings.dialog.chatLinksOpenInHint,
+                            keywords = "browser url localhost link default"
+                        )
+                        .padding(16.dp)
                 ) {
-                    Column(
+                    Text(
+                        text = L.settings.dialog.chatLinksOpenIn,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = L.settings.dialog.chatLinksOpenInHint,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "ASK" to L.settings.dialog.chatLinksAsk,
+                            "IN_APP" to L.settings.dialog.chatLinksInApp,
+                            "EXTERNAL" to L.settings.dialog.chatLinksExternal
+                        ).forEach { (mode, label) ->
+                            val isSel = chatLinkOpenMode?.equals(mode, ignoreCase = true) == true
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .selectable(selected = isSel, role = Role.RadioButton) {
+                                        linkScope.launch { linkPrefs.saveChatLinkOpenMode(mode) }
+                                    },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                )
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        part("launcher", "launcher", L.settings.dialog.separateTerminalAppIcon, L.settings.dialog.launcherIconNameStyle) {
+            LauncherSettings(cardBg, cardBorder, linkPrefs, linkScope)
+        }
+    }
+}
+
+@Composable
+private fun LauncherSettings(
+    cardBg: Color,
+    cardBorder: BorderStroke,
+    authPrefs: AuthPreferences,
+    coroutineScope: kotlinx.coroutines.CoroutineScope
+) {
+    val context = LocalContext.current
+    var launcher by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    if (LocalSettingsReady.current) LaunchedEffect(context) {
+        launcher = withContext(Dispatchers.IO) {
+            val manager = ai.antigem.data.preferences.TerminalLauncherManager
+            manager.isLauncherEnabled(context) to manager.getLauncherStyle(context)
+        }
+    }
+    val loaded = launcher
+    if (loaded == null) {
+        SettingsStatus(SettingsState.Busy, L.settings.dialog.separateTerminalAppIcon)
+        return
+    }
+    var isTerminalLauncherEnabled by remember(loaded) { mutableStateOf(loaded.first) }
+    var terminalLauncherStyle by remember(loaded) { mutableStateOf(loaded.second) }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cardBg,
+        border = cardBorder,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            val onToggleTerminalLauncher: (Boolean) -> Unit = { enable ->
+                isTerminalLauncherEnabled = enable
+                ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
+                    context = context,
+                    enabled = enable,
+                    style = terminalLauncherStyle
+                )
+                coroutineScope.launch {
+                    authPrefs.setTerminalLauncherEnabled(enable)
+                }
+            }
+            Row(
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.APPEARANCE, L.settings.dialog.separateTerminalAppIcon, hint = L.settings.dialog.showADedicatedTerminalIconOn,
+                    keywords = "launcher home shortcut antiterm"
+                ).fillMaxWidth().toggleRowSemantics(isTerminalLauncherEnabled, onToggleTerminalLauncher),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = L.settings.dialog.separateTerminalAppIcon,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = L.settings.dialog.showADedicatedTerminalIconOn,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+                Switch(
+                    checked = isTerminalLauncherEnabled,
+                    modifier = Modifier.mergedIntoRow(),
+                    onCheckedChange = onToggleTerminalLauncher,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                    )
+                )
+            }
+
+            AnimatedVisibility(
+                visible = isTerminalLauncherEnabled,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+                    )
+
+                    Text(
+                        text = L.settings.dialog.launcherIconNameStyle,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.APPEARANCE, L.settings.dialog.launcherIconNameStyle, keywords = "antiterm termux terminal classic"
+                        ).padding(bottom = 8.dp)
+                    )
+
+                    // Option 1: AntiTerm
+                    val isAntiTerm = terminalLauncherStyle == ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isAntiTerm) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isAntiTerm) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp)
+                            .selectable(selected = isAntiTerm, role = Role.RadioButton) {
+                                terminalLauncherStyle = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
+                                ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
+                                    context = context,
+                                    enabled = true,
+                                    style = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
+                                )
+                                coroutineScope.launch {
+                                    authPrefs.setTerminalLauncherStyle(ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM)
+                                }
+                            }
                     ) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
-                        )
-
-                        Text(
-                            text = L.settings.dialog.launcherIconNameStyle,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                            modifier = Modifier.searchableSetting(
-                                SettingsSection.APPEARANCE, L.settings.dialog.launcherIconNameStyle, keywords = "antiterm termux terminal classic"
-                            ).padding(bottom = 8.dp)
-                        )
-
-                        // Option 1: AntiTerm
-                        val isAntiTerm = terminalLauncherStyle == ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isAntiTerm) ClaudeTerracotta.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isAntiTerm) ClaudeTerracotta else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                            ),
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .selectable(selected = isAntiTerm, role = Role.RadioButton) {
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ai.antigem.ui.components.AppIconImage(
+                                    contentDescription = L.settings.shell.antiTerm,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = L.settings.shell.antiTerm,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = L.settings.dialog.modernAntigemStyledIconName,
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            RadioButton(
+                                selected = isAntiTerm,
+                                modifier = Modifier.mergedIntoRow(),
+                                onClick = {
                                     terminalLauncherStyle = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
                                     ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
                                         context = context,
@@ -1542,75 +992,78 @@ internal fun AppearanceSubScreen(
                                     coroutineScope.launch {
                                         authPrefs.setTerminalLauncherStyle(ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM)
                                     }
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    ai.antigem.ui.components.AppIconImage(
-                                        contentDescription = "AntiTerm",
-                                        modifier = Modifier.matchParentSize()
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "AntiTerm",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = L.settings.dialog.modernAntigemStyledIconName,
-                                        fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                    )
-                                }
-
-                                RadioButton(
-                                    selected = isAntiTerm,
-                                    modifier = Modifier.mergedIntoRow(),
-                                    onClick = {
-                                        terminalLauncherStyle = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
-                                        ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
-                                            context = context,
-                                            enabled = true,
-                                            style = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM
-                                        )
-                                        coroutineScope.launch {
-                                            authPrefs.setTerminalLauncherStyle(ai.antigem.data.preferences.TerminalLauncherManager.STYLE_ANTITERM)
-                                        }
-                                    },
-                                    colors = RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta)
-                                )
-                            }
+                                },
+                                colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
+                            )
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                        // Option 2: Termux Classic
-                        val isTermux = terminalLauncherStyle == ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isTermux) ClaudeTerracotta.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isTermux) ClaudeTerracotta else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                            ),
+                    // Option 2: Termux Classic
+                    val isTermux = terminalLauncherStyle == ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isTermux) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isTermux) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = isTermux, role = Role.RadioButton) {
+                                terminalLauncherStyle = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
+                                ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
+                                    context = context,
+                                    enabled = true,
+                                    style = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
+                                )
+                                coroutineScope.launch {
+                                    authPrefs.setTerminalLauncherStyle(ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX)
+                                }
+                            }
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .selectable(selected = isTermux, role = Role.RadioButton) {
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black)
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(id = ai.antigem.R.drawable.ic_termux_foreground),
+                                    contentDescription = L.common.termux,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = L.common.termux,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = L.settings.dialog.classicPromptIconName,
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                )
+                            }
+
+                            RadioButton(
+                                selected = isTermux,
+                                modifier = Modifier.mergedIntoRow(),
+                                onClick = {
                                     terminalLauncherStyle = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
                                     ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
                                         context = context,
@@ -1620,62 +1073,9 @@ internal fun AppearanceSubScreen(
                                     coroutineScope.launch {
                                         authPrefs.setTerminalLauncherStyle(ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX)
                                     }
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.Black)
-                                        .padding(3.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    androidx.compose.foundation.Image(
-                                        painter = androidx.compose.ui.res.painterResource(id = ai.antigem.R.drawable.ic_termux_foreground),
-                                        contentDescription = L.common.termux,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = L.common.termux,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = L.settings.dialog.classicPromptIconName,
-                                        fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                    )
-                                }
-
-                                RadioButton(
-                                    selected = isTermux,
-                                    modifier = Modifier.mergedIntoRow(),
-                                    onClick = {
-                                        terminalLauncherStyle = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
-                                        ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
-                                            context = context,
-                                            enabled = true,
-                                            style = ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX
-                                        )
-                                        coroutineScope.launch {
-                                            authPrefs.setTerminalLauncherStyle(ai.antigem.data.preferences.TerminalLauncherManager.STYLE_TERMUX)
-                                        }
-                                    },
-                                    colors = RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta)
-                                )
-                            }
+                                },
+                                colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary)
+                            )
                         }
                     }
                 }
@@ -1798,7 +1198,7 @@ internal fun FloatingPillsSubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -2153,17 +1553,17 @@ private fun JumpButtonSettingRow(
     var showDialog by remember { mutableStateOf(false) }
 
     val positionLabel = when (config.position) {
-        ai.antigem.data.preferences.JumpButtonPosition.LEFT -> "${L.settings.dialog.jumpButtonLeft} (${config.sideOffsetDp} dp)"
+        ai.antigem.data.preferences.JumpButtonPosition.LEFT -> L.settings.shell.position(L.settings.dialog.jumpButtonLeft, config.sideOffsetDp)
         ai.antigem.data.preferences.JumpButtonPosition.CENTER -> L.settings.dialog.jumpButtonCenter
-        ai.antigem.data.preferences.JumpButtonPosition.RIGHT -> "${L.settings.dialog.jumpButtonRight} (${config.sideOffsetDp} dp)"
+        ai.antigem.data.preferences.JumpButtonPosition.RIGHT -> L.settings.shell.position(L.settings.dialog.jumpButtonRight, config.sideOffsetDp)
     }
     val bgPct = (config.defaultOpacity * 100).roundToInt()
     val idlePct = (config.idleOpacity * 100).roundToInt()
     val delayText = formatJumpDelay(config.idleDelayMs)
     val summary = if (config.idleDelayMs > 0L && config.idleOpacity < 1f) {
-        "$positionLabel · $bgPct% · ${L.settings.dialog.jumpButtonIdle} $idlePct% ($delayText) · ${config.bottomOffsetDp} dp"
+        L.settings.shell.idlePosition(positionLabel, bgPct, idlePct, delayText, config.bottomOffsetDp)
     } else {
-        "$positionLabel · $bgPct% · ${config.bottomOffsetDp} dp"
+        L.settings.shell.activePosition(positionLabel, bgPct, config.bottomOffsetDp)
     }
 
     Surface(
@@ -2237,8 +1637,8 @@ private fun JumpButtonSettingRow(
 
 private fun formatJumpDelay(delayMs: Long): String = when {
     delayMs <= 0L -> L.common.never
-    delayMs % 1000L == 0L -> "${delayMs / 1000L}s"
-    else -> "${delayMs / 1000L}.5s"
+    delayMs % 1000L == 0L -> L.settings.chrootSettingsScreens.ageSeconds(delayMs / 1000L)
+    else -> L.settings.chrootSettingsScreens.ageSeconds(delayMs / 1000.0)
 }
 
 @Composable
@@ -2488,7 +1888,7 @@ private fun JumpButtonSettingsDialog(
                     }
                     JumpSliderControl(
                         label = sideLabel,
-                        valueText = "${config.sideOffsetDp} dp",
+                        valueText = L.settings.shell.distance(config.sideOffsetDp),
                         value = config.sideOffsetDp.toFloat(),
                         valueRange = 0f..48f,
                         steps = 23,
@@ -2502,7 +1902,7 @@ private fun JumpButtonSettingsDialog(
                 // Height above input (0..48 dp, 2 dp steps)
                 JumpSliderControl(
                     label = L.settings.dialog.jumpButtonBottomGap,
-                    valueText = "${config.bottomOffsetDp} dp",
+                    valueText = L.settings.shell.distance(config.bottomOffsetDp),
                     value = config.bottomOffsetDp.toFloat(),
                     valueRange = 0f..48f,
                     steps = 23,
@@ -2515,7 +1915,7 @@ private fun JumpButtonSettingsDialog(
                 // Background opacity (50%..100%, 5% steps)
                 JumpSliderControl(
                     label = L.settings.dialog.jumpButtonBackgroundOpacity,
-                    valueText = "${(config.defaultOpacity * 100).roundToInt()}%",
+                    valueText = L.settings.shell.percent((config.defaultOpacity * 100).roundToInt()),
                     value = config.defaultOpacity,
                     valueRange = 0.5f..1f,
                     steps = 9,
@@ -2529,7 +1929,7 @@ private fun JumpButtonSettingsDialog(
                 // Idle opacity (25%..100%, 5% steps)
                 JumpSliderControl(
                     label = L.settings.dialog.jumpButtonIdleOpacity,
-                    valueText = "${(config.idleOpacity * 100).roundToInt()}%",
+                    valueText = L.settings.shell.percent((config.idleOpacity * 100).roundToInt()),
                     value = config.idleOpacity,
                     valueRange = 0.25f..1f,
                     steps = 14,
@@ -4216,680 +3616,6 @@ private fun AddEditMcpServerDialog(
     )
 }
 
-// ==========================================
-// SUB-SCREEN 4: TERMINAL & SHELL SETTINGS
-// ==========================================
-@Composable
-internal fun TerminalSubScreen(
-    useSshTerminal: Boolean,
-    sshHost: String,
-    sshPort: Int,
-    sshUser: String,
-    sshPass: String,
-    terminalFontSize: Int,
-    terminalCursorStyle: String,
-    terminalBufferSize: Int,
-    terminalTheme: String,
-    cardBg: Color,
-    cardBorder: BorderStroke,
-    onToggleUseSshTerminal: (Boolean) -> Unit,
-    onSaveSshSettings: (String, Int, String, String) -> Unit,
-    onSaveTerminalPreferences: (Int, String, Int, String) -> Unit,
-    onOpenLocalTerminal: () -> Unit,
-    /** Where agents run (the phone's runtime: install, switch, delete). */
-    onOpenRuntime: () -> Unit = {}
-) {
-    val context = LocalContext.current
-    val remoteMode = ai.antigem.data.preferences.AuthPreferences.currentRemoteMode
-    val coroutineScope = rememberCoroutineScope()
-    var hostState by remember { mutableStateOf(sshHost) }
-    var portState by remember { mutableStateOf(sshPort.toString()) }
-    var userState by remember { mutableStateOf(sshUser) }
-    var passState by remember { mutableStateOf(sshPass) }
-    var isTestingSsh by remember { mutableStateOf(false) }
-    var sshTestStatus by remember { mutableStateOf<String?>(null) }
-    var sshSaveFeedback by remember { mutableStateOf<String?>(null) }
-
-    var fontSizeState by rememberSaveable { mutableIntStateOf(terminalFontSize) }
-    var cursorStyleState by rememberSaveable { mutableStateOf(terminalCursorStyle) }
-    var bufferSizeState by rememberSaveable { mutableIntStateOf(terminalBufferSize) }
-    var themeState by rememberSaveable { mutableStateOf(terminalTheme) }
-    val terminalPrefs = remember(context) { ai.antigem.data.preferences.AuthPreferences(context) }
-    val sessionPillEnabled by terminalPrefs.terminalSessionPillEnabled
-        .collectAsState(initial = terminalPrefs.getTerminalSessionPillEnabledSync())
-    val drawerSwipeArea by terminalPrefs.terminalDrawerSwipeArea
-        .collectAsState(initial = terminalPrefs.getTerminalDrawerSwipeAreaSync())
-    val drawerSwipeHint by terminalPrefs.terminalDrawerSwipeHint
-        .collectAsState(initial = terminalPrefs.getTerminalDrawerSwipeHintSync())
-    val charBasedInput by terminalPrefs.terminalCharBasedInput
-        .collectAsState(initial = terminalPrefs.getTerminalCharBasedInputSync())
-
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Mode Selector Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = cardBorder
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.useTerminalViaSsh, keywords = "remote shell termux sshd")
-                        .fillMaxWidth().then(if (!remoteMode) Modifier.toggleRowSemantics(useSshTerminal, { onToggleUseSshTerminal(it) }) else Modifier),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Terminal,
-                        contentDescription = null,
-                        tint = if (useSshTerminal) QuotaGreen else ClaudeTerracotta,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = if (remoteMode) L.settings.dialog.terminalOnTheRemoteServer else L.settings.dialog.useTerminalViaSsh, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Text(
-                            text = if (remoteMode) L.settings.dialog.runsOnYourRemoteServerOver else if (useSshTerminal) L.settings.dialog.directSshToTermuxSshdWithout else L.settings.dialog.builtInChrootRootfsEnvironment,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    if (!remoteMode) Switch(
-                        checked = useSshTerminal,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = { onToggleUseSshTerminal(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = QuotaGreen
-                        )
-                    )
-                }
-
-                if (remoteMode) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = L.settings.dialog.remoteServerModeIsOnThe((if (sshHost.isNotBlank()) " ($sshUser@$sshHost:$sshPort)" else "")),
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
-                }
-
-                if (useSshTerminal && !remoteMode) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = hostState,
-                            onValueChange = {
-                                hostState = it
-                                sshTestStatus = null
-                                sshSaveFeedback = null
-                            },
-                            label = { Text(L.settings.dialog.sshHost) },
-                            modifier = Modifier.weight(2f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        OutlinedTextField(
-                            value = portState,
-                            onValueChange = {
-                                portState = it
-                                sshTestStatus = null
-                                sshSaveFeedback = null
-                            },
-                            label = { Text(L.common.port) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = userState,
-                            onValueChange = {
-                                userState = it
-                                sshTestStatus = null
-                                sshSaveFeedback = null
-                            },
-                            label = { Text(L.common.user) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        OutlinedTextField(
-                            value = passState,
-                            onValueChange = {
-                                passState = it
-                                sshTestStatus = null
-                                sshSaveFeedback = null
-                            },
-                            label = { Text(L.settings.dialog.password) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                    }
-
-                    if (sshTestStatus != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = sshTestStatus ?: "",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (sshTestStatus?.startsWith("✓") == true) QuotaGreen else Color.Red
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            isTestingSsh = true
-                            sshTestStatus = L.settings.dialog.testingSshConnectionToHoststate(hostState)
-                            coroutineScope.launch {
-                                val res = ai.antigem.data.ssh.SshSessionManager.testConnection(
-                                    host = hostState.trim(),
-                                    port = portState.toIntOrNull() ?: sshPort,
-                                    user = userState.trim(),
-                                    pass = passState
-                                )
-                                isTestingSsh = false
-                                sshTestStatus = if (res.isSuccess) L.settings.dialog.sshConnectionSuccessful else "✗ Failed: ${res.exceptionOrNull()?.localizedMessage ?: "Connection refused"}"
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        enabled = !isTestingSsh
-                    ) {
-                        if (isTestingSsh) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(L.settings.dialog.testSshConnection, fontSize = 12.sp)
-                    }
-
-                    if (sshSaveFeedback != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
-                            color = QuotaGreen.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = sshSaveFeedback ?: "",
-                                fontSize = 12.sp,
-                                color = QuotaGreen,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Button(
-                        onClick = {
-                            val p = portState.toIntOrNull() ?: sshPort
-                            onSaveSshSettings(hostState.trim(), p, userState.trim(), passState)
-                            sshSaveFeedback = L.settings.dialog.sshSettingsSavedSuccessfully
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
-                    ) {
-                        Icon(imageVector = Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(L.settings.dialog.saveSshSettings, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                } else if (!remoteMode) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = L.settings.dialog.terminalTabsOpenAShellWhere,
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
-                    TextButton(onClick = onOpenRuntime) { Text(L.settings.dialog.whereAgentsRun, color = ClaudeTerracotta) }
-                }
-            }
-        }
-
-        // Terminal Appearance Customization Card
-        Text(
-            text = L.settings.dialog.terminalCustomization,
-            modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.terminalCustomization, keywords = "appearance look style"),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = cardBg),
-            border = cardBorder
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Font Size
-                Row(
-                    modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.fontSize, keywords = "text zoom bigger smaller").fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(L.settings.dialog.fontSize, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("${fontSizeState}pt", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ClaudeTerracotta)
-                }
-                Slider(
-                    value = fontSizeState.toFloat(),
-                    onValueChange = {
-                        fontSizeState = it.toInt()
-                        onSaveTerminalPreferences(fontSizeState, cursorStyleState, bufferSizeState, themeState)
-                    },
-                    valueRange = 10f..24f,
-                    steps = 14,
-                    colors = SliderDefaults.colors(thumbColor = ClaudeTerracotta, activeTrackColor = ClaudeTerracotta)
-                )
-
-                // Terminal Font (~/.termux/font.ttf)
-                val hasCustomFont = ai.antigem.theme.ThemeTerminal.hasCustomFont
-                val customFontLabel = ai.antigem.theme.ThemeTerminal.customFontLabel
-                val terminalTypeface = ai.antigem.theme.ThemeTerminal.typeface
-                var isUpdatingFont by remember { mutableStateOf(false) }
-                val fontLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-                DisposableEffect(fontLifecycleOwner) {
-                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                            ai.antigem.theme.ThemeTerminal.refreshIfChangedAsync(context)
-                        }
-                    }
-                    fontLifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { fontLifecycleOwner.lifecycle.removeObserver(observer) }
-                }
-                val fontPicker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) {
-                        isUpdatingFont = true
-                        coroutineScope.launch {
-                            val ok = ai.antigem.theme.ThemeTerminal.importFont(context, uri)
-                            isUpdatingFont = false
-                            Toast.makeText(
-                                context,
-                                if (ok) L.settings.dialog.terminalFontUpdated else L.settings.dialog.terminalFontInvalid,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .searchableSetting(
-                            SettingsSection.TERMINAL,
-                            L.settings.dialog.terminalFont,
-                            hint = L.settings.dialog.terminalFontHint,
-                            keywords = "typeface ttf otf nerd font powerlevel10k termux"
-                        )
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                            Text(
-                                text = L.settings.dialog.terminalFont,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (hasCustomFont) (customFontLabel ?: "~/.termux/font.ttf") else L.settings.dialog.terminalFontHint,
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (hasCustomFont) {
-                                Surface(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = !isUpdatingFont) {
-                                            isUpdatingFont = true
-                                            coroutineScope.launch {
-                                                ai.antigem.theme.ThemeTerminal.resetFont(context)
-                                                isUpdatingFont = false
-                                                Toast.makeText(context, L.settings.dialog.terminalFontResetDone, Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
-                                ) {
-                                    Text(
-                                        text = L.settings.dialog.terminalFontReset,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !isUpdatingFont) {
-                                        fontPicker.launch(arrayOf("*/*"))
-                                    },
-                                shape = RoundedCornerShape(8.dp),
-                                color = ClaudeTerracotta,
-                                border = BorderStroke(1.dp, ClaudeTerracotta)
-                            ) {
-                                Text(
-                                    text = if (hasCustomFont) L.settings.dialog.terminalFontChange else L.settings.dialog.terminalFontChoose,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-                    if (hasCustomFont) {
-                        val previewFamily = remember(terminalTypeface) { FontFamily(terminalTypeface) }
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
-                            color = ai.antigem.theme.ThemeTerminal.bg,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                        ) {
-                            Text(
-                                text = "user@antigem ~ \$ ls -la  AaBbCc 0123 [] {} ->",
-                                fontFamily = previewFamily,
-                                fontSize = 12.sp,
-                                color = ai.antigem.theme.ThemeTerminal.on(Color.White),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Cursor Style
-                Text(L.settings.dialog.cursorStyle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Row(
-                    modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.cursorStyle, keywords = "caret block underline bar").fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val cursorOptions = listOf("BLOCK" to "Block █", "UNDERLINE" to L.settings.dialog.underline, "BAR" to "Bar |")
-                    cursorOptions.forEach { (style, label) ->
-                        val isSel = cursorStyleState == style
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    cursorStyleState = style
-                                    onSaveTerminalPreferences(fontSizeState, style, bufferSizeState, themeState)
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                        ) {
-                            Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                Text(text = label, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium, color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-                }
-
-                // Buffer Size
-                Text(L.settings.dialog.scrollbackBuffer, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Row(
-                    modifier = Modifier
-                        .searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.scrollbackBuffer, keywords = "history lines rows")
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val buffers = listOf(
-                        1000 to "1k",
-                        5000 to "5k",
-                        10000 to "10k",
-                        20000 to "20k",
-                        50000 to "50k",
-                        100000 to L.settings.dialog.unlimited
-                    )
-                    buffers.forEach { (buf, label) ->
-                        val isSel = bufferSizeState == buf || (buf == 100000 && bufferSizeState >= 100000)
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    bufferSizeState = buf
-                                    onSaveTerminalPreferences(fontSizeState, cursorStyleState, buf, themeState)
-                                },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                        ) {
-                            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                Text(text = label, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium, color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-                }
-
-                // Floating session pill on/off
-                Row(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.floatingSessionPill, hint = L.settings.dialog.theSessionNameAtTheTop, keywords = "tab name label"
-                    ).fillMaxWidth().toggleRowSemantics(sessionPillEnabled, { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalSessionPillEnabled(enabled) } }),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(L.settings.dialog.floatingSessionPill, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.theSessionNameAtTheTop,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = sessionPillEnabled,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalSessionPillEnabled(enabled) } },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-
-                // The app theme's colors in the terminal, or (off, the default) Termux's own black look
-                val terminalAppTheme = ai.antigem.theme.ThemeTerminal.useAppTheme
-                Row(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.terminalUseAppTheme, hint = L.settings.dialog.terminalUseAppThemeHint,
-                        keywords = "colors colours black termux original background palette"
-                    ).fillMaxWidth().toggleRowSemantics(terminalAppTheme, { ai.antigem.theme.ThemeTerminal.changeUseAppTheme(it) }),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(L.settings.dialog.terminalUseAppTheme, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.terminalUseAppThemeHint,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = terminalAppTheme,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = { ai.antigem.theme.ThemeTerminal.changeUseAppTheme(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-
-                // Where on the left edge the drawer swipe beats gesture navigation's Back
-                Column(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.drawerSwipeArea, hint = L.settings.dialog.withGestureNavigationASwipeFrom,
-                        keywords = "gesture edge sessions back"
-                    )
-                ) {
-                    Text(L.settings.dialog.drawerSwipeArea, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = L.settings.dialog.withGestureNavigationASwipeFrom,
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("TOP" to L.settings.dialog.top, "MIDDLE" to L.settings.dialog.middle, "BOTTOM" to L.settings.dialog.bottom).forEach { (area, label) ->
-                            val isSel = drawerSwipeArea.equals(area, ignoreCase = true)
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { coroutineScope.launch { terminalPrefs.saveTerminalDrawerSwipeArea(area) } },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSel) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                            ) {
-                                Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    Text(text = label, fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium, color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Show or hide the faint vertical bar on the left edge marking where the drawer swipe works
-                Row(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.showDrawerSwipeHint, hint = L.settings.dialog.showDrawerSwipeHintDesc,
-                        keywords = "gesture edge indicator bar marker"
-                    ).fillMaxWidth().toggleRowSemantics(drawerSwipeHint, { show -> coroutineScope.launch { terminalPrefs.saveTerminalDrawerSwipeHint(show) } }),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(L.settings.dialog.showDrawerSwipeHint, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.showDrawerSwipeHintDesc,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = drawerSwipeHint,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = { show -> coroutineScope.launch { terminalPrefs.saveTerminalDrawerSwipeHint(show) } },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-
-                // The keys above the keyboard and the CTRL session shortcuts, like Termux's extra-keys / shortcut.*
-                var showExtraKeysEditor by remember { mutableStateOf(false) }
-                Row(
-                    modifier = Modifier
-                        .searchableSetting(
-                            SettingsSection.TERMINAL, L.settings.extraKeys.extraKeysAndShortcuts, hint = L.settings.extraKeys.theKeysAboveTheKeyboardAnd,
-                            keywords = "keyboard ctrl esc toolbar"
-                        )
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showExtraKeysEditor = true }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(L.settings.extraKeys.extraKeysAndShortcuts, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.extraKeys.theKeysAboveTheKeyboardAnd,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                }
-                if (showExtraKeysEditor) ExtraKeysEditorDialog(onDismiss = { showExtraKeysEditor = false })
-
-                // Keyboard input mode: text mode (keyboard toolbar + clipboard) or key presses only (TYPE_NULL)
-                Row(
-                    modifier = Modifier.searchableSetting(
-                        SettingsSection.TERMINAL, L.settings.dialog.characterBasedInput, hint = L.settings.dialog.forKeyboardsThatMisbehaveInThe,
-                        keywords = "keyboard ime typing"
-                    ).fillMaxWidth().toggleRowSemantics(charBasedInput, { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalCharBasedInput(enabled) } }),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(L.settings.dialog.characterBasedInput, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = L.settings.dialog.forKeyboardsThatMisbehaveInThe,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                    Switch(
-                        checked = charBasedInput,
-                        modifier = Modifier.mergedIntoRow(),
-                        onCheckedChange = { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalCharBasedInput(enabled) } },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = ClaudeTerracotta
-                        )
-                    )
-                }
-            }
-        }
-
-        // Action Button: Open Terminal
-        Button(
-            onClick = onOpenLocalTerminal,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta)
-        ) {
-            Icon(imageVector = Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(L.settings.dialog.launchTerminalNow, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
 /**
  * "Delete all app data": a warning, the typed confirmation, a countdown, then Android wipes AntiGem's data (the app
  * closes). [show] opens it; [onShown] resets the caller's flag.
@@ -5078,7 +3804,7 @@ internal fun FactoryResetDialogs(show: Boolean, onShown: () -> Unit) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${countdownSeconds}s",
+                            text = L.settings.chrootSettingsScreens.ageSeconds(countdownSeconds),
                             fontSize = 24.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.Red,
@@ -5205,7 +3931,7 @@ internal fun BackupsSubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -7018,7 +5744,7 @@ internal fun DataProtectionSubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -7477,7 +6203,7 @@ internal fun CommandsSubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -8784,7 +7510,7 @@ internal fun DiagnosticsSubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -9252,7 +7978,7 @@ internal fun AboutSubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .bouncyVerticalScroll(rememberScrollState())
+            .settingsScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

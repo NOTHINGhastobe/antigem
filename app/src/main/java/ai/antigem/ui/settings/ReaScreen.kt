@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.*
 import ai.antigem.data.clipboard.SafeClipboard
 import android.content.Intent
 import android.net.Uri
@@ -64,7 +65,7 @@ fun ReaScreen(
     onOpenPlugins: () -> Unit
 ) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         ReaManager.init(context)
         AdbConnectManager.init(context)
         AdbConnectManager.refresh(quiet = true)
@@ -82,7 +83,7 @@ fun ReaScreen(
 
     // Installs take minutes: keep the screen on while one runs (the manager also holds a wake lock)
     val view = LocalView.current
-    DisposableEffect(busy) {
+    if (LocalSettingsPresented.current) DisposableEffect(busy) {
         view.keepScreenOn = busy
         onDispose { view.keepScreenOn = false }
     }
@@ -90,7 +91,7 @@ fun ReaScreen(
     var confirm by remember { mutableStateOf<String?>(null) }
 
     Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ReaIntroCard(state, cardBg, cardBorder)
@@ -121,7 +122,7 @@ fun ReaScreen(
                 1, L.settings.rea.setupFiles,
                 when {
                     state.filesUpdate != null -> L.common.update
-                    state.filesVersion != null -> "v${state.filesVersion}"
+                    state.filesVersion != null -> L.settings.shell.version(state.filesVersion)
                     else -> null
                 },
                 cardBg, cardBorder,
@@ -156,7 +157,7 @@ fun ReaScreen(
         SearchableSetting(SettingsSection.REA, L.settings.rea.toolGroups, hint = L.settings.rea.reaHasOver200ToolsTool, keywords = "tools filter") {
             StepCard(
                 3, L.settings.rea.toolGroups,
-                if (state.groups.isNotEmpty()) "${state.groups.size} groups" else null,
+                if (state.groups.isNotEmpty()) L.settings.shell.groups(state.groups.size) else null,
                 cardBg, cardBorder
             ) {
                 Hint(L.settings.rea.reaHasOver200ToolsTool)
@@ -211,7 +212,7 @@ fun ReaScreen(
             InfoCard(L.settings.rea.phoneAccessOptional, cardBg, cardBorder, pill = if (adb.connectedDevice != null) L.settings.rea.connected to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary) {
                 Hint(L.settings.rea.reasPhoneToolsInstalledAppsPulling)
                 val device = adb.connectedDevice
-                if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
+                if (device != null) Mono(L.settings.shell.device(device.serial)) else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
             }
         }
 
@@ -296,7 +297,7 @@ private fun SourceRow(source: String, enabled: Boolean) {
     }
     OutlinedTextField(
         value = text, onValueChange = { text = it; error = null }, singleLine = true,
-        label = { Text("owner/repo@branch") }, isError = error != null,
+        label = { Text(L.settings.shell.repoLabel) }, isError = error != null,
         supportingText = { Text(error ?: L.settings.rea.aForkOfTheAntigemPlugins) },
         modifier = Modifier.fillMaxWidth()
     )
@@ -334,8 +335,8 @@ private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: Bord
     StepCard(
         2, L.common.install,
         when {
-            state.requiredDone -> "$installedCount of $total"
-            installedCount > 0 -> "$installedCount of $total"
+            state.requiredDone -> L.settings.shell.installedCount(installedCount, total)
+            installedCount > 0 -> L.settings.shell.installedCount(installedCount, total)
             else -> null
         },
         cardBg, cardBorder,
@@ -344,8 +345,8 @@ private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: Bord
         Hint(L.settings.rea.pickThePartsYouNeedAnd)
         val facts = listOfNotNull(
             state.containerName?.let { if (state.chroot) L.settings.rea.ubuntuChrootValue(it) else L.settings.rea.containerValue(it) },
-            state.nodeVersion?.let { "Node.js $it" },
-            state.reaVersion?.let { "REA $it" }
+            state.nodeVersion?.let { L.settings.shell.nodeVersion(it) },
+            state.reaVersion?.let { L.settings.shell.reaVersion(it) }
         )
         if (facts.isNotEmpty()) Mono(facts.joinToString("\n"))
 
@@ -366,7 +367,7 @@ private fun InstallStep(state: ReaManager.State, cardBg: Color, cardBorder: Bord
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(enabled = plan.isNotEmpty(), onClick = { ReaManager.installAll(plan) }) {
                     Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                    Text(if (plan.isEmpty()) L.settings.rea.nothingToInstall else "Install selected (${plan.size})")
+                    Text(if (plan.isEmpty()) L.settings.rea.nothingToInstall else L.settings.shell.installSelected(plan.size))
                 }
                 TextButton(onClick = {
                     selected.clear(); selected.addAll(Component.entries.filter { it !in state.installed })
@@ -399,10 +400,10 @@ private fun ComponentRow(c: Component, state: ReaManager.State, checked: Boolean
                 Column(Modifier.weight(1f)) {
                     Text(c.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        if (state.chroot && c == Component.CONTAINER) L.settings.rea.thisPhonesRuntime else c.size + when {
-                            running -> " · installing…"
-                            installed -> " · installed"
-                            else -> ""
+                        if (state.chroot && c == Component.CONTAINER) L.settings.rea.thisPhonesRuntime else when {
+                            running -> L.settings.shell.versionStatus(c.size, L.common.installing)
+                            installed -> L.settings.shell.versionStatus(c.size, L.common.installed)
+                            else -> c.size
                         },
                         fontSize = 11.5.sp,
                         color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
@@ -508,7 +509,7 @@ private fun SkillPluginCard(
 ) {
     InfoCard(
         L.settings.rea.reaSkillForAgentsOptional, cardBg, cardBorder,
-        pill = if (state.pluginInstalled) "v${state.pluginVersion ?: "?"}" to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary
+        pill = if (state.pluginInstalled) L.settings.shell.version(state.pluginVersion ?: L.claude.settings.unknown) to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary
     ) {
         Hint(L.settings.rea.aSkillsOnlyPluginFromThe)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -742,7 +743,7 @@ internal fun ReaServerDialog(
     val onDemandTokens = state.serverTokens(ReaManager.Mode.ON_DEMAND, scope, directIds, fullSchemas)
     val directTokens = state.serverTokens(ReaManager.Mode.DIRECT, scope, emptyList(), fullSchemas)
     val tokens = if (mode == ReaManager.Mode.ON_DEMAND) onDemandTokens else directTokens
-    fun tk(t: Int?) = t?.let { "≈${formatTokens(it)} tokens" } ?: L.settings.rea.sizeUnknownUntilReaIsInstalled
+    fun tk(t: Int?) = t?.let { L.settings.shell.tokens(formatTokens(it)) } ?: L.settings.rea.sizeUnknownUntilReaIsInstalled
     val dialogScroll = rememberScrollState()
     val scrollScope = rememberCoroutineScope()
 
@@ -799,7 +800,7 @@ internal fun ReaServerDialog(
                     RadioButton(selected = !allTools, onClick = { allTools = false }); Text(L.settings.rea.chosenToolGroups, fontSize = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { allTools = true }) {
-                    RadioButton(selected = allTools, onClick = { allTools = true }); Text("All REA tools (${state.allToolNames.size})", fontSize = 13.sp)
+                    RadioButton(selected = allTools, onClick = { allTools = true }); Text(L.settings.shell.allTools(state.allToolNames.size), fontSize = 13.sp)
                 }
                 if (!allTools) {
                     if (state.groups.isEmpty()) {
@@ -811,8 +812,8 @@ internal fun ReaServerDialog(
                                     selected = g.id in chosen,
                                     onClick = { if (g.id in chosen) chosen.remove(g.id) else chosen.add(g.id) },
                                     label = {
-                                        val cost = if (mode == ReaManager.Mode.DIRECT) state.tokensFor(listOf(g.id))?.let { " · ${formatTokens(it)}" }.orEmpty() else ""
-                                        Text("${g.name} · ${g.tools.size}$cost", fontSize = 12.sp)
+                                        val cost = if (mode == ReaManager.Mode.DIRECT) state.tokensFor(listOf(g.id))?.let { L.settings.shell.toolCost(formatTokens(it)) }.orEmpty() else ""
+                                        Text(L.settings.shell.toolsCost(g.name, g.tools.size, cost), fontSize = 12.sp)
                                     }
                                 )
                             }
@@ -837,8 +838,8 @@ internal fun ReaServerDialog(
                                 selected = g.id in direct,
                                 onClick = { if (g.id in direct) direct.remove(g.id) else direct.add(g.id) },
                                 label = {
-                                    val cost = state.tokensFor(listOf(g.id))?.let { " +${formatTokens(it)}" }.orEmpty()
-                                    Text("${g.name}$cost", fontSize = 12.sp)
+                                    val cost = state.tokensFor(listOf(g.id))?.let { L.settings.shell.addedCost(formatTokens(it)) }.orEmpty()
+                                    Text(L.settings.shell.groupCost(g.name, cost), fontSize = 12.sp)
                                 }
                             )
                         }
@@ -983,7 +984,7 @@ private fun CopyLine(text: String, mono: Boolean = false) {
     }
 }
 
-internal fun formatTokens(tokens: Int): String = if (tokens >= 1000) "${(tokens + 500) / 1000}k" else "$tokens"
+internal fun formatTokens(tokens: Int): String = if (tokens >= 1000) L.settings.shell.thousands((tokens + 500) / 1000) else "$tokens"
 
 private fun openReaUrl(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

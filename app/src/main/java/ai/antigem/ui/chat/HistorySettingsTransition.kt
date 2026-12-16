@@ -1,5 +1,5 @@
 // Adapted from Mangi-11/Eta 0fbbd4b, AgentAppRoot.kt (RootOpaqueSlideTransition),
-// 2026-12-16, GPL-3.0. AntiGem's original Settings timing with Mini Apps page motion.
+// 2026-12-16, GPL-3.0. One opaque slide for every Settings entry.
 package ai.antigem.ui.chat
 
 import ai.antigem.ui.components.hiddenWhileOffscreen
@@ -7,21 +7,12 @@ import ai.antigem.ui.components.LocalChatOverlays
 import ai.antigem.ui.drawer.HistoryPaneState
 import ai.antigem.ui.settings.LocalSettingsPresented
 import ai.antigem.ui.settings.LocalSettingsReady
-import ai.antigem.ui.settings.LocalSettingsHomeCache
-import ai.antigem.ui.settings.SettingsHomeCache
+import ai.antigem.ui.settings.components.settingsMotion
+import ai.antigem.ui.settings.components.settingsMotionEnabled
 import android.os.Looper
 import android.os.MessageQueue
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -45,35 +36,25 @@ import kotlin.math.roundToInt
 
 internal class HistorySettingsSlide(
     val progress: State<Float>,
-    val opacity: State<Float>,
     val direction: Float,
     val covered: Boolean
 )
 
-// Match the pre-Eta Settings overlay (b57fddc7) on both entry paths.
-private const val SlideInMs = 320
-private const val SlideOutMs = 280
-private const val FadeInMs = 250
-private const val FadeOutMs = 200
-
-/** Keep the overlay mounted until it slides out, including a Back during entry. */
+/** The caller and cover read the same value, including during an interrupted exit. */
 @Composable
 internal fun historySettingsSlide(open: Boolean): HistorySettingsSlide? {
-    val transition = updateTransition(open, label = "History to Settings")
-    val progress = transition.animateFloat(
-        transitionSpec = {
-            if (targetState) tween(SlideInMs, easing = FastOutSlowInEasing)
-            else tween(SlideOutMs, easing = FastOutLinearInEasing)
-        },
-        label = "Settings progress"
-    ) { if (it) 1f else 0f }
-    val opacity = transition.animateFloat(
-        transitionSpec = { tween(if (targetState) FadeInMs else FadeOutMs) },
-        label = "Settings fade"
-    ) { if (it) 1f else 0f }
-    if (!open && !transition.currentState && !transition.isRunning) return null
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-    return HistorySettingsSlide(progress, opacity, direction, open && transition.currentState && !transition.isRunning)
+    if (!settingsMotionEnabled()) {
+        return if (open) HistorySettingsSlide(remember { mutableStateOf(1f) }, direction, true) else null
+    }
+    val progress = remember { Animatable(if (open) 1f else 0f) }
+    val closed by remember { derivedStateOf { progress.value == 0f && !progress.isRunning } }
+    val covered by remember { derivedStateOf { progress.value == 1f && !progress.isRunning } }
+    LaunchedEffect(open) {
+        progress.animateTo(if (open) 1f else 0f, settingsMotion())
+    }
+    if (!open && closed) return null
+    return HistorySettingsSlide(progress.asState(), direction, open && covered)
 }
 
 // As in miniapp_push_out / miniapp_pop_in, move the previous page by a quarter
@@ -124,23 +105,7 @@ internal fun ChatSettingsOverlay(
     pane: HistoryPaneState? = null,
     content: @Composable () -> Unit
 ) {
-    val cache = remember { SettingsHomeCache() }
-    val prepared = slide == null && !visible && pane != null && pane.open && pane.search == null &&
-        prepareSettings(pane)
-    if (slide == null && !prepared) {
-        // Other Settings entry points keep their existing transition.
-        AnimatedVisibility(
-            visible = visible,
-            enter = slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(SlideInMs, easing = FastOutSlowInEasing)) +
-                fadeIn(animationSpec = tween(FadeInMs)),
-            exit = slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(SlideOutMs, easing = FastOutLinearInEasing)) +
-                fadeOut(animationSpec = tween(FadeOutMs)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            CompositionLocalProvider(LocalSettingsHomeCache provides cache) { content() }
-        }
-        return
-    }
+    if (slide == null && !(pane != null && pane.open && pane.search == null && prepareSettings(pane))) return
 
     // Premeasure in the same composition slot used for the slide. An unplaced
     // child neither draws nor participates in hit testing. Dim with a scrim
@@ -156,12 +121,10 @@ internal fun ChatSettingsOverlay(
         layout(page.width, page.height) {
             if (slide != null) page.placeWithLayer(0, 0) {
                 translationX = slide.direction * ((1f - slide.progress.value) * page.width).roundToInt()
-                alpha = slide.opacity.value
             }
         }
     }) {
         CompositionLocalProvider(
-            LocalSettingsHomeCache provides cache,
             LocalSettingsPresented provides visible,
             LocalSettingsReady provides (visible && slide?.covered == true),
             content = content

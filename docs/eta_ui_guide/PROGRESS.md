@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Awaiting phone test · [8.0B · Navigation and Back](#2026-12-16--phase-80b--app-history-and-back).** Address any return-path failures before [8.1 · Settings shell](08-settings/foundation.md#81--build-one-settings-shell). The Phase 6 fade is still the comparison baseline. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**8.1 implemented · [awaiting phone test](#2026-12-16--81--settings-shell-and-shared-components).** The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B awaiting phone test | 8.0A user tested. 8.0B uncompiled. N01–N18 pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 awaiting phone test | Partial 8.0B main-window coverage. N09 fix and 8.1 uncompiled and untested |
 
 ## Phase log
 
@@ -691,6 +691,55 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 All user-facing Settings text must use i18n. [Every slice](08-settings/architecture.md#settings-localization) must migrate hardcoded text encountered during implementation. [Final acceptance](08-settings/acceptance.md#acceptance-checklist) also covers earlier pages and shared components.
 
 Phone test N/A for this plan update. No Android code or translations changed. No verification commands run. The 8.0B phone test remains pending.
+
+### 2026-12-16 · 8.0B physical navigation results
+
+User-authorized ADB run on OnePlus CPH2487, Android 16 (API 36), portrait 1240 × 2772, 476 dpi, gesture navigation, font scale 0.90 and animator scale 0.5×. Installed AntiGem Dev `ai.antidev` 2.0.9-beta.7 (168), last updated 19:35:47 local time. Exact APK source revision unknown. Main window only. No build, install or source changes. These results update the earlier pending ledger.
+
+| Case | Observation |
+| --- | --- |
+| N01, N14 | Back hid the keyboard, then cleared Notes search. Further Back steps returned to Files, IDE and Chat. The Notes arrow also cleared search and then returned to its caller. |
+| N02 | Browser returned to the same new tab from Notes, Files, IDE, Terminal and Teams. Back closed the tab overview. Address focus, web history and Private Space paths remain open. |
+| N04 | System Back and arrows returned through Teams settings, Settings home and the open drawer. The scrolled Settings and drawer positions were retained. |
+| N06, N07 | Terminal gear → Terminal settings → Launch Terminal Now → Back restored the scrolled Terminal settings. Back, arrow and Done returned to the terminal in separate attempts. Pets and Network direct entry untested. |
+| N08 | Search for MCP → Claude Code MCP → REA setup → ADB Connect unwound to REA, Claude MCP and the original scrolled results with query and cursor. Codex MCP opened separately and returned to results, then Settings home. No installs or pairing. |
+| **N09 failed twice** | Starting with empty New Chat, opening an existing member conversation and unwinding through Teams left the member conversation selected. Reproduced with and without Browser in the path. Back to the member itself worked. Starting with an existing conversation restored it correctly through Settings and history. |
+| N11, N12, N18 | A detour through a member and DM restored the team Board and Done filter. No task available in the inspected filters. Switching to Notes and Files restored the same scrolled Appearance page. An injected edge gesture cancellation left ADB Connect visible. Full predictive animation, rotation, duplicate callbacks and other nested states remain unverified. |
+| N03, N05, N10, N13, N15–N17 | No completed run. No Ubuntu instance was installed, Network Interceptor was off and Private Space was unset. Floating, external Teams links and voice panels remain untested. |
+
+**Next action.** Investigate how `restoreVisitedChat` handles an unsent chat absent from `allConversations`. Retest New Chat → Teams → member → existing DM → Back through member and Teams to the original empty chat. Repeat with a saved conversation as a control. No full sign-off yet.
+
+### 2026-12-16 · 8.0B · N09 unsent caller
+
+- The visit saved the ID, but the missing-history guard rejected the unsent chat. With no saved chats for that agent the external-link loader could instead wait for history and request a nonexistent transcript.
+- `WindowNavigation.kt`, `WindowHistory.kt` and `WindowState.kt` retain the unsent identity and shared draft choice. Only IDs and workspace information join saved state. `ChatViewModel.kt` cancels outstanding link selection and reattaches the original unsent session via `AgentChatBackend.startNewChat` and the six existing backend reset paths. Existing conversations still go through history, including availability checks. Text and files stay with the existing composer draft keys.
+- Source changes only. The user waived the phone gate for moving into 8.1. Repeat N09 from an empty chat, then a draft with attachment and chosen project, then a saved chat. Check same-agent and cross-agent DMs and task chat. Keep all gaps in the physical ledger above, including floating and N18. No verification commands.
+
+### 2026-12-16 · 8.1 · Shell and list migration in progress
+
+- Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3. Under `ui/`, used `components/ScaffoldPage.kt`, `AdaptiveTopAppBar.kt`, `TopBarButtons.kt`, `pane/ConversationPaneChrome.kt`, `layout/AdaptivePageLayout.kt`, `screens/settings/SettingsScreen.kt`, `app/AgentAppShell.kt` and `AgentAppRoot.kt`. Miuix 0.9.5-rc06 provides measurement, title state, spring and bar material. AntiGem keeps the hardware gate, one window-local visit owner, a separate 15% dim and the drawer’s idle preparation slot.
+- `SettingsScreen.kt`, `components/SettingsScaffold.kt`, `SettingsHeader.kt` and `SettingsMotion.kt` replace the fixed `SettingsChrome` bar and fading bodies. `navigation/ServerLeaveDialog.kt` keeps the existing guard. `HistorySettingsTransition.kt`, `WindowSettings.kt` and `BackPreview.kt` coordinate the opaque cover with the pane. No fresh timing measurements authorized.
+- Removed the permanent search pill, home status probes and cache. `home/SettingsHome.kt` preserves the pre-8.2 links and availability. `SettingsRows.kt` and search results draw separately keyed rows. Themes and Termux Support moved from `SettingsDialog.kt` into feature files. Next work covers form rows and remaining shared controls. No verification commands.
+
+### 2026-12-16 · 8.1 · Settings shell and shared components
+
+- **Shell.** Both windows use `WindowSettings.kt` and `SettingsScreen.kt`. Each local visit owns the Miuix bar, measured insets, menu host, list and bar state in its saveable scope. `SettingsHeader.kt` uses 28 dp Back and Search symbols with 48 dp minimum action space. Long-press Back or use its accessibility action for Close Settings, through the existing Done guard. The compact threshold is 600 dp and the reading width is capped at 840 dp. `SettingsScaffold.kt` reuses `ChatBackdrop.kt` for the page. Only a scrolled bar or overlay requests capture. Inactive branches lose live glass, input, accessibility and the active Back owner. Basic mode uses the same Miuix title path, a themed fade and solid circle controls. Title blur is disabled for legibility.
+- **Motion.** The Phase 6 Settings fade is superseded. `SettingsMotion.kt` and `HistorySettingsTransition.kt` use the opaque full and quarter-width RTL-aware translations from Eta, a single 15% scrim per transition and a synchronous zero-scale path. Programmatic timing follows the 500 ms response 0.8, damping 0.95 curve from compose-miuix-ui contributors’ `miuix-nav` 0.9.5-rc06 `NavMotion.kt`, `NavDriver.kt` and `NavSettleEasing.kt` ([Apache 2.0](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt)). No navigation dependency added. Local transitions retain a pair and reverse on interrupted Back. The window retains the two newest Settings sessions plus an optional unplaced preparation slot. Older visits rely on saveable state and separately held Terminal drafts. A direct shortcut bypasses a prepared Home root. Predictive preview remains limited to the safe window callers in 8.0B.
+- **Pages and controls.** `SettingsCards.kt`, `SettingsRows.kt`, `SettingsChoices.kt`, `SettingsForm.kt`, `SettingsStatus.kt` and `SettingsOverlays.kt` provide individually keyed navigation rows, grouped fills and dividers, switches, anchored options, larger choice sheets, sliders, editor fields, pinned actions, progress, filtered collections and removal confirmation. `ThemeGallery.kt` and `ModernUiCard.kt` use shared controls. `appearance/ThemesPage.kt` and `runtime/TermuxSupportMenu.kt` replace the previous small pages. Appearance now uses lazy sections and keeps pending text size outside them. Existing appearance preview, launcher, jump and header editor implementations remain in the large `SettingsDialog.kt` until 8.3–8.4. The guide’s feature ownership map still applies to other legacy bodies.
+- **Forms.** Moved `TerminalSubScreen` to `terminal/TerminalPage.kt`, `TerminalFontRow.kt` and `SshFields.kt`. Font picker ownership stays with the visit. The password is masked. Cancel resets the SSH draft, Save remains explicit and the form flags ports outside 1–65535 instead of silently substituting the stored port. SSH drafts are held in memory by window and visit, never in saved state. `connections/ServerDefaults.kt` reads initial paths, profile data and defaults on IO. `ServersSettingsScreen.kt` uses the profile collection and removal confirmation. `LegacyRuntimeSettings.kt` keeps its preference bindings until 8.6–8.7. The server guard ignores disposal from another visit.
+- **Work and search.** `ChatSettingsContent.kt` and `SettingsVisibility.kt` replace the old home cache and heavy live summaries. Agent menus defer refreshes. Language loading moved to the language page. The ADB and REA pages gate refreshes and stop their polling when covered. The existing Settings search index is built on demand after settlement. Results and recent items are independently keyed and the saved list is detached during pending reads. `SettingsSearchApi.kt` uses settlement and placement for focus and one flash. Appearance and Terminal map search titles to lazy sections before requesting the mounted row. Existing IDs, agent page enums and literal tags remain. New and encountered labels, counts, hints, confirmations and status messages moved to `L` and `en.json`. No separate search data file.
+- **Limits.** `LegacySettingsBody` gives custom unmigrated bodies the measured bar inset, so their scroll clips below the bar until they adopt the edge-to-edge list or scroll modifier in their feature slice. Some legacy forms still compose eagerly, start their own work and manage independent dialogs. Deep suspension cannot restore arbitrary non-saveable legacy editor state. 8.2 still owns the new home hierarchy, search expansion, full offscreen and hidden-target resolution, and focus across every result type. The full localization audit remains in 8.12. The early timing baseline, frame cost, shader fallback on older devices and memory under repeated suspension are unmeasured.
+- **Evidence.** Source changes only. No build, compile, test, lint, install, ADB, emulator or verification commands. Preserve all untested cases in the physical results above and prior Phase 6–7 work. No device sign-off.
+
+**Phone checklist for AntiGem Dev**
+
+1. Repeat N09 with the original empty chat, a draft with a file and a saved chat. Check selected agent and project, then repeat through Browser or Settings.
+2. Compare an immediate gear tap and a prepared tap. Check opaque entry, reverse during entry, Home scroll, search and the same open drawer on exit. Repeat at zero animation scale and in RTL.
+3. Compare short Themes or Termux Support, long Appearance, and editable Terminal. Scroll to both ends with effects enabled and disabled. Check title, buttons, status-bar fade, last row, keyboard, wide window and large text. Try a short choice and a palette sheet, including Back and keyboard focus return.
+4. Repeat N04 and N06–N08 with system Back, arrow and Close Settings. Search for offscreen text, launcher, cursor and keyboard settings. Check the query, cursor, scroll, title position and TalkBack on return. Keep or discard a disposable server edit, and scroll an SSH draft offscreen and back without saving.
+5. Repeat in floating where supported. Interrupt a push, cancel a predictive gesture, rotate and revisit during a live update. Check that only one surface responds, no service action repeats and the same draft returns. Record N12 and N18 gaps separately.
+
+**User result** — Awaiting feedback. The user waived the 8.0B retest gate only. Next action is the authorized 8.1 phone comparison, then [8.2](08-settings/foundation.md#82--home-search-and-navigation).
 
 ### Entry template
 

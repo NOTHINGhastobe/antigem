@@ -1333,7 +1333,7 @@ class AgyChatBackend(
         // Official agy --hub manages models dynamically without prewarm
     }
 
-    override fun startNewChat() {
+    override fun startNewChat(draft: Conversation?) {
         attachGen++
         persistentStreamJob?.cancel()
         persistentStreamJob = null
@@ -1362,7 +1362,7 @@ class AgyChatBackend(
         val defaultWorkspaceUri = ai.antigem.data.remote.HostFileUri.of(defaultProjPath)
         // a cloud project picked in the project chooser: the chat runs in Google's cloud (Remote Agents)
         val cloudProject = AgyCloud.selectedProjectId.value?.takeIf { AgyCloud.enabled.value }
-        val newConv = Conversation(
+        val newConv = draft ?: Conversation(
             id = UUID.randomUUID().toString(),
             title = "New Chat",
             modelId = modelToUse,
@@ -1370,7 +1370,7 @@ class AgyChatBackend(
             workspaceUri = if (cloudProject != null) "" else defaultWorkspaceUri,
             cloudProjectId = cloudProject
         )
-        store.newChatDraftId.value = newConv.id
+        if (draft == null) store.newChatDraftId.value = newConv.id
         _currentConversation.value = newConv
         resetEngineNow(newConv.id)
         ai.antigem.ui.components.ToolCallExpansionCache.setChat(newConv.id)

@@ -722,9 +722,9 @@ class OpenCodeChatBackend(
 
     // ------------------------------------------------------------------ AgentChatBackend
 
-    override fun startNewChat() {
-        val id = newId("ses", descending = true)
-        val conv = Conversation(
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: newId("ses", descending = true)
+        val conv = draft ?: Conversation(
             id = id,
             title = "New Chat",
             modelId = _selectedModelId.value,
@@ -732,7 +732,7 @@ class OpenCodeChatBackend(
             workspaceUri = defaultWorkspaceUri(),
             agent = AgentKind.OPENCODE
         )
-        _selectedModelId.value = prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } } ?: _selectedModelId.value
+        _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } } ?: _selectedModelId.value
         _variant.value = rememberedVariant(_selectedModelId.value)
         _agent.value = prefs.agent.value
         // The worker resets the transcript later. Never publish the new id with the old messages.

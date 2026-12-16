@@ -820,15 +820,15 @@ class CodexChatBackend(
 
     // ------------------------------------------------------------------ AgentChatBackend
 
-    override fun startNewChat() {
-        val id = "codex-new-" + UUID.randomUUID()
-        _selectedModelId.value = prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } }
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: "codex-new-" + UUID.randomUUID()
+        _selectedModelId.value = draft?.modelId?.takeIf { it.isNotBlank() } ?: prefs.model.value.takeIf { p -> _availableModels.value.any { it.id == p } }
             ?: _availableModels.value.firstOrNull { it.isDefault }?.id ?: _selectedModelId.value
         _effort.value = customDefaultEffort(_selectedModelId.value) ?: prefs.effort.value
         syncEfforts()
         // The worker resets the transcript later. Never publish the new id with the old messages.
         _messages.value = emptyList()
-        store.currentConversation.value = Conversation(
+        store.currentConversation.value = draft ?: Conversation(
             id = id, title = "New Chat", modelId = _selectedModelId.value, sessionId = id,
             workspaceUri = defaultWorkspaceUri(), agent = AgentKind.CODEX
         )

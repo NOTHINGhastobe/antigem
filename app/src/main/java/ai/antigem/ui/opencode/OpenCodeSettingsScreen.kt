@@ -1,5 +1,6 @@
 package ai.antigem.ui.opencode
 
+import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,14 +135,14 @@ fun OpenCodeSettingsGroup(backend: OpenCodeChatBackend, cardBg: Color, onOpen: (
     val models by backend.availableModels.collectAsState()
     var endpoints by remember { mutableStateOf<Int?>(null) }
     var mcp by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshStatus()
         backend.refreshModels()
         backend.client.customProviders().onSuccess { endpoints = it.size }
         backend.client.mcpList().onSuccess { mcp = it.size }
     }
     fun row(page: OpenCodeSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, OpenCodeAccent, page.title, value, valueColor) { onOpen(page) }
+        ai.antigem.ui.settings.SettingsRowItem(icon, OpenCodeAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
     ai.antigem.ui.settings.SettingsRowList(
         cardBg = cardBg,
         groups = listOf(
@@ -151,8 +152,8 @@ fun OpenCodeSettingsGroup(backend: OpenCodeChatBackend, cardBg: Color, onOpen: (
             listOf(
                 row(OpenCodeSettingsPage.DEFAULTS, Icons.Outlined.Tune, openCodeModeLabel(mode)),
                 row(OpenCodeSettingsPage.PROVIDERS, Icons.Outlined.Cloud,
-                    (connected.size + (endpoints ?: 0)).takeIf { it > 0 }?.let { "$it connected" } ?: if (models.isNotEmpty()) L.opencode.settings.freeModels else null),
-                row(OpenCodeSettingsPage.MCP, Icons.Outlined.Hub, mcp?.takeIf { it > 0 }?.let { "$it servers" }),
+                    (connected.size + (endpoints ?: 0)).takeIf { it > 0 }?.let { L.settings.shell.connected(it) } ?: if (models.isNotEmpty()) L.opencode.settings.freeModels else null),
+                row(OpenCodeSettingsPage.MCP, Icons.Outlined.Hub, mcp?.takeIf { it > 0 }?.let { L.settings.shell.servers(it) }),
                 row(OpenCodeSettingsPage.SKILLS, Icons.Outlined.Psychology)
             )
         )
@@ -169,7 +170,7 @@ fun OpenCodeSettingsScreen(
 ) {
     if (page == OpenCodeSettingsPage.SKILLS) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ai.antigem.ui.settings.AgentSkillsPanel(ai.antigem.domain.model.AgentKind.OPENCODE, OpenCodeAccent)
@@ -207,7 +208,7 @@ fun OpenCodeSettingsScreen(
                             keyLogin = methods.any { it.str("type") == "key" },
                             envNames = methods.filter { it.str("type") == "env" }.flatMap { m -> m.a("names").orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } },
                             connections = o.a("connections").orEmpty().mapNotNull { it.obj() }.map { c ->
-                                (c.str("id") ?: "") to (c.str("label") ?: c.str("method") ?: c.str("type") ?: "connected")
+                                (c.str("id") ?: "") to (c.str("label") ?: c.str("method") ?: c.str("type") ?: L.settings.dialog.connected)
                             }
                         )
                     }.sortedBy { it.name.lowercase() }
@@ -222,17 +223,17 @@ fun OpenCodeSettingsScreen(
         loading = false
     }
 
-    LaunchedEffect(Unit) {
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshCliJob()
         reload()
     }
     val job by backend.cliJob.collectAsState()
     val jobRunning = job?.running == true
     // a finished install changes everything on this page
-    LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ---- server

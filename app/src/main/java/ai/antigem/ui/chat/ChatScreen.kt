@@ -3454,7 +3454,7 @@ fun ChatScreen(
     ) {
         EtaSurface(LocalChatScheme.current) {
             val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
-            val settingsSlide = LocalDrawerSlide.current
+            val settingsSlide = LocalDrawerSlide.current.takeIf { navigation.pane == ai.antigem.AppViewMode.CHAT }
             // Keep the same glass backing until Settings actually covers the drawer.
             val settingsCoverPage = settingsSlide?.covered ?: showSettingsDialog
             ChatWindow(
@@ -3605,7 +3605,6 @@ fun ChatScreen(
     SideEffect {
         navigation.agyStatus = agyEntry
         navigation.installed = localInstallation
-        navigation.useSsh = useSshTerminal
         navigation.chatScale = chatFontScale
         navigation.prepareHome = windowVisible && !showArtifactsDrawer && !showAccountsDialog &&
             !showThemePanel && !showPcSheet && overlaysForSettings?.menu == null && (overlaysForSettings?.sheets ?: 0) == 0

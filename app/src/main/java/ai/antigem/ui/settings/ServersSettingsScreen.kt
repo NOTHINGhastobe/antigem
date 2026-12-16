@@ -1,6 +1,6 @@
 package ai.antigem.ui.settings
 
-import ai.antigem.ui.components.AppModalBottomSheet
+import ai.antigem.ui.settings.components.*
 import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
@@ -159,9 +159,9 @@ private suspend fun probeBridge(base: String, token: String, edge: Pair<String, 
                     val os = json?.optString("os").orEmpty()
                     val arch = json?.optString("arch").orEmpty()
                     val home = json?.optString("home").orEmpty()
-                    true to "$os/$arch" + if (home.isNotBlank()) ", home $home" else ""
+                    true to if (home.isNotBlank()) L.settings.shell.serverHome("$os/$arch", home) else "$os/$arch"
                 }
-                401 -> false to "reachable, but the token was rejected: either it differs from the one the server was started with, or the proxy drops headers with an underscore (nginx needs underscores_in_headers on;)"
+                401 -> false to L.settings.shell.tokenRejected
                 404 -> true to L.settings.serversSettings.reachableOlderBridgeWithoutServerInfo
                 429 -> false to L.settings.serversSettings.blockedForAWhileAfterToo
                 else -> false to L.settings.serversSettings.infoAnsweredHttpCode(it.code)
@@ -175,6 +175,7 @@ private suspend fun probeBridge(base: String, token: String, edge: Pair<String, 
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 internal fun ServersSubScreen(
+    defaults: ai.antigem.ui.settings.connections.ServerDefaults,
     currentHubUrl: String,
     currentBridgeUrl: String,
     isServerOnline: Boolean,
@@ -193,8 +194,7 @@ internal fun ServersSubScreen(
     val context = LocalContext.current
     val authPrefs = remember(context) { AuthPreferences(context) }
 
-    val initSecurityToken = remember { authPrefs.getSecurityTokenSync() }
-    var securityToken by remember { mutableStateOf(initSecurityToken) }
+    var securityToken by remember { mutableStateOf(defaults.securityToken) }
 
     var remote by remember { mutableStateOf(AuthPreferences.currentRemoteMode) }
     // only with remote: reach the server's bridge/hub through the SSH connection instead of a domain or open ports
@@ -205,7 +205,7 @@ internal fun ServersSubScreen(
         AuthPreferences.currentRemoteMode && !AuthPreferences.currentRemoteTunnel && AuthPreferences.currentBridgeHttpUrl.startsWith("http://") }) }
     // on this phone: the Termux environment or the rooted Ubuntu chroot
     // only the chroot and x86_64 builds have the Ubuntu chroot (the normal one has no Linux bridge for it)
-    var phoneChroot by remember { mutableStateOf(BuildConfig.HAS_CHROOT && authPrefs.isChrootModeSync()) }
+    var phoneChroot by remember { mutableStateOf(defaults.phoneChroot) }
     var showFactoryReset by remember { mutableStateOf(false) }
     var confirmNewPhoneKey by remember { mutableStateOf(false) }
     var hubText by remember { mutableStateOf(currentHubUrl.ifBlank { AuthPreferences.DEFAULT_HUB_URL }) }
@@ -214,17 +214,17 @@ internal fun ServersSubScreen(
     // local binaries
     // every path field is empty unless the user set a path: empty = the default (shown as the field's hint)
     fun custom(value: String, default: String) = value.trim().takeIf { it != default.trim() }.orEmpty()
-    var bridgeBinPath by remember { mutableStateOf(custom(authPrefs.getAgyBridgeBinaryPathSync(), authPrefs.getDefaultBridgeBinaryPath())) }
-    var agyBinPath by remember { mutableStateOf(custom(authPrefs.getAgyBinaryPathSync(), authPrefs.getDefaultAgyBinaryPath())) }
-    var claudeBinPath by remember { mutableStateOf(custom(authPrefs.getClaudeBinaryPathSync(), authPrefs.getDefaultClaudeBinaryPath())) }
-    var openCodeBinPath by remember { mutableStateOf(custom(authPrefs.getOpenCodeBinaryPathSync(), authPrefs.getDefaultOpenCodeBinaryPath())) }
-    var codexBinPath by remember { mutableStateOf(custom(authPrefs.getCodexBinaryPathSync(), authPrefs.getDefaultCodexBinaryPath())) }
+    var bridgeBinPath by remember { mutableStateOf(defaults.bridgeBinPath) }
+    var agyBinPath by remember { mutableStateOf(defaults.agyBinPath) }
+    var claudeBinPath by remember { mutableStateOf(defaults.claudeBinPath) }
+    var openCodeBinPath by remember { mutableStateOf(defaults.openCodeBinPath) }
+    var codexBinPath by remember { mutableStateOf(defaults.codexBinPath) }
     // the Ubuntu chroot's own agent paths (blank = the default, where the agent's installer puts it)
-    var chrootBridgeBin by remember { mutableStateOf(authPrefs.getChrootBridgeBinSync()) }
-    var chrootAgyBin by remember { mutableStateOf(authPrefs.getChrootAgyBinSync()) }
-    var chrootClaudeBin by remember { mutableStateOf(authPrefs.getChrootClaudeBinSync()) }
-    var chrootOpenCodeBin by remember { mutableStateOf(authPrefs.getChrootOpenCodeBinSync()) }
-    var chrootCodexBin by remember { mutableStateOf(authPrefs.getChrootCodexBinSync()) }
+    var chrootBridgeBin by remember { mutableStateOf(defaults.chrootBridgeBin) }
+    var chrootAgyBin by remember { mutableStateOf(defaults.chrootAgyBin) }
+    var chrootClaudeBin by remember { mutableStateOf(defaults.chrootClaudeBin) }
+    var chrootOpenCodeBin by remember { mutableStateOf(defaults.chrootOpenCodeBin) }
+    var chrootCodexBin by remember { mutableStateOf(defaults.chrootCodexBin) }
 
     // SSH (loaded from the saved settings)
     var sshHost by remember { mutableStateOf("") }
@@ -236,34 +236,32 @@ internal fun ServersSubScreen(
 
     // server side paths and ports (blank = automatic)
     // a blank saved value means "the default", so the default itself is shown (and saved) instead of an empty box
-    fun storedBridgeBin() = custom(authPrefs.getRemoteBridgeBinSync(), RemoteServerManager.defaultBridgeBin(authPrefs.getRemoteInstallDirSync()))
-    fun storedAgyBin() = custom(authPrefs.getRemoteAgyBinSync(), RemoteServerManager.DEFAULT_AGY_BIN)
-    fun storedClaudeBin() = custom(authPrefs.getRemoteClaudeBinSync(), RemoteServerManager.DEFAULT_CLAUDE_BIN)
-    fun storedOpenCodeBin() = custom(authPrefs.getRemoteOpenCodeBinSync(), RemoteServerManager.DEFAULT_OPENCODE_BIN)
-    fun storedCodexBin() = custom(authPrefs.getRemoteCodexBinSync(), RemoteServerManager.DEFAULT_CODEX_BIN)
-    var remoteBridgeBin by remember { mutableStateOf(storedBridgeBin()) }
-    var remoteAgyBin by remember { mutableStateOf(storedAgyBin()) }
-    var remoteClaudeBin by remember { mutableStateOf(storedClaudeBin()) }
-    var remoteOpenCodeBin by remember { mutableStateOf(storedOpenCodeBin()) }
-    var remoteCodexBin by remember { mutableStateOf(storedCodexBin()) }
-    var remoteInstallDir by remember { mutableStateOf(authPrefs.getRemoteInstallDirSync()) }
-    val (initListenBridge, initListenHub, initListenBind) = remember { authPrefs.getRemoteListenSync() }
+    var remoteBridgeBin by remember { mutableStateOf(defaults.remoteBridgeBin) }
+    var remoteAgyBin by remember { mutableStateOf(defaults.remoteAgyBin) }
+    var remoteClaudeBin by remember { mutableStateOf(defaults.remoteClaudeBin) }
+    var remoteOpenCodeBin by remember { mutableStateOf(defaults.remoteOpenCodeBin) }
+    var remoteCodexBin by remember { mutableStateOf(defaults.remoteCodexBin) }
+    var remoteInstallDir by remember { mutableStateOf(defaults.remoteInstallDir) }
+    val (initListenBridge, initListenHub, initListenBind) = defaults.listen
     var listenBridge by remember { mutableStateOf(initListenBridge) }
     var listenHub by remember { mutableStateOf(initListenHub) }
     var listenBind by remember { mutableStateOf(initListenBind) }
     var showAdvanced by remember { mutableStateOf(false) }
 
     // Server mode: an extra header the reverse proxy checks before it lets a request through to the bridge or the hub
-    val (initEdgeName, initEdgeValue) = remember { authPrefs.getEdgeHeaderSync() }
+    val (initEdgeName, initEdgeValue) = defaults.edge
     var edgeName by remember { mutableStateOf(initEdgeName) }
     var edgeValue by remember { mutableStateOf(initEdgeValue) }
     fun edgeOrNull(): Pair<String, String>? =
         if (remote && !tunnel && edgeName.trim().isNotEmpty() && edgeValue.trim().isNotEmpty()) edgeName.trim() to edgeValue.trim() else null
 
+    var hubSucceeded by remember { mutableStateOf(false) }
     var hubTestStatus by remember { mutableStateOf<String?>(null) }
     var isTestingHub by remember { mutableStateOf(false) }
+    var bridgeSucceeded by remember { mutableStateOf(false) }
     var bridgeTestStatus by remember { mutableStateOf<String?>(null) }
     var isTestingBridge by remember { mutableStateOf(false) }
+    var sshSucceeded by remember { mutableStateOf(false) }
     var sshTestStatus by remember { mutableStateOf<String?>(null) }
     var isTestingSsh by remember { mutableStateOf(false) }
     var saveFeedback by remember { mutableStateOf<String?>(null) }
@@ -278,6 +276,11 @@ internal fun ServersSubScreen(
     var profileToUpdate by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var loadedProfile by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var profileTick by remember { mutableIntStateOf(0) }
+    var profiles by remember { mutableStateOf(defaults.profiles) }
+    if (profileTick > 0 && LocalSettingsReady.current) LaunchedEffect(profileTick) {
+        profiles = withContext(Dispatchers.IO) { authPrefs.listProfiles(true) + authPrefs.listProfiles(false) }
+    }
+    var forwards by remember { mutableStateOf(defaults.forwards) }
 
     fun snapshot() = listOf(
         remote, tunnel, phoneChroot, hubText.trim(), bridgeText.trim(), bridgeBinPath.trim(), agyBinPath.trim(), claudeBinPath.trim(), openCodeBinPath.trim(), codexBinPath.trim(),
@@ -432,63 +435,63 @@ internal fun ServersSubScreen(
     }
 
     if (showProfileMenu) {
-        val list = remember(profileTick) { authPrefs.listProfiles(true) + authPrefs.listProfiles(false) }
-        AppModalBottomSheet(
-            onDismissRequest = { showProfileMenu = false },
-            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.background,
-            tonalElevation = 0.dp,
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-        ) {
+        SettingsSheet(onDismiss = { showProfileMenu = false }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 Text(L.settings.serversSettings.savedProfiles, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(L.settings.serversSettings.tapOneToLoadItIts, fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
-                if (list.isEmpty()) {
-                    Text(L.settings.serversSettings.nothingSavedYetFillInThe, fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 24.dp))
-                }
-                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    list.forEach { o ->
-                        val r = o.optBoolean("remote")
-                        val accent = if (r) QuotaGreen else ClaudeTerracotta
-                        val where = AuthPreferences.hostOf(o.optString("bridge")).ifBlank { AuthPreferences.hostOf(o.optString("hub")) }
-                            .let { h -> if (r && o.optString("sshUser").isNotBlank()) "${o.optString("sshUser")}@${o.optString("sshHost").ifBlank { h }}" else h }
-                        Surface(
-                            onClick = {
-                                remote = r
-                                applyProfile(r, o)
-                                loadedProfile = r to o.optString("name")
-                                showProfileMenu = false
-                                saveFeedback = L.settings.serversSettings.loadedProfileOptstringTapSaveBelow(o.optString("name"))
-                                saveIsError = false
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            color = cardBg,
-                            border = cardBorder,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (r) Icons.Outlined.Dns else Icons.Outlined.Terminal, null, tint = accent, modifier = Modifier.size(22.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(o.optString("name"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(shape = RoundedCornerShape(4.dp), color = accent.copy(alpha = 0.15f)) {
-                                            Text(if (r && o.optBoolean("tunnel")) "SSH TUNNEL" else if (r) L.settings.serversSettings.server else L.settings.serversSettings.local, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = accent,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
-                                        }
+                SettingsCollection(
+                    entries = profiles,
+                    key = { "${it.optBoolean("remote")}:${it.optString("name")}" },
+                    label = { it.optString("name") },
+                    count = { L.settings.shell.profiles(it) },
+                    filterLabel = L.settings.shell.filterProfiles,
+                    empty = L.settings.serversSettings.nothingSavedYetFillInThe,
+                    add = {
+                        showProfileMenu = false
+                        profileName = ""
+                        profileWithSecrets = false
+                        showSaveProfile = true
+                    }
+                ) { o ->
+                    val r = o.optBoolean("remote")
+                    val accent = if (r) QuotaGreen else ClaudeTerracotta
+                    val where = AuthPreferences.hostOf(o.optString("bridge")).ifBlank { AuthPreferences.hostOf(o.optString("hub")) }
+                        .let { h -> if (r && o.optString("sshUser").isNotBlank()) "${o.optString("sshUser")}@${o.optString("sshHost").ifBlank { h }}" else h }
+                    Surface(
+                        onClick = {
+                            remote = r
+                            applyProfile(r, o)
+                            loadedProfile = r to o.optString("name")
+                            showProfileMenu = false
+                            saveFeedback = L.settings.serversSettings.loadedProfileOptstringTapSaveBelow(o.optString("name"))
+                            saveIsError = false
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = cardBg,
+                        border = cardBorder,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (r) Icons.Outlined.Dns else Icons.Outlined.Terminal, null, tint = accent, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(o.optString("name"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(shape = RoundedCornerShape(4.dp), color = accent.copy(alpha = 0.15f)) {
+                                        Text(if (r && o.optBoolean("tunnel")) L.settings.serversSettings.sshTunnel else if (r) L.settings.serversSettings.server else L.settings.serversSettings.local, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = accent,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                                     }
-                                    if (where.isNotBlank()) Text(where, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1)
                                 }
-                                TextButton(enabled = r == remote, onClick = { profileToUpdate = o }) {
-                                    Text(L.common.update, fontSize = 12.sp)
-                                }
-                                TextButton(onClick = { profileToDelete = r to o.optString("name") }) {
-                                    Text(L.common.delete, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                                }
+                                if (where.isNotBlank()) Text(where, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 1)
+                            }
+                            TextButton(enabled = r == remote, onClick = { profileToUpdate = o }) {
+                                Text(L.common.update, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = { profileToDelete = r to o.optString("name") }) {
+                                Text(L.common.delete, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -497,7 +500,7 @@ internal fun ServersSubScreen(
         }
     }
 
-    if (showSaveProfile) {
+    if (showSaveProfile && LocalSettingsPresented.current) {
         AlertDialog(
             onDismissRequest = { showSaveProfile = false },
             title = { Text(if (remote) L.settings.serversSettings.saveServerProfile else L.settings.serversSettings.saveLocalProfile, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
@@ -514,7 +517,7 @@ internal fun ServersSubScreen(
                             }
                         }
                     }
-                    if (authPrefs.listProfiles(remote).any { it.optString("name") == profileName.trim() } && profileName.isNotBlank()) {
+                    if (profiles.any { it.optBoolean("remote") == remote && it.optString("name") == profileName.trim() } && profileName.isNotBlank()) {
                         Text(L.settings.serversSettings.aProfileWithThisNameWill, fontSize = 11.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
@@ -564,18 +567,15 @@ internal fun ServersSubScreen(
     }
 
     profileToDelete?.let { (delRemote, name) ->
-        AlertDialog(
-            onDismissRequest = { profileToDelete = null },
-            title = { Text(L.settings.serversSettings.deleteProfile, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
-            text = { Text("\"$name\" (${if (delRemote) "server" else "local"}) will be removed from this phone.", fontSize = 13.5.sp) },
-            confirmButton = {
-                Button(
-                    onClick = { authPrefs.deleteProfile(delRemote, name); profileToDelete = null; profileTick++ },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error), shape = RoundedCornerShape(8.dp)
-                ) { Text(L.common.delete, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { profileToDelete = null }) { Text(L.common.cancel) } },
-            shape = RoundedCornerShape(16.dp), containerColor = MaterialTheme.colorScheme.surface
+        SettingsRemoval(
+            L.settings.serversSettings.deleteProfile,
+            L.settings.shell.removeProfile(name, if (delRemote) L.settings.serversSettings.server else L.settings.serversSettings.local),
+            cancel = { profileToDelete = null },
+            remove = {
+                authPrefs.deleteProfile(delRemote, name)
+                profileToDelete = null
+                profileTick++
+            }
         )
     }
 
@@ -606,7 +606,7 @@ internal fun ServersSubScreen(
     val subtle = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
 
     Column(
-        modifier = Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // ----- Where does the server run? -----
@@ -634,7 +634,7 @@ internal fun ServersSubScreen(
                 Text(L.common.thisPhone, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = subtle)
                 Spacer(Modifier.height(4.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ModeOption("AntiGem", !remote && !phoneChroot, Modifier.weight(1f)) { selectPhone(false) }
+                    ModeOption(L.settings.shell.antigem, !remote && !phoneChroot, Modifier.weight(1f)) { selectPhone(false) }
                     // the normal build can't run the chroot: it isn't offered there
                     if (BuildConfig.HAS_CHROOT) ModeOption(L.common.ubuntuChroot, !remote && phoneChroot, Modifier.weight(1f)) { selectPhone(true) }
                 }
@@ -653,10 +653,9 @@ internal fun ServersSubScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { profileTick++; showProfileMenu = true },
-                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
+                        modifier = Modifier.weight(1f).searchableSetting(SettingsSection.SERVERS, L.settings.serversSettings.savedProfiles), shape = RoundedCornerShape(8.dp)
                     ) {
-                        val n = remember(profileTick) { authPrefs.listProfiles(true).size + authPrefs.listProfiles(false).size }
-                        Text("Saved profiles ($n)", fontSize = 12.sp)
+                        Text(L.settings.serversSettings.savedProfiles, fontSize = 12.sp)
                     }
                     OutlinedButton(
                         onClick = { profileName = loadedProfile?.takeIf { it.first == remote }?.second.orEmpty(); showSaveProfile = true }, shape = RoundedCornerShape(8.dp),
@@ -755,11 +754,11 @@ internal fun ServersSubScreen(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                StatusLine(isServerOnline || hubTestStatus?.startsWith("✓") == true, L.settings.serversSettings.hub, AuthPreferences.normalizeServerUrl(hubText, BuildConfig.HUB_PORT) ?: L.settings.serversSettings.invalidAddress)
-                hubTestStatus?.let { Text(it, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (it.startsWith("✓")) QuotaGreen else Color.Red, modifier = Modifier.padding(top = 4.dp)) }
+                StatusLine(isServerOnline || (hubTestStatus != null && hubSucceeded), L.settings.serversSettings.hub, AuthPreferences.normalizeServerUrl(hubText, BuildConfig.HUB_PORT) ?: L.settings.serversSettings.invalidAddress)
+                hubTestStatus?.let { Text(it, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (hubSucceeded) QuotaGreen else MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
                 Spacer(Modifier.height(6.dp))
-                StatusLine(isBridgeOnline || bridgeTestStatus?.startsWith("✓") == true, L.settings.serversSettings.bridge, AuthPreferences.normalizeServerUrl(bridgeText, BuildConfig.BRIDGE_PORT) ?: L.settings.serversSettings.invalidAddress)
-                bridgeTestStatus?.let { Text(it, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (it.startsWith("✓")) QuotaGreen else Color.Red, modifier = Modifier.padding(top = 4.dp)) }
+                StatusLine(isBridgeOnline || (bridgeTestStatus != null && bridgeSucceeded), L.settings.serversSettings.bridge, AuthPreferences.normalizeServerUrl(bridgeText, BuildConfig.BRIDGE_PORT) ?: L.settings.serversSettings.invalidAddress)
+                bridgeTestStatus?.let { Text(it, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (bridgeSucceeded) QuotaGreen else MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
                 ai.antigem.ui.agents.BridgeVersionLine(Modifier.padding(top = 6.dp))
 
                 Spacer(Modifier.height(14.dp))
@@ -767,13 +766,15 @@ internal fun ServersSubScreen(
                     OutlinedButton(
                         onClick = {
                             val url = AuthPreferences.normalizeServerUrl(hubText, BuildConfig.HUB_PORT)
-                            if (url == null) { hubTestStatus = L.settings.serversSettings.notAValidAddress; return@OutlinedButton }
+                            if (url == null) { hubSucceeded = false; hubTestStatus = L.settings.serversSettings.notAValidAddress; return@OutlinedButton }
                             isTestingHub = true
-                            hubTestStatus = "Contacting $url…"
+                            hubSucceeded = false
+                            hubTestStatus = L.settings.shell.contacting(url)
                             coroutineScope.launch {
                                 val (ok, msg) = probeHub(url, edgeOrNull())
                                 isTestingHub = false
-                                hubTestStatus = if (ok) "✓ Hub reachable ($msg)" else "✗ Hub: $msg"
+                                hubSucceeded = ok
+                                hubTestStatus = if (ok) L.settings.shell.reachable(L.settings.serversSettings.hub, msg) else L.settings.shell.probeError(L.settings.serversSettings.hub, msg)
                             }
                         },
                         modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), enabled = !isTestingHub
@@ -784,13 +785,15 @@ internal fun ServersSubScreen(
                     OutlinedButton(
                         onClick = {
                             val url = AuthPreferences.normalizeServerUrl(bridgeText, BuildConfig.BRIDGE_PORT)
-                            if (url == null) { bridgeTestStatus = L.settings.serversSettings.notAValidAddress; return@OutlinedButton }
+                            if (url == null) { bridgeSucceeded = false; bridgeTestStatus = L.settings.serversSettings.notAValidAddress; return@OutlinedButton }
                             isTestingBridge = true
-                            bridgeTestStatus = "Contacting $url…"
+                            bridgeSucceeded = false
+                            bridgeTestStatus = L.settings.shell.contacting(url)
                             coroutineScope.launch {
                                 val (ok, msg) = probeBridge(url, securityToken, edgeOrNull())
                                 isTestingBridge = false
-                                bridgeTestStatus = if (ok) "✓ Bridge reachable ($msg)" else "✗ Bridge: $msg"
+                                bridgeSucceeded = ok
+                                bridgeTestStatus = if (ok) L.settings.shell.reachable(L.settings.serversSettings.bridge, msg) else L.settings.shell.probeError(L.settings.serversSettings.bridge, msg)
                             }
                         },
                         modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp), enabled = !isTestingBridge
@@ -845,7 +848,7 @@ internal fun ServersSubScreen(
                             onClick = {
                                 val nginxVar = "http_" + edgeName.trim().lowercase().replace('-', '_')
                                 val snippet = L.settings.serversSettings.mapNginxvarAntigemKeyOkDefault(nginxVar, edgeValue.trim())
-                                ai.antigem.data.security.SecretClipboard.copy(context, "nginx rule", snippet)
+                                ai.antigem.data.security.SecretClipboard.copy(context, L.settings.shell.nginxRule, snippet)
                                 Toast.makeText(context, L.settings.serversSettings.nginxRuleCopied, Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
@@ -853,8 +856,7 @@ internal fun ServersSubScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "If you set a value, the proxy MUST check the same one, or every request is refused. Test Hub and Test Bridge use it too. " +
-                            "It only protects traffic that goes through the proxy, and only over https://.",
+                        L.settings.shell.proxyValue,
                         fontSize = 11.sp, color = subtle
                     )
                 }
@@ -936,13 +938,14 @@ internal fun ServersSubScreen(
                     }
                     sshTestStatus?.let {
                         Spacer(Modifier.height(6.dp))
-                        Text(it, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (it.startsWith("✓")) QuotaGreen else Color.Red)
+                        Text(it, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = if (sshSucceeded) QuotaGreen else MaterialTheme.colorScheme.error)
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
                                 val host = sshHost.trim()
+                                sshSucceeded = false
                                 if (host.isBlank() || sshUser.isBlank()) { sshTestStatus = L.settings.serversSettings.enterTheHostAndTheUser; return@OutlinedButton }
                                 isTestingSsh = true
                                 sshTestStatus = L.settings.serversSettings.connectingToHost(host)
@@ -955,9 +958,10 @@ internal fun ServersSubScreen(
                                     AuthPreferences.currentSshPrivateKey = prevKey
                                     AuthPreferences.currentSshKeyPassphrase = prevPass
                                     isTestingSsh = false
+                                    sshSucceeded = res.isSuccess
                                     sshTestStatus = res.fold(
                                         { L.settings.serversSettings.sshWorksReplace(it.replace('\n', ' ')) },
-                                        { "✗ ${it.message}" }
+                                        { L.settings.shell.sshFailed(it.message ?: L.settings.shell.refused) }
                                     )
                                 }
                             },
@@ -1002,16 +1006,16 @@ internal fun ServersSubScreen(
                         OutlinedTextField(remoteBridgeBin, { remoteBridgeBin = it; saveFeedback = null }, label = { Text(L.settings.serversSettings.bridgeBinaryOnTheServer) },
                             placeholder = { Text(RemoteServerManager.defaultBridgeBin(remoteInstallDir)) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(remoteAgyBin, { remoteAgyBin = it; saveFeedback = null }, label = { Text("agy binary on the server") },
+                        OutlinedTextField(remoteAgyBin, { remoteAgyBin = it; saveFeedback = null }, label = { Text(L.settings.shell.serverBinary("agy")) },
                             placeholder = { Text(RemoteServerManager.DEFAULT_AGY_BIN) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(remoteClaudeBin, { remoteClaudeBin = it; saveFeedback = null }, label = { Text("claude binary on the server") },
+                        OutlinedTextField(remoteClaudeBin, { remoteClaudeBin = it; saveFeedback = null }, label = { Text(L.settings.shell.serverBinary("claude")) },
                             placeholder = { Text(RemoteServerManager.DEFAULT_CLAUDE_BIN) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(remoteOpenCodeBin, { remoteOpenCodeBin = it; saveFeedback = null }, label = { Text("opencode binary on the server") },
+                        OutlinedTextField(remoteOpenCodeBin, { remoteOpenCodeBin = it; saveFeedback = null }, label = { Text(L.settings.shell.serverBinary("opencode")) },
                             placeholder = { Text(RemoteServerManager.DEFAULT_OPENCODE_BIN) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(remoteCodexBin, { remoteCodexBin = it; saveFeedback = null }, label = { Text("codex binary on the server") },
+                        OutlinedTextField(remoteCodexBin, { remoteCodexBin = it; saveFeedback = null }, label = { Text(L.settings.shell.serverBinary("codex")) },
                             placeholder = { Text(RemoteServerManager.DEFAULT_CODEX_BIN) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(remoteInstallDir, {
@@ -1033,7 +1037,7 @@ internal fun ServersSubScreen(
                 add(ai.antigem.ui.browser.BrowserExtensionManager.instance.hostPort())
                 add(ai.antigem.data.remote.AndroidLocalBridgeServer.instance.boundPort)
             }
-            PortForwardsCard(cardBg, cardBorder, subtle, reservedPorts)
+            PortForwardsCard(cardBg, cardBorder, subtle, reservedPorts, forwards) { forwards = it }
 
             // ----- live server control (only once Remote mode is active) -----
             if (AuthPreferences.currentRemoteMode) RemoteServerCard(cardBg, cardBorder, subtle, onShowLog = {
@@ -1065,7 +1069,7 @@ internal fun ServersSubScreen(
                     OutlinedTextField(chrootClaudeBin, { chrootClaudeBin = it; saveFeedback = null }, label = { Text(L.common.claudeCode) },
                         placeholder = { Text(RemoteServerManager.DEFAULT_CLAUDE_BIN) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(chrootOpenCodeBin, { chrootOpenCodeBin = it; saveFeedback = null }, label = { Text("OpenCode") },
+                    OutlinedTextField(chrootOpenCodeBin, { chrootOpenCodeBin = it; saveFeedback = null }, label = { Text(L.drawer.chatHistoryDrawer.opencode) },
                         placeholder = { Text(RemoteServerManager.DEFAULT_OPENCODE_BIN) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(10.dp))
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(chrootCodexBin, { chrootCodexBin = it; saveFeedback = null }, label = { Text(L.common.codex) },
@@ -1206,7 +1210,7 @@ internal fun ServersSubScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            ai.antigem.data.security.SecretClipboard.copy(context, "Framed Security Header", framedHeader)
+                            ai.antigem.data.security.SecretClipboard.copy(context, L.settings.shell.framedHeader, framedHeader)
                             Toast.makeText(context, L.settings.serversSettings.copiedFramedheaderToClipboard(framedHeader), Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)
@@ -1390,10 +1394,12 @@ private fun ModeOption(label: String, selected: Boolean, modifier: Modifier, onC
  * reachable on this phone's 127.0.0.1 over the SSH connection. Saved and applied right away, no Save button needed.
  */
 @Composable
-private fun PortForwardsCard(cardBg: Color, cardBorder: BorderStroke, subtle: Color, reservedPorts: Set<Int>) {
+private fun PortForwardsCard(
+    cardBg: Color, cardBorder: BorderStroke, subtle: Color, reservedPorts: Set<Int>,
+    list: List<AuthPreferences.PortForward>, onChange: (List<AuthPreferences.PortForward>) -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember(context) { AuthPreferences(context) }
-    var list by remember { mutableStateOf(prefs.getPortForwardsSync()) }
     var serverPort by remember { mutableStateOf("") }
     var localPort by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
@@ -1403,7 +1409,7 @@ private fun PortForwardsCard(cardBg: Color, cardBorder: BorderStroke, subtle: Co
     val live = AuthPreferences.currentRemoteMode
 
     fun persist(next: List<AuthPreferences.PortForward>) {
-        list = next
+        onChange(next)
         prefs.savePortForwardsSync(next)
         RemoteServerManager.resyncTunnels()
     }
@@ -1416,8 +1422,7 @@ private fun PortForwardsCard(cardBg: Color, cardBorder: BorderStroke, subtle: Co
                 Column(Modifier.weight(1f)) {
                     Text(L.settings.serversSettings.portForwardsServerThisPhone, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        "Reach a port of the server on this phone, e.g. a dev server started with npm run dev on port 5173: " +
-                            "then open http://127.0.0.1:5173 here. Runs over the SSH connection; changes apply right away.",
+                        L.settings.shell.forwardHint,
                         fontSize = 11.5.sp, color = subtle
                     )
                 }
@@ -1434,19 +1439,19 @@ private fun PortForwardsCard(cardBg: Color, cardBorder: BorderStroke, subtle: Co
                     else -> ai.antigem.theme.AppColors.warning
                 }
                 val state = when {
-                    !f.enabled -> "off"
-                    active -> "active"
+                    !f.enabled -> L.common.off
+                    active -> L.common.active
                     failed -> L.settings.serversSettings.couldNotOpenThePhonePort
                     !live -> L.settings.serversSettings.startsOnceServerModeIsSaved
                     !ssh.connected -> L.settings.serversSettings.waitingForSsh
-                    else -> "opening…"
+                    else -> L.homescreen.scriptControls.opening
                 }
                 Row(Modifier.fillMaxWidth().toggleRowSemantics(f.enabled, { on -> persist(list.toMutableList().also { it[index] = f.copy(enabled = on) }) }).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(Modifier.size(8.dp), shape = CircleShape, color = dot) {}
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(f.name.ifBlank { L.settings.serversSettings.portServerport(f.serverPort) }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                        Text("server :${f.serverPort} → http://127.0.0.1:${f.localPort} · $state", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = subtle)
+                        Text(L.settings.shell.forwardAddress(f.serverPort, f.localPort, state), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = subtle)
                     }
                     androidx.compose.material3.IconButton(onClick = {
                         if (SafeClipboard.copy(context, "Forwarded address", "http://127.0.0.1:${f.localPort}")) Toast.makeText(context, "Copied http://127.0.0.1:${f.localPort}", Toast.LENGTH_SHORT).show()
@@ -1469,7 +1474,7 @@ private fun PortForwardsCard(cardBg: Color, cardBorder: BorderStroke, subtle: Co
                     placeholder = { Text("5173") }, modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(10.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(localPort, { localPort = it.filter(Char::isDigit).take(5); error = null }, label = { Text(L.settings.serversSettings.phonePort) },
-                    placeholder = { Text(serverPort.ifBlank { "same" }) }, modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(10.dp),
+                    placeholder = { Text(serverPort.ifBlank { L.settings.shell.same }) }, modifier = Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(10.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
             Spacer(Modifier.height(8.dp))
@@ -1510,7 +1515,7 @@ private fun StatusLine(online: Boolean, label: String, address: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(Modifier.size(8.dp), shape = CircleShape, color = if (online) QuotaGreen else Color.Red) {}
         Spacer(Modifier.width(6.dp))
-        Text("$label: $address", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        Text(L.settings.shell.address(label, address), fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
     }
 }
 

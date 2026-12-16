@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings.search
 
-import ai.antigem.theme.ClaudeTerracotta
+import androidx.compose.material3.MaterialTheme
+import ai.antigem.ui.settings.LocalSettingsReady
 import ai.antigem.ui.settings.SettingsSection
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -21,7 +22,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import ai.antigem.ui.components.talkBackFocusMark
-import kotlinx.coroutines.delay
 
 /*
  * Settings search, the part the pages use.
@@ -64,6 +64,7 @@ internal class SettingsSearchNav {
     /** TalkBack names (see talkBackFocusMark): the row a result opened, and a page's title in the top bar. */
     companion object {
         const val TARGET_MARK = "settings-search-target"
+        const val SEARCH_MARK = "settings-search-button"
         const val PAGE_TITLE_MARK = "settings-page-title"
     }
 }
@@ -107,23 +108,21 @@ fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier = c
         val height = remember { floatArrayOf(0f) }
         val talkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
         val view = androidx.compose.ui.platform.LocalView.current
-        LaunchedEffect(t.token) {
-            // after the page's slide-in, so the scroll isn't lost in the transition
-            delay(320)
+        val accent = MaterialTheme.colorScheme.primary
+        if (LocalSettingsReady.current) LaunchedEffect(t.token) {
+            androidx.compose.runtime.withFrameNanos { }
             // the row with some room above and below, close to the middle instead of at an edge
             val h = height[0]
             runCatching { requester.bringIntoView(Rect(0f, -h * 1.5f, 1f, h * 2.5f)) }
             // TalkBack: the flash isn't seen, so TalkBack is put on the row (it reads it out, and the next swipe goes on
             // from there); if that can't be done, the row's name is said as before
             if (talkBackOn) {
-                delay(60) // the scrolled page laid out first
+                androidx.compose.runtime.withFrameNanos { }
                 @Suppress("DEPRECATION")
                 if (!ai.antigem.ui.components.moveTalkBackFocus(view, SettingsSearchNav.TARGET_MARK)) view.announceForAccessibility(title)
             }
-            repeat(2) {
-                flash.animateTo(1f, tween(220))
-                flash.animateTo(0f, tween(380))
-            }
+            flash.animateTo(1f, tween(220))
+            flash.animateTo(0f, tween(380))
             nav.consume(t.token)
         }
         Modifier
@@ -134,7 +133,7 @@ fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier = c
                 drawContent()
                 if (flash.value > 0f) {
                     drawRoundRect(
-                        ClaudeTerracotta.copy(alpha = 0.22f * flash.value),
+                        accent.copy(alpha = 0.22f * flash.value),
                         cornerRadius = CornerRadius(14.dp.toPx())
                     )
                 }

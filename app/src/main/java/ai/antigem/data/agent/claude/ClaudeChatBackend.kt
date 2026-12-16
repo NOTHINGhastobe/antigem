@@ -261,9 +261,9 @@ class ClaudeChatBackend(
 
     // ------------------------------------------------------------------ AgentChatBackend
 
-    override fun startNewChat() {
-        val id = UUID.randomUUID().toString()
-        val conv = Conversation(
+    override fun startNewChat(draft: Conversation?) {
+        val id = draft?.id ?: UUID.randomUUID().toString()
+        val conv = draft ?: Conversation(
             id = id,
             title = "New Chat",
             modelId = _selectedModelId.value,

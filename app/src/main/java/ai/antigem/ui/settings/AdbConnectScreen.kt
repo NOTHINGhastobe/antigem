@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
@@ -49,10 +50,10 @@ internal val Amber: androidx.compose.ui.graphics.Color get() = ai.antigem.theme.
 @Composable
 fun AdbConnectScreen(cardBg: Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { AdbConnectManager.init(context); DeviceAccess.init(context) }
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) { AdbConnectManager.init(context); DeviceAccess.init(context) }
     val mode by DeviceAccess.mode.collectAsState()
     Column(
-        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ModePicker(mode, cardBg, cardBorder)
@@ -84,7 +85,7 @@ private fun ModePicker(mode: DeviceAccess.Mode, cardBg: Color, cardBorder: Borde
             }
             Hint(
                 when (mode) {
-                    DeviceAccess.Mode.ADB -> "adb over Wireless debugging: pair once, then AntiGem connects by itself. Runs as the shell user."
+                    DeviceAccess.Mode.ADB -> L.settings.shell.wirelessInfo
                     DeviceAccess.Mode.SHIZUKU -> L.settings.adbConnect.throughTheShizukuAppAsThe
                     DeviceAccess.Mode.ROOT -> L.settings.adbConnect.throughThePhonesSuMagiskKernelsu
                 }
@@ -101,23 +102,30 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
     val state by AdbConnectManager.state.collectAsState()
 
     // System settings can change while the user is away in Developer options; keep them live
-    var devOptionsOn by remember { mutableStateOf(AdbConnectManager.isDeveloperOptionsOn(context)) }
-    var wirelessOn by remember { mutableStateOf(AdbConnectManager.isWirelessDebuggingOn(context)) }
-    var notificationsOn by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
-    LaunchedEffect(Unit) {
-        // opening ADB (or switching back to it) connects a paired phone that isn't connected, like the Connect button
-        AdbConnectManager.refreshAndConnect()
+    var checks by remember { mutableStateOf<Triple<Boolean, Boolean, Boolean>?>(null) }
+    var requested by remember { mutableStateOf(false) }
+    if (LocalSettingsReady.current) LaunchedEffect(context) {
         var tick = 0
         while (true) {
+            checks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Triple(AdbConnectManager.isDeveloperOptionsOn(context),
+                    AdbConnectManager.isWirelessDebuggingOn(context),
+                    NotificationManagerCompat.from(context).areNotificationsEnabled())
+            }
+            if (!requested) {
+                requested = true
+                AdbConnectManager.refreshAndConnect()
+            }
             delay(1500)
-            devOptionsOn = AdbConnectManager.isDeveloperOptionsOn(context)
-            wirelessOn = AdbConnectManager.isWirelessDebuggingOn(context)
-            notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
             val s = AdbConnectManager.state.value
             if (++tick % 4 == 0 && s.adbInstalled == true && s.busy == null && !s.installing) AdbConnectManager.refresh(quiet = true)
         }
     }
 
+    val (devOptionsOn, wirelessOn, notificationsOn) = checks ?: run {
+        SettingsStatus(SettingsState.Busy, L.common.loading)
+        return
+    }
     val installed = state.adbInstalled == true
     val connected = state.connectedDevice
 
@@ -144,7 +152,7 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                     state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
                     installed && !state.installing -> Mono(state.adbVersion ?: "adb")
                     state.adbBroken != null && !state.installing -> {
-                        Text("adb is installed but can't start:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                        Text(L.settings.shell.adbStart, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                         Mono(state.adbBroken!!)
                         Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch)
                         Button(onClick = AdbConnectManager::installAdb) {
@@ -153,13 +161,13 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
                     }
                     !state.installing && AdbConnectManager.inChroot -> {
                         // the Ubuntu chroot is the phone's runtime: its agents use Ubuntu's adb
-                        Hint("adb isn't installed in the Ubuntu chroot yet. This installs Ubuntu's adb and fastboot packages: they run as your user, no sudo needed (also for USB / OTG devices).")
+                        Hint(L.settings.shell.adbUbuntu)
                         Button(onClick = AdbConnectManager::installAdb) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAdbAndFastboot)
                         }
                     }
                     !state.installing -> {
-                        Hint("adb isn't installed in the terminal yet. This installs the android-tools package (adb, fastboot).")
+                        Hint(L.settings.shell.adbTerminal)
                         Button(onClick = AdbConnectManager::installAdb) {
                             Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAndroidTools)
                         }
@@ -331,7 +339,7 @@ private fun ShizukuSection(cardBg: Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
     val status by ShizukuShell.status.collectAsState()
     // Shizuku can be started, stopped or allowed while the user is away in its app
-    LaunchedEffect(Unit) {
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         while (true) {
             ShizukuShell.refresh()
             delay(1500)
@@ -385,8 +393,10 @@ private fun ShizukuSection(cardBg: Color, cardBorder: BorderStroke) {
     if (status.ready) TestCard(DeviceAccess.Mode.SHIZUKU, cardBg, cardBorder)
     TerminalCard(
         "rish -c 'pm list packages'\nrish dumpsys battery\nrish            # interactive",
-        "rish runs commands on the phone as ${if (status.uid == 0) "root" else "the shell user"}, through AntiGem (it must be running). " +
-            if (AdbConnectManager.inChroot) L.settings.adbConnect.itWorksTheSameInThe else L.settings.adbConnect.itsAlsoInstalledInTheUbuntu,
+        L.settings.shell.rish(
+            if (status.uid == 0) L.common.root else L.settings.shell.shellUser,
+            if (AdbConnectManager.inChroot) L.settings.adbConnect.itWorksTheSameInThe else L.settings.adbConnect.itsAlsoInstalledInTheUbuntu
+        ),
         cardBg, cardBorder
     )
 }
@@ -451,7 +461,7 @@ private fun TestCard(mode: DeviceAccess.Mode, cardBg: Color, cardBorder: BorderS
                     running = true
                     scope.launch {
                         val r = DeviceAccess.shell("id", 20, mode)
-                        result = r.output.trim().ifBlank { "exit code ${r.exitCode}" }
+                        result = r.output.trim().ifBlank { L.settings.shell.exitCode(r.exitCode) }
                         running = false
                     }
                 }) { Text(if (running) L.settings.adbConnect.running else L.settings.adbConnect.runId) }
@@ -567,7 +577,7 @@ private fun PairingSteps() {
             L.settings.adbConnect.tapStartPairingANotificationAppears,
             L.settings.adbConnect.tapPairDeviceWithPairingCode,
             L.settings.adbConnect.pullDownTheNotificationShadeAnd,
-        ).forEachIndexed { i, text -> Hint("${i + 1}. $text") }
+        ).forEachIndexed { i, text -> Hint(L.settings.shell.step(i + 1, text)) }
         Text(
             L.settings.adbConnect.stayInSettingsWhileYouDo,
             fontSize = 12.sp, color = Amber, fontWeight = FontWeight.Medium

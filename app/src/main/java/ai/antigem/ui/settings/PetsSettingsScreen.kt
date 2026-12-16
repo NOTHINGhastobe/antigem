@@ -1,5 +1,6 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.ui.settings.components.*
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SearchableSetting
@@ -137,7 +138,7 @@ fun PetsSettingsScreen(
 
     // a lazy list: opening the page builds only what is on screen (the pet cards, previews and settings below are
     // built as they scroll in), so the page opens at once
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp)) {
+    SettingsList(state = listState) {
         item(key = "top") { Column {
             // ----- on / off, with the current pet -----
             Surface(shape = RoundedCornerShape(18.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {

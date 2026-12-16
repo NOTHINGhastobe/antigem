@@ -10,6 +10,8 @@ import ai.antigem.ui.settings.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import ai.antigem.ui.settings.terminal.SshDraft
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 
@@ -24,16 +26,12 @@ internal fun WindowContent(
 ) {
     WindowBack(nav, covered)
     ChatSettingsRequests(vm, !covered, nav.history.floating) { nav.settings(it) }
-    // Only animate a drawer exit when the owning Settings visit was popped.
-    // Covering that visit with Terminal, Teams or a second Chat just suspends it.
+    // Suspend without an exit when another pane is pushed over Settings.
     val entry = nav.history.top
-    var drawerOwner by remember { mutableStateOf<Long?>(null) }
-    if (entry.fromDrawer) SideEffect { drawerOwner = entry.id }
-    val transition = historySettingsSlide(entry.fromDrawer)
-    val slide = transition.takeIf {
-        entry.fromDrawer || (nav.history.activeMode == AppViewMode.CHAT &&
-            nav.history.settingsVisits.none { it.id == drawerOwner })
-    }
+    var owner by remember { mutableStateOf<Long?>(null) }
+    if (entry.isSettings) SideEffect { owner = entry.id }
+    val suspended = !entry.isSettings && nav.history.settingsVisits.any { it.id == owner }
+    val slide = key(suspended) { historySettingsSlide(entry.isSettings) }.takeUnless { suspended }
     CompositionLocalProvider(
         LocalWindowNavigation provides nav,
         LocalDrawerSlide provides slide,
@@ -47,17 +45,23 @@ internal fun WindowContent(
 internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
     val nav = LocalWindowNavigation.current
     val sessions = nav.history.settingsVisits
-    for (index in 0..sessions.size) key(index) {
+    // Keep the foreground and closest suspended visit. Deeper sessions retain saveable
+    // state and their in-memory editor drafts without running their whole composition.
+    val saved = rememberSaveableStateHolder()
+    val terminalDrafts = remember { mutableMapOf<Long, MutableMap<Long, SshDraft>>() }
+    SideEffect {
+        terminalDrafts.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
+    }
+    for (index in (sessions.size - 2).coerceAtLeast(0)..sessions.size) key(index) {
         val session = sessions.getOrNull(index)
         val foreground = session != null && session.id == nav.visitId
         val suspended = session != null && !foreground
-        val spare = session == null && nav.history.activeMode == AppViewMode.CHAT
-        val fromDrawer = session?.fromDrawer == true
+        val spare = session == null && !nav.history.top.isSettings
         val slide = when {
-            suspended && fromDrawer -> remember {
-                HistorySettingsSlide(mutableStateOf(1f), mutableStateOf(1f), 1f, true)
+            suspended -> remember {
+                HistorySettingsSlide(mutableStateOf(1f), 1f, true)
             }
-            (foreground && fromDrawer) || spare -> LocalDrawerSlide.current
+            foreground || spare -> LocalDrawerSlide.current
             else -> null
         }
         val active = foreground && !covered
@@ -67,11 +71,15 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
             install = false
             inspector = false
         }
-        val pane = nav.drawer.takeIf { spare && nav.prepareHome && !covered }
+        val pane = nav.drawer.takeIf { spare && nav.history.activeMode == AppViewMode.CHAT && nav.prepareHome && !covered }
         val ownerId = session?.id
         // Keep the exiting content through its last frame. A rapid reopen gets a fresh local root.
         var slotId by remember { mutableLongStateOf(ownerId ?: nav.history.nextVisitId) }
-        val contentId = ownerId ?: if (pane != null && slide == null) nav.history.nextVisitId else slotId
+        val contentId = ownerId ?: if (slide == null) nav.history.nextVisitId else slotId
+        // A direct shortcut may arrive while the drawer has premeasured Home. Its root must be the shortcut.
+        var direct by remember { mutableStateOf(false) }
+        val directRoot = if (session != null) !session.fromDrawer else slide != null && direct
+        SideEffect { direct = directRoot }
         if (ownerId != null && ownerId != slotId) SideEffect { slotId = ownerId }
         val openTerminal = {
             if (active && ownerId == nav.visitId) nav.open(AppViewMode.TERMINAL)
@@ -92,23 +100,30 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
                         LocalSettingsPresented provides active
                     ) {
                         EtaSurface(LocalBaseScheme.current) {
-                            key(contentId) {
-                                ChatSettingsContent(
-                                    vm = vm,
-                                    windowVisible = active,
-                                    launch = session?.settings,
-                                    agyStatus = nav.agyStatus,
-                                    localInstalled = nav.installed,
-                                    useSshTerminal = nav.useSsh,
-                                    chatFontScale = nav.chatScale,
-                                    onInstallLocalTools = { if (active) install = true },
-                                    onOpenTerminal = openTerminal,
-                                    onOpenTeams = if (nav.history.floating) null else ({
-                                        if (active && ownerId == nav.visitId) nav.open(AppViewMode.TEAMS)
-                                    }),
-                                    onOpenNetworkInspector = { if (active) inspector = true },
-                                    onDismiss = { if (ownerId != null && active) nav.back(ownerId) }
-                                )
+                            DisposableEffect(contentId) {
+                                onDispose {
+                                    if (nav.history.settingsVisits.none { it.id == contentId }) saved.removeState(contentId)
+                                }
+                            }
+                            saved.SaveableStateProvider(contentId) {
+                                key(directRoot) {
+                                    ChatSettingsContent(
+                                        vm = vm,
+                                        terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableMapOf() } },
+                                        windowVisible = active,
+                                        launch = session?.settings,
+                                        agyStatus = nav.agyStatus,
+                                        localInstalled = nav.installed,
+                                        chatFontScale = nav.chatScale,
+                                        onInstallLocalTools = { if (active) install = true },
+                                        onOpenTerminal = openTerminal,
+                                        onOpenTeams = if (nav.history.floating) null else ({
+                                            if (active && ownerId == nav.visitId) nav.open(AppViewMode.TEAMS)
+                                        }),
+                                        onOpenNetworkInspector = { if (active) inspector = true },
+                                        onDismiss = { if (ownerId != null && active) nav.back(ownerId) }
+                                    )
+                                }
                             }
                         }
                     }

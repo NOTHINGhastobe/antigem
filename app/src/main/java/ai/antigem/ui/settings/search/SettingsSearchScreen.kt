@@ -2,7 +2,6 @@ package ai.antigem.ui.settings.search
 
 import ai.antigem.data.jarvis.JarvisMcp
 import ai.antigem.i18n.L
-import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.settings.SettingsSection
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import ai.antigem.ui.settings.components.SettingsCardRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -192,26 +194,6 @@ private fun topIcon(section: SettingsSection): Pair<ImageVector, Color> {
     }
 }
 
-/** The pill at the top of the main Settings page; a tap opens search. */
-@Composable
-fun SettingsSearchPill(onClick: () -> Unit) {
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ai.antigem.theme.AppColors.card)
-            .border(BorderStroke(1.dp, onSurface.copy(alpha = 0.06f)), RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Outlined.Search, null, tint = onSurface.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(L.settings.search.searchSettings, fontSize = 15.sp, color = onSurface.copy(alpha = 0.6f))
-    }
-}
-
 /**
  * Settings search: a field with the keyboard up, recent searches and recently opened results while it is empty,
  * results grouped by page while typing (every keystroke, no waiting). [onOpen] opens a result's page. The field and the
@@ -243,10 +225,13 @@ internal fun SettingsSearchScreen(
     }
     // recents are read again after a change here
     var recentTick by remember { mutableIntStateOf(0) }
-    val recentQueries = remember(recentTick) { SettingsSearchRecents.queries(context) }
-    val recentOpened = remember(recentTick, index) {
-        SettingsSearchRecents.opened(context).mapNotNull { id -> index?.byId(id) }
+    val recents by produceState<Pair<List<String>, List<String>>?>(null, recentTick) {
+        value = withContext(Dispatchers.IO) {
+            SettingsSearchRecents.queries(context) to SettingsSearchRecents.opened(context)
+        }
     }
+    val recentQueries = recents?.first.orEmpty()
+    val recentOpened = remember(recents, index) { recents?.second.orEmpty().mapNotNull { index?.byId(it) } }
     val hits = remember(index, query) { index?.search(query).orEmpty() }
     val open: (SettingsIndexEntry) -> Unit = { e ->
         if (query.isNotBlank()) SettingsSearchRecents.addQuery(context, query)
@@ -269,12 +254,14 @@ internal fun SettingsSearchScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    val waiting = index == null || (query.isBlank() && recents == null)
+    LaunchedEffect(if (backFromResult) waiting else false) {
+        if (backFromResult && waiting) return@LaunchedEffect
         // TalkBack, Back from a result: TalkBack goes back onto the result that was opened, and the keyboard stays down
         // as it was when that result opened (falls back to the field below if that result isn't on screen any more)
         val opened = state.lastOpenedId
         if (backFromResult && talkBackOn && opened != null) {
-            kotlinx.coroutines.delay(260) // once the screen has faded in: TalkBack skips what is still see-through
+            androidx.compose.runtime.withFrameNanos { }
             if (ai.antigem.ui.components.moveTalkBackFocus(view, resultMark(opened))) return@LaunchedEffect
         }
         runCatching { focus.requestFocus() }
@@ -310,7 +297,7 @@ internal fun SettingsSearchScreen(
                     .weight(1f)
                     .clip(RoundedCornerShape(24.dp))
                     .background(ai.antigem.theme.AppColors.card)
-                    .border(BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.55f)), RoundedCornerShape(24.dp))
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)), RoundedCornerShape(24.dp))
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -328,7 +315,7 @@ internal fun SettingsSearchScreen(
                         onValueChange = setQuery,
                         singleLine = true,
                         textStyle = TextStyle(fontSize = 15.sp, color = onSurface),
-                        cursorBrush = SolidColor(ClaudeTerracotta),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         // the keyboard's search key opens the best result
                         keyboardActions = KeyboardActions(onSearch = { hits.firstOrNull()?.let { open(it.entry) } }),
@@ -346,11 +333,14 @@ internal fun SettingsSearchScreen(
         }
         HorizontalDivider(thickness = 0.8.dp, color = onSurface.copy(alpha = 0.08f))
 
-        LazyColumn(
+        // Do not bind the saved list to a one-row loading model. That would clamp its scroll anchor.
+        if (waiting) {
+            Text(L.common.loading, Modifier.padding(16.dp))
+        } else LazyColumn(
             Modifier.fillMaxSize(),
             state = state.list,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.Top
         ) {
             if (query.isBlank()) {
                 if (recentQueries.isNotEmpty()) {
@@ -368,7 +358,7 @@ internal fun SettingsSearchScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        L.common.clear, fontSize = 12.5.sp, color = ClaudeTerracotta,
+                                        L.common.clear, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.clearAndSetSemantics { }.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -408,7 +398,12 @@ internal fun SettingsSearchScreen(
                             Spacer(Modifier.height(6.dp))
                             SectionTitle(L.settings.search.recentlyOpened, Modifier.padding(horizontal = 4.dp))
                             Spacer(Modifier.height(6.dp))
-                            ResultCard(recentOpened.map { SettingsHit(it, 0, emptyList()) }, showTop = true, onOpen = open)
+                        }
+                    }
+                    itemsIndexed(recentOpened, key = { _, entry -> "recent:${entry.id}" },
+                        contentType = { _, _ -> "result" }) { i, entry ->
+                        SettingsCardRow(i, recentOpened.size) {
+                            ResultRow(SettingsHit(entry, 0, emptyList()), showTop = true, onOpen = open)
                         }
                     }
                 }
@@ -436,8 +431,8 @@ internal fun SettingsSearchScreen(
                 // one card per top page, in the order of each page's best result
                 val groups = LinkedHashMap<SettingsSection, MutableList<SettingsHit>>()
                 for (h in hits) groups.getOrPut(SettingsSearchData.top(h.entry.section)) { ArrayList() }.add(h)
-                items(groups.entries.toList(), key = { "g" + it.key.name }) { (top, list) ->
-                    Column {
+                for ((top, list) in groups) {
+                    item(key = "group:${top.name}", contentType = "heading") {
                         val (icon, tint) = topIcon(top)
                         // one TalkBack heading with the page's name (the flag on the row alone missed the text inside it)
                         Row(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
@@ -445,7 +440,10 @@ internal fun SettingsSearchScreen(
                             Spacer(Modifier.width(7.dp))
                             Text(top.title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tint)
                         }
-                        ResultCard(list, showTop = false, onOpen = open)
+                    }
+                    itemsIndexed(list, key = { _, hit -> "result:${hit.entry.id}" },
+                        contentType = { _, _ -> "result" }) { i, hit ->
+                        SettingsCardRow(i, list.size) { ResultRow(hit, showTop = false, onOpen = open) }
                     }
                 }
             }
@@ -455,23 +453,7 @@ internal fun SettingsSearchScreen(
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ClaudeTerracotta, modifier = modifier.semantics { heading() })
-}
-
-/** Results in one rounded card, like a Settings page's rows. */
-@Composable
-private fun ResultCard(hits: List<SettingsHit>, showTop: Boolean, onOpen: (SettingsIndexEntry) -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    Column(
-        Modifier.fillMaxWidth().clip(shape).background(ai.antigem.theme.AppColors.card)
-            .border(BorderStroke(1.dp, onSurface.copy(alpha = 0.06f)), shape)
-    ) {
-        hits.forEachIndexed { i, h ->
-            ResultRow(h, showTop, onOpen)
-            if (i < hits.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.6.dp, color = onSurface.copy(alpha = 0.07f))
-        }
-    }
+    Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = modifier.semantics { heading() })
 }
 
 private fun highlighted(text: String, ranges: List<IntRange>, color: Color): AnnotatedString = buildAnnotatedString {
@@ -515,7 +497,7 @@ private fun ResultRow(hit: SettingsHit, showTop: Boolean, onOpen: (SettingsIndex
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                highlighted(e.title, hit.ranges, ClaudeTerracotta), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = onSurface,
+                highlighted(e.title, hit.ranges, MaterialTheme.colorScheme.primary), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = onSurface,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (place.isNotBlank()) {

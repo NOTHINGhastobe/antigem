@@ -22,8 +22,8 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
 
     val title: String get() = when (this) {
         is Claude -> L.settings.dialog.claudeCodeTitle(page.title)
-        is OpenCode -> "OpenCode · ${page.title}"
-        is Codex -> "Codex · ${page.title}"
+        is OpenCode -> L.settings.shell.agentPage(section.title, page.title)
+        is Codex -> L.settings.shell.agentPage(section.title, page.title)
         is Dsh -> page.title
         else -> section.title
     }

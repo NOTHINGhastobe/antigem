@@ -67,7 +67,7 @@ internal class ChatBackdrop(
 }
 
 @Composable
-private fun rememberPane(surface: Color, page: ChatBackdrop? = null): ChatBackdrop {
+internal fun rememberPane(surface: Color, page: ChatBackdrop? = null): ChatBackdrop {
     val layer = rememberLayerBackdrop(backgroundColor = surface)
     val slots = page?.nativeSlots ?: remember { mutableStateMapOf<Any, Rect>() }
     return remember(layer, surface, page) { ChatBackdrop(layer, surface, slots) }
