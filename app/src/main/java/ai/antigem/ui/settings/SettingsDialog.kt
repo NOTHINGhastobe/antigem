@@ -476,7 +476,7 @@ fun SettingsDialog(
     }
     LaunchedEffect(initialSection) { if (initialSection != null) currentSection = initialSection }
     // Hoisted so the main list keeps its position while a sub-section is open
-    val mainMenuScrollState = rememberScrollState()
+    val mainMenuScrollState = rememberLazyListState()
 
     // ---- search: open over the pages; a result opens its page, and Back from there comes back to the results
     var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -501,15 +501,18 @@ fun SettingsDialog(
             else -> true
         }
     }
-    // built off the main thread when Settings opens (a few ms), again for another language or other agents
+    // No index work for a prepared page or an interrupted drawer transition.
     var searchIndex by remember { mutableStateOf<ai.antigem.ui.settings.search.SettingsSearchIndex?>(null) }
-    val mcpNames = mcpServers.map { it.name }
-    LaunchedEffect(ai.antigem.i18n.LanguageManager.currentId, ai.antigem.i18n.LanguageManager.version, enabledAgents, mcpNames, claude, openCode, codex, dsh, developerOn) {
-        searchIndex = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching {
-                val search = ai.antigem.ui.settings.search.SettingsSearchData
-                search.build(searchAvailable, search.dynamic(context, mcpNames))
-            }.getOrNull()
+    val ready = LocalSettingsReady.current
+    if (ready) {
+        val mcpNames = remember(mcpServers) { mcpServers.map { it.name } }
+        LaunchedEffect(ai.antigem.i18n.LanguageManager.currentId, ai.antigem.i18n.LanguageManager.version, enabledAgents, mcpNames, claude, openCode, codex, dsh, developerOn) {
+            searchIndex = withContext(Dispatchers.Default) {
+                runCatching {
+                    val search = ai.antigem.ui.settings.search.SettingsSearchData
+                    search.build(searchAvailable, search.dynamic(context, mcpNames))
+                }.getOrNull()
+            }
         }
     }
 
@@ -589,7 +592,7 @@ fun SettingsDialog(
     }
 
     // Intercept system Back button
-    BackHandler(enabled = true) { goBack() }
+    SettingsBackHandler { goBack() }
 
     // a result's page left for a page Back doesn't lead from to it (a link to another part of Settings): the way back to
     // the results ends there
@@ -638,14 +641,14 @@ fun SettingsDialog(
     }
     // a target whose row never showed (a long list that only builds what is on screen) doesn't wait for ever
     val pendingTarget = ai.antigem.ui.settings.search.SettingsSearchNav.target
-    LaunchedEffect(pendingTarget?.token) {
+    if (ready) LaunchedEffect(pendingTarget?.token) {
         val t = pendingTarget ?: return@LaunchedEffect
         kotlinx.coroutines.delay(4000)
         ai.antigem.ui.settings.search.SettingsSearchNav.consume(t.token)
     }
 
     // the Language page's lists are read ahead (once, off the main thread), so it opens complete instead of filling in
-    LaunchedEffect(Unit) { ai.antigem.i18n.LanguageRepo.prewarm() }
+    if (ready) LaunchedEffect(Unit) { ai.antigem.i18n.LanguageRepo.prewarm() }
 
     val isDark = isAppInDarkTheme()
     val cardBg = ai.antigem.theme.AppColors.card
@@ -775,7 +778,6 @@ fun SettingsDialog(
                         }
                     )
                     SettingsSection.MAIN -> MainSettingsMenu(
-                        themeMode = themeMode,
                         isServerOnline = isServerOnline,
                         isBridgeOnline = isBridgeOnline,
                         useSshTerminal = useSshTerminal,
@@ -1223,7 +1225,7 @@ fun SettingsDialog(
         }
         // search over the pages (they stay as they were underneath, so Back from a result finds them unchanged)
         AnimatedVisibility(
-            visible = searchOpen,
+            visible = searchOpen && LocalSettingsPresented.current,
             enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 24 },
             exit = fadeOut(tween(140)),
         ) {
@@ -1249,13 +1251,17 @@ fun SettingsDialog(
     } // ProvideBouncyOverscroll
 }
 
+@Composable
+private fun SettingsBackHandler(onBack: () -> Unit) {
+    BackHandler(enabled = LocalSettingsPresented.current, onBack = onBack)
+}
+
 /**
  * The main settings page: rounded groups of rows (no group titles, no descriptions), like a phone's settings app.
  * Antigravity and Claude Code are one row each that open their own page.
  */
 @Composable
 private fun MainSettingsMenu(
-    themeMode: String,
     isServerOnline: Boolean,
     isBridgeOnline: Boolean,
     useSshTerminal: Boolean,
@@ -1263,7 +1269,7 @@ private fun MainSettingsMenu(
     isFloatingDiagnosticsEnabled: Boolean = false,
     isLocalToolsInstalled: Boolean = false,
     cardBg: Color,
-    scrollState: androidx.compose.foundation.ScrollState,
+    scrollState: androidx.compose.foundation.lazy.LazyListState,
     claude: ai.antigem.ui.claude.ClaudeSettingsDeps? = null,
     openCode: ai.antigem.data.agent.opencode.OpenCodeChatBackend? = null,
     codex: ai.antigem.data.agent.codex.CodexChatBackend? = null,
@@ -1272,22 +1278,10 @@ private fun MainSettingsMenu(
     onSearch: (() -> Unit)? = null,
     onNavigate: (SettingsSection) -> Unit
 ) {
-    val agyOn = ai.antigem.domain.model.AgentKind.AGY in enabledAgents
-    val claudeOn = ai.antigem.domain.model.AgentKind.CLAUDE in enabledAgents
-    val openCodeOn = ai.antigem.domain.model.AgentKind.OPENCODE in enabledAgents
-    val openCodeState = openCode?.state?.collectAsState()?.value
-    val codexOn = ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
-    val localOn = ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
-    val codexState = codex?.state?.collectAsState()?.value
-    val codexAccount = codex?.account?.collectAsState()?.value
-    val codexHasCustomModels = codex?.providers?.collectAsState()?.value?.any { it.models.isNotEmpty() } == true
-    val codexApiReady = codexState?.isReadyViaApi(codexAccount, codexHasCustomModels) == true
-    val dshOn = ai.antigem.domain.model.AgentKind.DSH in enabledAgents
-    val dshState = dsh?.state?.collectAsState()?.value
     val c = ai.antigem.theme.AppColors
-    val appContext = LocalContext.current
-    // read again whenever the main page comes back (it leaves the composition while a page is open)
-    val filePickerOn = remember { ai.antigem.data.files.AntiGemDocumentsProvider.isEnabled(appContext) }
+    val hints = rememberSettingsHomeHints()
+    val page = rememberCoroutineScope()
+    val refreshes = remember(page) { HomeRefreshes(page) }
     fun row(section: SettingsSection, icon: ImageVector, tint: Color, value: String? = null, valueColor: Color? = null) =
         SettingsRowItem(icon, tint, section.title, value, valueColor) { onNavigate(section) }
     fun agentRow(section: SettingsSection, agent: AgentKind, value: String? = null, valueColor: Color? = null) =
@@ -1295,96 +1289,96 @@ private fun MainSettingsMenu(
             onNavigate(section)
         }
 
-    val (serverValue, serverColor) = when {
-        isServerOnline && isBridgeOnline -> L.settings.dialog.online to QuotaGreen
-        isServerOnline || isBridgeOnline -> L.settings.dialog.partial to c.warning
-        else -> L.settings.dialog.offline to c.danger
-    }
-    val jarvisOn by ai.antigem.data.jarvis.JarvisPreferences.enabled.state.collectAsState()
-    // Project checkpoints: off / chosen projects / all git projects
-    val checkpointSettings by ai.antigem.data.checkpoint.ProjectCheckpoints.settings.collectAsState()
-    LaunchedEffect(Unit) { ai.antigem.data.checkpoint.ProjectCheckpoints.refreshSettings() }
-    val checkpointsRow = row(SettingsSection.PROJECT_CHECKPOINTS, Icons.Outlined.History, c.info,
-        when (checkpointSettings?.mode) {
-            ai.antigem.data.checkpoint.CheckpointSettings.MODE_SELECTED -> L.settings.dialog.chosenProjects
-            ai.antigem.data.checkpoint.CheckpointSettings.MODE_ALL -> L.common.allProjects
-            null -> null
-            else -> L.common.off
-        },
-        if (checkpointSettings?.isOn == true) QuotaGreen else null)
-    val activeMcp = mcpServers.count { it.isEnabled }
-    val deviceTools = rememberDeviceToolRows(onNavigate)
-    val githubRow = rememberGitHubRow(onNavigate)
-    val reaRow = rememberReaRow(onNavigate)
-    val androidDevRow = rememberAndroidDevRow(onNavigate)
-    // Connect to PC: off / on / the PC in use
-    val pcContext = LocalContext.current
-    LaunchedEffect(Unit) { ai.antigem.data.pc.PcConnect.init(pcContext) }
-    val pcEnabled by ai.antigem.data.pc.PcConnect.enabled.collectAsState()
-    val pcList by ai.antigem.data.pc.PcConnect.pcs.collectAsState()
-    val pcActiveId by ai.antigem.data.pc.PcConnect.activeId.collectAsState()
-    val pcInUse = pcList.firstOrNull { it.id == pcActiveId }?.takeIf { pcEnabled }
-    val pcRow = row(SettingsSection.CONNECT_PC, Icons.Outlined.Computer, c.accentTeal,
-        when { !pcEnabled -> L.common.off; pcInUse != null -> pcInUse.name; else -> L.common.on },
-        if (pcInUse != null) QuotaGreen else null)
-
-    // STEM & diagrams: whether the render bundle is installed
-    val stemContext = LocalContext.current
-    remember { ai.antigem.data.render.RenderBundle.init(stemContext) }
-    val stemInstalled by ai.antigem.data.render.RenderBundle.installed.collectAsState()
-    val stemRow = row(SettingsSection.STEM_RENDERING, Icons.Outlined.Science, c.accentTeal,
-        if (stemInstalled) L.common.installed else null, if (stemInstalled) QuotaGreen else null)
-
-    // Claude Code's row shows the account state (signed in / plan / signed out)
-    var claudeValue: String? = null
-    var claudeColor: Color? = null
-    if (claude != null && claudeOn) {
-        val status by claude.account.status.collectAsState()
-        val state by claude.account.state.collectAsState()
-        val providers by claude.backend.providers.collectAsState()
-        val apiReady = state.needsSignIn && providers.any { it.models.isNotEmpty() }
-        LaunchedEffect(Unit) { if (status == null) claude.account.refreshStatus() }
-        claudeValue = when {
-            apiReady -> L.common.apiConfigured
-            state == ai.antigem.data.agent.claude.ClaudeStatus.READY ->
-                status?.auth?.subscriptionType?.let { ai.antigem.ui.agents.claudePlanLabel(it) } ?: L.common.signedIn
-            state == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT -> L.settings.dialog.signedOut
-            else -> state.label
+    // Like Eta's SettingsScreen, compose each rounded card only as it approaches
+    // the viewport. Status collectors belong to their card, not the entire page.
+    val bounce = ai.antigem.ui.components.rememberBouncyLazyScroll(scrollState)
+    LazyColumn(
+        state = scrollState,
+        modifier = Modifier.fillMaxSize().then(bounce.modifier),
+        userScrollEnabled = bounce.userScrollEnabled,
+        overscrollEffect = bounce.overscrollEffect,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (onSearch != null) item(key = "search") {
+            ai.antigem.ui.settings.search.SettingsSearchPill(onSearch)
         }
-        claudeColor = if (apiReady) QuotaGreen else state.dotColor
-    }
+        item(key = "general") {
+            val (serverValue, serverColor) = when {
+                isServerOnline && isBridgeOnline -> L.settings.dialog.online to QuotaGreen
+                isServerOnline || isBridgeOnline -> L.settings.dialog.partial to c.warning
+                else -> L.settings.dialog.offline to c.danger
+            }
+            // Connect to PC: off / on / the PC in use
+            val pcEnabled = ai.antigem.data.pc.PcConnect.enabled.homeValue()
+            val pcList = ai.antigem.data.pc.PcConnect.pcs.homeValue()
+            val pcActiveId = ai.antigem.data.pc.PcConnect.activeId.homeValue()
+            val pcInUse = pcList.firstOrNull { it.id == pcActiveId }?.takeIf { pcEnabled }
+            val pcRow = row(SettingsSection.CONNECT_PC, Icons.Outlined.Computer, c.accentTeal,
+                when { !pcEnabled -> L.common.off; pcInUse != null -> pcInUse.name; else -> L.common.on },
+                if (pcInUse != null) QuotaGreen else null)
 
-    // Pets row: the chosen pet's name, or Off
-    val petContext = LocalContext.current
-    val petPrefs = remember(petContext) { ai.antigem.data.preferences.AuthPreferences(petContext) }
-    val petOn by petPrefs.isGemmyEnabled.collectAsState(initial = true)
-    val petJson by petPrefs.petSettingsJson.collectAsState(initial = "")
-    val petValue = if (!petOn) L.common.off else ai.antigem.ui.components.pet.PetSettings.fromJson(petJson).displayName()
-
-    SettingsRowList(
-        scrollState = scrollState,
-        cardBg = cardBg,
-        header = onSearch?.let { open -> { ai.antigem.ui.settings.search.SettingsSearchPill(open) } },
-        groups = listOf(
-            listOf(
+            // STEM & diagrams: whether the render bundle is installed
+            val stemContext = LocalContext.current
+            refreshes.Once(SettingsSection.STEM_RENDERING) { ai.antigem.data.render.RenderBundle.init(stemContext) }
+            val stemInstalled = ai.antigem.data.render.RenderBundle.installed.homeValue()
+            val stemRow = row(SettingsSection.STEM_RENDERING, Icons.Outlined.Science, c.accentTeal,
+                if (stemInstalled) L.common.installed else null, if (stemInstalled) QuotaGreen else null)
+            SettingsRowGroup(listOf(
                 row(SettingsSection.THEMES, Icons.Outlined.Palette, c.accentPink, ai.antigem.theme.ThemeManager.current.name),
                 row(SettingsSection.LANGUAGE, Icons.Outlined.Translate, c.accentTeal,
                     ai.antigem.i18n.LanguageManager.currentId.let { id -> ai.antigem.i18n.LanguageManager.languages.firstOrNull { it.id == id }?.name ?: if (id == ai.antigem.i18n.LanguageManager.ENGLISH) L.settings.dialog.english else id }),
                 row(SettingsSection.APPEARANCE, Icons.Outlined.Tune, c.accentAlt),
-                row(SettingsSection.PETS, Icons.Outlined.Pets, c.accentPink, petValue),
+                row(SettingsSection.PETS, Icons.Outlined.Pets, c.accentPink, hints.petLabel),
                 row(SettingsSection.HOME_SCREEN, Icons.Outlined.Widgets, c.accentTeal),
-                row(SettingsSection.FILE_PICKER, Icons.Outlined.FolderShared, c.warning, if (filePickerOn) L.common.on else L.common.off),
+                row(SettingsSection.FILE_PICKER, Icons.Outlined.FolderShared, c.warning,
+                    hints.filePickerEnabled?.let { if (it) L.common.on else L.common.off }),
                 stemRow,
                 // where agents run (Termux, Ubuntu chroot or a server), and whether the app reaches it
                 row(SettingsSection.SERVERS, Icons.Outlined.Dns, c.info,
                     when {
                         ai.antigem.data.preferences.AuthPreferences.currentRemoteMode -> L.common.server
-                        ai.antigem.data.local.chroot.ChrootManager.isActiveNow() -> L.common.ubuntuChroot
-                        else -> "AntiGem"
-                    } + if (serverColor == QuotaGreen) "" else " · $serverValue", serverColor),
+                        hints.chroot == true -> L.common.ubuntuChroot
+                        hints.chroot == false -> "AntiGem"
+                        else -> null
+                    }?.let { if (serverColor == QuotaGreen) it else "$it · $serverValue" }, serverColor),
                 pcRow
-            ),
-            listOfNotNull(
+            ), cardBg)
+        }
+        item(key = "agents") {
+            val agyOn = ai.antigem.domain.model.AgentKind.AGY in enabledAgents
+            val claudeOn = ai.antigem.domain.model.AgentKind.CLAUDE in enabledAgents
+            val openCodeOn = ai.antigem.domain.model.AgentKind.OPENCODE in enabledAgents
+            val openCodeState = if (openCodeOn) openCode?.state?.homeValue() else null
+            val codexOn = ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
+            val localOn = ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
+            val codexState = if (codexOn) codex?.state?.homeValue() else null
+            val codexAccount = if (codexOn) codex?.account?.homeValue() else null
+            val codexHasCustomModels = codexOn && codex?.providers?.homeValue()?.any { it.models.isNotEmpty() } == true
+            val codexApiReady = codexState?.isReadyViaApi(codexAccount, codexHasCustomModels) == true
+            val dshOn = ai.antigem.domain.model.AgentKind.DSH in enabledAgents
+            val dshState = if (dshOn) dsh?.state?.homeValue() else null
+            val jarvisOn = ai.antigem.data.jarvis.JarvisPreferences.enabled.state.homeValue()
+            val activeMcp = remember(mcpServers) { mcpServers.count { it.isEnabled } }
+            // Claude Code's row shows the account state (signed in / plan / signed out)
+            var claudeValue: String? = null
+            var claudeColor: Color? = null
+            if (claude != null && claudeOn) {
+                val status = claude.account.status.homeValue()
+                val state = claude.account.state.homeValue()
+                val providers = claude.backend.providers.homeValue()
+                val apiReady = state.needsSignIn && providers.any { it.models.isNotEmpty() }
+                refreshes.Once(SettingsSection.CLAUDE) { if (status == null) claude.account.refreshStatus() }
+                claudeValue = when {
+                    apiReady -> L.common.apiConfigured
+                    state == ai.antigem.data.agent.claude.ClaudeStatus.READY ->
+                        status?.auth?.subscriptionType?.let { ai.antigem.ui.agents.claudePlanLabel(it) } ?: L.common.signedIn
+                    state == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT -> L.settings.dialog.signedOut
+                    else -> state.label
+                }
+                claudeColor = if (apiReady) QuotaGreen else state.dotColor
+            }
+            SettingsRowGroup(listOfNotNull(
                 row(SettingsSection.AGENTS, Icons.Outlined.SmartToy, MaterialTheme.colorScheme.primary, when {
                     enabledAgents.size == ai.antigem.domain.model.AgentKind.entries.size -> L.settings.dialog.allAgents
                     enabledAgents.size >= 3 -> "${enabledAgents.size} agents"
@@ -1419,13 +1413,32 @@ private fun MainSettingsMenu(
                 row(SettingsSection.TEAMS, Icons.Outlined.Groups, c.accentIndigo),
                 row(SettingsSection.JARVIS, Icons.Outlined.RecordVoiceOver, c.accentTeal, if (jarvisOn) L.common.on else L.common.off,
                     if (jarvisOn) QuotaGreen else null)
-            ),
-            listOf(
+            ), cardBg)
+        }
+        item(key = "extensions") {
+            // Project checkpoints: off / chosen projects / all git projects
+            val checkpointSettings = ai.antigem.data.checkpoint.ProjectCheckpoints.settings.homeValue()
+            refreshes.Once(SettingsSection.PROJECT_CHECKPOINTS) { ai.antigem.data.checkpoint.ProjectCheckpoints.refreshSettings() }
+            val checkpointsRow = row(SettingsSection.PROJECT_CHECKPOINTS, Icons.Outlined.History, c.info,
+                when (checkpointSettings?.mode) {
+                    ai.antigem.data.checkpoint.CheckpointSettings.MODE_SELECTED -> L.settings.dialog.chosenProjects
+                    ai.antigem.data.checkpoint.CheckpointSettings.MODE_ALL -> L.common.allProjects
+                    null -> null
+                    else -> L.common.off
+                },
+                if (checkpointSettings?.isOn == true) QuotaGreen else null)
+            SettingsRowGroup(listOf(
                 row(SettingsSection.WEBVIEW_EXTENSIONS, Icons.Outlined.Extension, c.accentAlt),
                 row(SettingsSection.SLASH_COMMANDS, Icons.Outlined.Bolt, c.warning),
                 checkpointsRow
-            ),
-            listOfNotNull(
+            ), cardBg)
+        }
+        item(key = "tools") {
+            val deviceTools = rememberDeviceToolRows(refreshes, onNavigate)
+            val githubRow = rememberGitHubRow(refreshes, onNavigate)
+            val reaRow = rememberReaRow(refreshes, onNavigate)
+            val androidDevRow = rememberAndroidDevRow(refreshes, onNavigate)
+            SettingsRowGroup(listOfNotNull(
                 row(SettingsSection.TERMINAL, Icons.Outlined.Terminal, c.accentIndigo,
                     if (useSshTerminal || ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) "SSH" else L.settings.dialog.local),
                 githubRow,
@@ -1436,31 +1449,38 @@ private fun MainSettingsMenu(
                 androidDevRow,
                 // Termux:API and X11, used by the Termux packages in the terminal; with the Ubuntu chroot only X11
                 // works (Termux Support is Termux-only there), so its row takes the place of the menu
-                if (chrootRunsPhone()) rememberX11Row(onNavigate)
-                else row(SettingsSection.TERMUX_SUPPORT, Icons.Outlined.Cable, c.accentIndigo),
+                when {
+                    AuthPreferences.currentRemoteMode || hints.chroot == false ->
+                        row(SettingsSection.TERMUX_SUPPORT, Icons.Outlined.Cable, c.accentIndigo)
+                    hints.chroot == true -> rememberX11Row(refreshes, onNavigate)
+                    else -> null
+                },
                 // Utilities only shows once it has something in it (its old items are rows of their own now)
                 if (utilityRows(onNavigate).isNotEmpty()) row(SettingsSection.UTILITIES, Icons.Outlined.Handyman, c.accentTeal) else null
-            ),
-            listOfNotNull(
+            ), cardBg)
+        }
+        item(key = "data") {
+            SettingsRowGroup(listOfNotNull(
                 // backups are of the phone's own Linux environment, so only with it installed and not in server mode
                 if (isLocalToolsInstalled && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode)
                     row(SettingsSection.BACKUPS, Icons.Outlined.Backup, c.info) else null,
                 row(SettingsSection.DATA_PROTECTION, Icons.Outlined.Security, c.success)
-            ),
-            listOfNotNull(
+            ), cardBg)
+        }
+        item(key = "about") {
+            SettingsRowGroup(listOfNotNull(
                 row(SettingsSection.UPDATES, Icons.Outlined.SystemUpdateAlt, c.info),
                 row(SettingsSection.TROUBLESHOOT, Icons.Outlined.HealthAndSafety, c.warning),
                 row(SettingsSection.ABOUT, Icons.Outlined.Info, c.accentAlt, "v${BuildConfig.VERSION_NAME}"),
                 // unlocked in About (the version, 7 taps); Diagnostics & Performance is in it
                 if (ai.antigem.data.debug.DeveloperOptions.enabled) row(SettingsSection.DEVELOPER, Icons.Outlined.DeveloperMode, c.accentIndigo,
                     if (isFloatingDiagnosticsEnabled) L.settings.dialog.hudOn else null, if (isFloatingDiagnosticsEnabled) QuotaGreen else null) else null
-            ),
-            // only once the donate link is public (always in debug builds)
-            listOfNotNull(
-                if (ai.antigem.ui.donate.Donate.enabled) row(SettingsSection.DONATE, Icons.Outlined.FavoriteBorder, c.accentPink) else null
-            )
-        )
-    )
+            ), cardBg)
+        }
+        if (ai.antigem.ui.donate.Donate.enabled) item(key = "donate") {
+            SettingsRowGroup(listOf(row(SettingsSection.DONATE, Icons.Outlined.FavoriteBorder, c.accentPink)), cardBg)
+        }
+    }
 }
 
 /** Antigravity's own page: its MCP servers, skills & plugins, and commands & permissions. */
@@ -1549,13 +1569,13 @@ private fun TermuxSupportMenu(
 
 /** The X11 Desktop row of the main settings page (Ubuntu chroot mode), with whether the X server runs. */
 @Composable
-private fun rememberX11Row(onNavigate: (SettingsSection) -> Unit): SettingsRowItem {
+private fun rememberX11Row(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    refreshes.Once(SettingsSection.X11_DESKTOP) {
         ai.antigem.data.x11.X11DesktopManager.init(context)
         ai.antigem.data.x11.X11DesktopManager.refresh()
     }
-    val x11 by ai.antigem.data.x11.X11DesktopManager.state.collectAsState()
+    val x11 = ai.antigem.data.x11.X11DesktopManager.state.homeValue()
     val c = ai.antigem.theme.AppColors
     return SettingsRowItem(Icons.Outlined.DesktopWindows, c.accentIndigo, SettingsSection.X11_DESKTOP.title,
         if (x11.running) L.common.running else null, if (x11.running) QuotaGreen else null) {
@@ -1576,13 +1596,13 @@ private fun UtilitiesSubScreen(
 
 /** The GitHub row of the main settings page, with the sign-in state. */
 @Composable
-private fun rememberGitHubRow(onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
+private fun rememberGitHubRow(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    refreshes.Once(SettingsSection.GITHUB) {
         ai.antigem.data.github.GitHubManager.init(context)
         ai.antigem.data.github.GitHubManager.refreshIfStale()
     }
-    val gh by ai.antigem.data.github.GitHubManager.state.collectAsState()
+    val gh = ai.antigem.data.github.GitHubManager.state.homeValue()
     val c = ai.antigem.theme.AppColors
     val (value, color) = when {
         gh.signedIn -> (gh.account?.login ?: L.common.signedIn) to QuotaGreen
@@ -1597,13 +1617,13 @@ private fun rememberGitHubRow(onNavigate: (SettingsSection) -> Unit): SettingsRo
 
 /** The REA row of the main settings page, with the setup state. */
 @Composable
-private fun rememberReaRow(onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
+private fun rememberReaRow(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    refreshes.Once(SettingsSection.REA) {
         ai.antigem.data.rea.ReaManager.init(context)
         ai.antigem.data.rea.ReaManager.refresh()
     }
-    val rea by ai.antigem.data.rea.ReaManager.state.collectAsState()
+    val rea = ai.antigem.data.rea.ReaManager.state.homeValue()
     val c = ai.antigem.theme.AppColors
     val (value, color) = when {
         rea.busy -> L.common.installing to c.info
@@ -1618,15 +1638,15 @@ private fun rememberReaRow(onNavigate: (SettingsSection) -> Unit): SettingsRowIt
 
 /** The Android Development row of the main settings page, with the setup state. */
 @Composable
-private fun rememberAndroidDevRow(onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
+private fun rememberAndroidDevRow(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): SettingsRowItem? {
     // its setup (arm64 aapt2, rebuilt NDK, qemu for x86-only tools) is for arm64 phones only: hidden in the x86_64 build
     if (ai.antigem.BuildConfig.TARGET_ABI == "x86_64") return null
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    refreshes.Once(SettingsSection.ANDROID_DEV) {
         ai.antigem.data.androiddev.AndroidDevManager.init(context)
         ai.antigem.data.androiddev.AndroidDevManager.refresh()
     }
-    val dev by ai.antigem.data.androiddev.AndroidDevManager.state.collectAsState()
+    val dev = ai.antigem.data.androiddev.AndroidDevManager.state.homeValue()
     val c = ai.antigem.theme.AppColors
     val (value, color) = when {
         dev.busy -> L.common.working to c.info
@@ -1648,21 +1668,21 @@ private fun rememberAndroidDevRow(onNavigate: (SettingsSection) -> Unit): Settin
 private class DeviceToolRows(val adb: SettingsRowItem, val automation: SettingsRowItem)
 
 @Composable
-private fun rememberDeviceToolRows(onNavigate: (SettingsSection) -> Unit): DeviceToolRows {
+private fun rememberDeviceToolRows(refreshes: HomeRefreshes, onNavigate: (SettingsSection) -> Unit): DeviceToolRows {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    refreshes.Once(SettingsSection.ADB_CONNECT) {
         ai.antigem.data.adb.AdbConnectManager.init(context)
         ai.antigem.data.adb.DeviceAccess.init(context)
         ai.antigem.data.adb.AdbConnectManager.refresh()
-        ai.antigem.data.adb.ShizukuShell.refresh()
+        withContext(Dispatchers.IO) { ai.antigem.data.adb.ShizukuShell.refresh() }
     }
-    val adb by ai.antigem.data.adb.AdbConnectManager.state.collectAsState()
+    val adb = ai.antigem.data.adb.AdbConnectManager.state.homeValue()
     val connected = adb.connectedDevice
-    val accessMode by ai.antigem.data.adb.DeviceAccess.mode.collectAsState()
-    val shizuku by ai.antigem.data.adb.ShizukuShell.status.collectAsState()
-    val root by ai.antigem.data.adb.RootShell.state.collectAsState()
+    val accessMode = ai.antigem.data.adb.DeviceAccess.mode.homeValue()
+    val shizuku = ai.antigem.data.adb.ShizukuShell.status.homeValue()
+    val root = ai.antigem.data.adb.RootShell.state.homeValue()
     var automationAllowed by remember { mutableStateOf(ai.antigem.data.automation.AndroidAutomation.isServiceRunning()) }
-    LaunchedEffect(Unit) {
+    if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         while (true) {
             automationAllowed = ai.antigem.data.automation.AndroidAutomation.isServiceRunning()
             delay(1000)

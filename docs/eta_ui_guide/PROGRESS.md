@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Retest opening and updating large histories.** See the last checklist and [earlier physical results](07-verification.md#results--2026-12-16). The stationary Settings transition, neutral Play check and Phase 7 remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Retest the restored Settings fade and synchronized sidebar motion.** See the last checklist and [earlier physical results](07-verification.md#results--2026-12-16). The neutral Play check and Phase 7 remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
 | [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details, reader and work controls exercised on API 36. Longer cases pending |
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
-| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Large history updates and stationary Settings transition uncompiled |
+| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 
 ## Phase log
@@ -556,6 +556,36 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 4. Open Settings and return. The drawer should stay put. Selecting a conversation should dismiss it immediately.
 
 **User result** — Awaiting retest. Repeat the Phase 7 drawer and fling workloads on an updated build before claiming a speedup.
+
+### 2026-12-16 · Phase 6 faster Settings entry
+
+- **Feedback.** The user reported that the previous changes helped, but opening Settings still felt slow. The earlier physical timings covered the drawer and More menu. They did not measure the gear transition.
+- **Entry.** `HistorySettingsTransition.kt` prepares the Settings homepage after the drawer and history list settle and the UI queue is idle. The prepared page is measured in its eventual slot but stays unplaced with Back and accessibility disabled. A direct gear tap proceeds immediately. The foreground layer alone reads the animated offset. The drawer remains stationary, stops drawing when fully covered and keeps its scroll position. `ChatScreen.kt` waits for the sidebar slide to finish before requesting security and project data. Direct Settings routes keep their existing timing.
+- **Content.** `SettingsDialog.kt` keeps the same cards and search links in a keyed lazy list. `SettingsHomeCache.kt` keeps display hints per chat window and reads the file provider, runtime and pet preferences off the UI thread. On the first visit, uncached labels can appear after the slide. Live status subscriptions, search indexing, language preparation and card checks wait for entry. One-shot card refreshes run at most once per homepage visit, even after scrolling away and back. No new Settings rows, dependencies or persistent preferences.
+- **Reference.** Adapted 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/screens/settings/SettingsScreen.kt` (keyed groups, cached status and asynchronous queries) and `ui/app/AgentAppRoot.kt` (opaque foreground slide). Idle preparation, the fixed Material drawer and the refresh lifetime are AntiGem adaptations.
+- **Verification pending.** Added a preparation, reuse and one-time refresh case to `HistoryOverlayTest.kt`. No compilation, builds, tests, installs, ADB or verification commands. First-frame latency and animation smoothness remain unmeasured.
+
+**Phone retest**
+
+1. Open history and immediately tap the gear. Return, wait one second in history, then tap it again. Compare the first movement and the rest of each slide. History should stay fixed.
+2. Try Back halfway through entry, then reopen. Back at the Settings root and Done from a subpage should return to the same history position. Back from idle history should close the drawer.
+3. Scroll Settings to the bottom and back. Check the status labels, open a subpage, return to the same card and try Settings search. Repeat during a reply or in floating chat if available.
+
+**User result** — Awaiting feedback.
+
+### 2026-12-16 · Phase 6 original Settings fade and Mini Apps motion
+
+- **Request.** Restore the pre-Eta Settings animation and move the sidebar with it. This supersedes the stationary Settings transition. The drawer’s ordinary opening and chat selection are unchanged.
+- **Foreground.** Matched AntiGem `b57fddc7`, `ChatScreen.kt`, with a full-width 320 ms FastOutSlowIn slide and 250 ms fade on entry, and a 280 ms FastOutLinearIn slide and 200 ms fade on exit. `HistorySettingsTransition.kt` keeps the premeasured foreground layer, RTL mirroring and deferred refreshes.
+- **Background.** The Mini Apps launcher uses Android’s activity transition. The explicit page animations in `MiniAppActivity.kt` and `res/anim/miniapp_push_out.xml` and `miniapp_pop_in.xml` supply the quarter-width drift and 15% dim. In `ChatScreen.kt` the open drawer and covered chat follow the Settings clock, with a separate scrim to avoid fading the live chat layer. Unlike the old independent Material close, Back and Done restore the same open history. Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/app/AgentAppRoot.kt`, for the shared displacement and retained pane.
+- **Verification pending.** Updated `HistoryOverlayTest.kt` for paired offsets, fade, interruption and scroll retention. Source comparison only. No builds, tests, ADB or other verification commands.
+
+**Phone retest**
+
+1. Tap the gear immediately after opening history, then after a short pause. Settings should slide and fade in while the open drawer shifts slightly aside and dims.
+2. Press Back during entry, then try Done from a subpage. The drawer should return smoothly with the same filters and scroll position. Check that Settings search still works.
+
+**User result** — Awaiting feedback.
 
 ### Entry template
 

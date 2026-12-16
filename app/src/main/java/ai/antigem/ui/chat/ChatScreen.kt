@@ -70,11 +70,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -629,12 +627,6 @@ fun ChatScreen(
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(3500)
         isInitialGracePeriod = false
-    }
-
-    LaunchedEffect(showSettingsDialog) {
-        if (showSettingsDialog) {
-            viewModel.loadSecurityAndProjectSettings()
-        }
     }
 
     // Jarvis (voice or its panel) asked to show a settings page
@@ -3581,6 +3573,10 @@ fun ChatScreen(
             val settingsSlide = historySettingsSlide(settingsFromHistory)
             // Keep the same glass backing until Settings actually covers the drawer.
             val settingsCoverPage = settingsSlide?.covered ?: showSettingsDialog
+            val settingsReady = showSettingsDialog && settingsCoverPage
+            LaunchedEffect(settingsReady) {
+                if (settingsReady) viewModel.loadSecurityAndProjectSettings()
+            }
             ChatWindow(
                 visible = windowVisible,
                 // The loading placeholder captures the same page as the feed. Keep the glass
@@ -3593,15 +3589,11 @@ fun ChatScreen(
             ) {
                 val exposed = !showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow) &&
                     !showSettingsDialog && settingsSlide == null
-                // The drawer stays in place. Skip its draw only once the opaque page covers it.
-                val paneModifier = if (settingsSlide == null) Modifier else Modifier.drawWithContent {
-                    if (!settingsSlide.covered) drawContent()
-                }
                 HistoryPane(
                     state = drawerState,
                     active = windowVisible && exposed && !showThemePanel,
                     gesturesEnabled = !selectingText && !inputExpanded,
-                    modifier = paneModifier.hiddenWhileOffscreen(exposed),
+                    modifier = Modifier.historyBehindSettings(settingsSlide).hiddenWhileOffscreen(exposed),
                     history = drawerContent
                 ) {
                     chatContent(activeTeamChatId)
@@ -3730,7 +3722,15 @@ fun ChatScreen(
     }
 
     // Settings Full-Screen Animated Overlay
-    ChatSettingsOverlay(visible = showSettingsDialog, slide = settingsSlide) {
+    ChatSettingsOverlay(
+        visible = showSettingsDialog,
+        slide = settingsSlide,
+        pane = drawerState.takeIf {
+            windowVisible && !showArtifactsDrawer && !showAccountsDialog && !showThemePanel && !showPcSheet &&
+                requestedSettingsSection == null && claudeSettingsPage == null && openCodeSettingsPage == null &&
+                codexSettingsPage == null && ai.antigem.ui.dsh.DshScreen.settingsPage == null
+        }
+    ) {
         EtaSurface(LocalBaseScheme.current) {
         SettingsDialog(
             userEmail = userEmail,

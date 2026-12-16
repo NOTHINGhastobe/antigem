@@ -3,16 +3,25 @@ package ai.antigem.ui.drawer
 import ai.antigem.domain.model.Conversation
 import ai.antigem.i18n.L
 import ai.antigem.ui.chat.ChatSettingsOverlay
+import ai.antigem.ui.chat.HistorySettingsSlide
+import ai.antigem.ui.chat.historyBehindSettings
 import ai.antigem.ui.chat.historySettingsSlide
 import ai.antigem.ui.components.hiddenWhileOffscreen
+import ai.antigem.ui.settings.HomeRefreshes
+import ai.antigem.ui.settings.LocalSettingsPresented
+import ai.antigem.ui.settings.SettingsSection
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -35,6 +44,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -44,6 +54,53 @@ import org.junit.Test
 
 class HistoryOverlayTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun preparedSettingsIsHiddenAndChecksRunOnceAfterEntry() {
+        lateinit var pane: HistoryPaneState
+        val mounts = AtomicInteger()
+        val checks = AtomicInteger()
+        var open by mutableStateOf(false)
+        var cardVisible by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.fillMaxSize()) {
+                    pane = rememberHistoryPaneState()
+                    val slide = historySettingsSlide(open)
+                    HistoryPane(pane, active = slide == null, gesturesEnabled = true, history = {
+                        Text("Gear", Modifier.clickable { open = true })
+                    }) {}
+                    ChatSettingsOverlay(open, slide, pane) {
+                        val scope = rememberCoroutineScope()
+                        val refresh = remember(scope) { HomeRefreshes(scope) }
+                        DisposableEffect(Unit) {
+                            mounts.incrementAndGet()
+                            onDispose { }
+                        }
+                        if (cardVisible) {
+                            refresh.Once(SettingsSection.GITHUB) { checks.incrementAndGet() }
+                        }
+                        Text(if (LocalSettingsPresented.current) "Settings" else "Hidden settings")
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(0, mounts.get())
+            pane.show()
+        }
+        compose.waitUntil(5_000) { mounts.get() == 1 }
+        compose.onNodeWithText("Hidden settings").assertDoesNotExist()
+        assertEquals(0, checks.get())
+        compose.onNodeWithText("Gear").performClick()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(1, mounts.get())
+            assertEquals(1, checks.get())
+            cardVisible = false
+        }
+        compose.runOnIdle { cardVisible = true }
+        compose.runOnIdle { assertEquals(1, checks.get()) }
+    }
 
     @Test fun thousandChatsAreReadyBeforeOpeningAndReusedAcrossSwipes() {
         lateinit var pane: HistoryPaneState
@@ -88,10 +145,11 @@ class HistoryOverlayTest {
         }
     }
 
-    @Test fun settingsSlidesOverStationaryHistoryEvenWhenInterrupted() {
+    @Test fun settingsFadesAndMovesWithOpenHistoryEvenWhenInterrupted() {
         lateinit var pane: HistoryPaneState
         lateinit var history: LayoutCoordinates
         lateinit var settings: LayoutCoordinates
+        var motion: HistorySettingsSlide? = null
         var open by mutableStateOf(false)
         val chats = List(60) { Conversation(id = "id-$it", title = "Chat $it") }
         compose.setContent {
@@ -99,9 +157,10 @@ class HistoryOverlayTest {
                 Box(Modifier.fillMaxSize()) {
                     pane = rememberHistoryPaneState()
                     val slide = historySettingsSlide(open)
+                    motion = slide
                     HistoryPane(
                         state = pane, active = slide == null, gesturesEnabled = true,
-                        modifier = Modifier.hiddenWhileOffscreen(slide == null),
+                        modifier = Modifier.historyBehindSettings(slide).hiddenWhileOffscreen(slide == null),
                         history = {
                             ChatHistoryDrawer(
                                 pane = pane, conversations = chats, currentConversationId = null,
@@ -125,12 +184,18 @@ class HistoryOverlayTest {
         compose.runOnIdle { pane.history.list.requestScrollToItem(20, 13) }
         val gear = compose.onNodeWithContentDescription(L.common.settings)
         val start = compose.runOnIdle { history.positionInRoot() }
+        fun assertAligned() {
+            val distance = settings.size.width - settings.positionInRoot().x
+            assertEquals(start.x - distance * .25f, history.positionInRoot().x, 1f)
+            assertEquals(start.y, history.positionInRoot().y, 1f)
+            assertTrue(pane.open)
+        }
         gear.performClick()
         compose.onNodeWithText("Settings page").assertIsDisplayed()
         gear.assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(pane.open)
-            assertEquals(start, history.positionInRoot())
+            assertAligned()
+            assertEquals(1f, requireNotNull(motion).opacity.value, 0f)
             open = false
         }
         gear.assertIsDisplayed()
@@ -142,12 +207,14 @@ class HistoryOverlayTest {
                 val width = settings.size.width.toFloat()
                 val distance = width - settings.positionInRoot().x
                 assertTrue(distance > 0f && distance < width)
-                assertEquals(start, history.positionInRoot())
+                val opacity = requireNotNull(motion).opacity.value
+                assertTrue(opacity > 0f && opacity < 1f)
+                assertAligned()
                 open = false
             }
             compose.mainClock.advanceTimeBy(48)
             compose.runOnIdle {
-                assertEquals(start, history.positionInRoot())
+                assertAligned()
             }
         } finally {
             compose.mainClock.autoAdvance = true

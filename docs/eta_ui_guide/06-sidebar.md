@@ -20,7 +20,8 @@ Read Eta’s [ConversationSidePaneScaffold](https://github.com/Mangi-11/Eta/blob
 1. Follow `ChatScreen.kt` and `ChatHistoryDrawer.kt` at AntiGem revision `b57fddc7`. Use `rememberDrawerState`, `ModalNavigationDrawer` and `ModalDrawerSheet`. Request 82% of the available width with 24 dp rounded end corners. Keep the chat stationary.
 2. Use Material’s own scrim, drag thresholds, fling and settling behavior. Open with `drawer.open()` and dismiss with `drawer.close()`. Keep the original two-frame rotation correction for changes in screen width. Avoid a second drag recognizer or custom spring.
 3. Snap closed for chat selection, New chat and forks so the drawer does not animate over the newly loading chat. Keep menu and search dismissal ahead of the drawer on Back. Preserve horizontal content gestures and text selection.
-4. The sidebar gear slides an opaque Settings page over the stationary open drawer. Only Settings moves, including on return. Preserve the drawer’s position and filters. Back from a Settings subpage keeps its existing destination. Back at the Settings root or Done returns to history.
+4. The sidebar gear uses AntiGem’s pre-Eta Settings slide and fade. As Settings enters, move the page containing the open drawer a quarter width in the opposite direction and dim it up to 15%, following the Mini Apps page push. Share slide progress in both directions. Preserve the drawer’s scroll position and filters. Back from a Settings subpage keeps its existing destination. Back at the Settings root or Done returns to history.
+5. Once the open drawer and list settle, prepare the first Settings view on an idle UI queue. Leave it unplaced and out of Back, touch and accessibility handling. An immediate tap must proceed without waiting. Keep status refreshes and search indexing out of the slide. Compose homepage cards lazily, preserving their existing order, appearance and scroll state.
 
 ## 3. Lay out the history pane
 
