@@ -40,7 +40,7 @@ internal fun chatDrawingInsets(): WindowInsets =
 // Eta's floating bottom allowance, including the 10 dp already inside ChatInputBar.
 // Read at measurement time so the IME, gesture bar and curved screen never stack.
 @Composable
-private fun composerInsets(safe: WindowInsets): WindowInsets {
+internal fun floatingBarInsets(safe: WindowInsets): WindowInsets {
     val view = LocalView.current
     return remember(view, safe) {
         object : WindowInsets by safe {
@@ -86,6 +86,7 @@ internal fun ChatFrame(
     header: @Composable () -> Unit,
     footer: @Composable ColumnScope.() -> Unit,
     suggestions: @Composable BoxScope.(belowHeader: Modifier) -> Unit,
+    historyOpen: Boolean = false,
     body: @Composable BoxScope.(ChatViewport) -> Unit
 ) {
     val surface = MaterialTheme.colorScheme.surface
@@ -95,13 +96,15 @@ internal fun ChatFrame(
             .55f to surface.copy(alpha = .98f), 1f to surface
         )
     }
-    val safe = chatDrawingInsets()
+    // Search owns the keyboard while history covers the chat. Keep the visible strip of
+    // the feed and composer in place instead of resizing them behind the drawer.
+    val safe = if (historyOpen) WindowInsets.systemBars.union(WindowInsets.displayCutout) else chatDrawingInsets()
     val horizontal = safe.only(WindowInsetsSides.Horizontal)
     var headerHeight by remember { mutableIntStateOf(0) }
     var footerHeight by remember { mutableIntStateOf(0) }
     val overlays = LocalChatOverlays.current
     val chatExposed = overlays?.dismissSlash == null
-    Box(Modifier.fillMaxSize().windowInsetsPadding(composerInsets(safe.only(WindowInsetsSides.Bottom)))) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(floatingBarInsets(safe.only(WindowInsetsSides.Bottom)))) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = surface,

@@ -124,6 +124,8 @@ import ai.antigem.ui.settings.LocalToolsInstallDialog
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.ui.onboarding.FirstSetup
 import ai.antigem.ui.drawer.ChatHistoryDrawer
+import ai.antigem.ui.drawer.HistoryPane
+import ai.antigem.ui.drawer.rememberHistoryPaneState
 import ai.antigem.ui.models.AgyModelPicker
 import ai.antigem.ui.models.ThinkingSelectorBottomSheet
 import ai.antigem.ui.settings.SettingsDialog
@@ -335,6 +337,7 @@ fun ChatScreen(
     // null where that screen doesn't exist (the floating chat window): its header icon is then hidden
     onNavigateToNotes: (() -> Unit)? = null,
     onNavigateToFiles: (() -> Unit)? = null,
+    onHistoryOpenChanged: ((Boolean) -> Unit)? = null,
     // Y (root px) where the bottom input area starts, including the jump-to-top/bottom button that floats just above
     // it; the floating app switcher keeps above it while the keyboard is open. null while the text box is expanded over
     // the screen: the switcher then stays where the user put it, like on screens without an input box
@@ -344,20 +347,8 @@ fun ChatScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerState = rememberHistoryPaneState()
     var selectingText by remember { mutableStateOf(false) }
-    // The sidebar is 82% of the screen width, so turning the phone (e.g. a landscape full-screen video)
-    // changes its width; the drawer then moves to whichever position is nearest and can open by itself.
-    // Remember where it was before the width changed and put it back once the new layout is in.
-    val drawerScreenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val drawerValueBeforeResize = remember(drawerScreenWidthDp) { drawerState.targetValue }
-    LaunchedEffect(drawerScreenWidthDp) {
-        withFrameNanos { }
-        withFrameNanos { }
-        if (drawerState.currentValue != drawerValueBeforeResize && !drawerState.isAnimationRunning) {
-            drawerState.snapTo(drawerValueBeforeResize)
-        }
-    }
     var showArtifactsDrawer by rememberSaveable { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -609,9 +600,12 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(drawerState.isOpen) {
-        if (drawerState.isOpen) {
-            viewModel.onDrawerOpened()
+    // The account refresh only needs a completed opening, not a recomposition of the chat.
+    val notifyHistoryOpen by rememberUpdatedState(onHistoryOpenChanged)
+    LaunchedEffect(drawerState, viewModel) {
+        snapshotFlow { drawerState.open }.collect { opened ->
+            notifyHistoryOpen?.invoke(opened)
+            if (opened) viewModel.onDrawerOpened()
         }
     }
 
@@ -1738,7 +1732,7 @@ fun ChatScreen(
         conversationBackStack.clear()
         val problem = ai.antigem.data.jarvis.JarvisController.startTextChat(agent)
         if (problem != null) android.widget.Toast.makeText(context, problem, android.widget.Toast.LENGTH_LONG).show()
-        else scope.launch { drawerState.close() }
+        else drawerState.closeForChat()
     }
     val showJarvisShortcut = jarvisEnabled && !isJarvisTextChat
     var showJarvisModeConfirmation by rememberSaveable { mutableStateOf(false) }
@@ -1791,12 +1785,12 @@ fun ChatScreen(
         showArtifactsDrawer = false
     }
 
-    BackHandler(enabled = conversationBackStack.isNotEmpty() && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open && !showArtifactsDrawer) {
+    BackHandler(enabled = conversationBackStack.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer) {
         navigateBackConversation()
     }
 
     // Back shrinks the expanded text box first (registered last, so it comes before the handlers above)
-    BackHandler(enabled = inputExpanded && !drawerState.isOpen && !showArtifactsDrawer) {
+    BackHandler(enabled = inputExpanded && !drawerState.revealed && !showArtifactsDrawer) {
         inputExpanded = false
     }
 
@@ -1867,9 +1861,7 @@ fun ChatScreen(
                         conversationBackStack.add(currentId)
                     }
                     viewModel.selectConversation(target.id)
-                    if (drawerState.isOpen) {
-                        scope.launch { drawerState.close() }
-                    }
+                    if (drawerState.revealed) drawerState.close()
                 } else {
                     // not in the chat list (yet): a subagent's chat, opened from its tool card. Its agent follows from the
                     // id (Claude "agent-<id>", OpenCode "ses_…") or, for Antigravity, from the chat it was opened in.
@@ -1888,7 +1880,7 @@ fun ChatScreen(
                             conversationBackStack.add(currentId)
                         }
                         viewModel.selectConversation(cleanId, kind)
-                        if (drawerState.isOpen) scope.launch { drawerState.close() }
+                        if (drawerState.revealed) drawerState.close()
                     } else {
                         android.widget.Toast.makeText(context, L.chat.screen.thisConversationDoesntExist, android.widget.Toast.LENGTH_SHORT).show()
                     }
@@ -1934,12 +1926,12 @@ fun ChatScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val newChat: () -> Unit = {
+        drawerState.closeForChat()
         ai.antigem.ui.teams.TeamsNav.closeMainChat()
         conversationBackStack.clear()
         // A second New chat must not overwrite an unsent shared draft.
         val keepDraft = activeDraftKey == "new" && (inputState.text.isNotEmpty() || attachments.isNotEmpty() || isUploadingAttachment)
         viewModel.startNewChat(useSharedDraft = !keepDraft)
-        if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) scope.launch { drawerState.close() }
     }
     val listedConversation = remember(currentConv?.id, conversations, jarvisConversations) {
         conversations.firstOrNull { it.id == currentConv?.id } ?: jarvisConversations.firstOrNull { it.id == currentConv?.id }
@@ -1947,7 +1939,7 @@ fun ChatScreen(
     val canChooseProject = newChatEmpty && currentConv?.isEmptyDraft(messages, handoff) != false && !isReadOnlyChat && !isLoadingConversation &&
         !isRunningOrStreaming && voiceCallItems.isEmpty() && (listedConversation == null || currentConv?.id == newChatDraftId)
     val header: @Composable () -> Unit = {
-        if (!inputExpanded) ChatHeaderBand(listState) { backdrop ->
+        if (!inputExpanded) ChatHeaderBand { backdrop ->
             val chat = currentConv
             val displayedChatTitle = listOfNotNull(listedConversation?.title, chat?.title)
                 .firstOrNull { it.isNotBlank() && it != "New Chat" && it != "Conversation" }
@@ -1979,11 +1971,11 @@ fun ChatScreen(
                 agents = agentEntries, showStatus = showStatus,
                 awakeReasons = screenAwakeReasons.takeIf { isAnyGenerationOrTaskActive },
                 shortcuts = shortcuts, floating = isInFloatingWindow, telemetry = isDevModeEnabled,
-                drawerOpen = drawerState.isOpen, showMenuTip = !isInFloatingWindow && !showSettingsDialog,
+                drawerOpen = drawerState.revealed, showMenuTip = !isInFloatingWindow && !showSettingsDialog,
                 onBack = navigateBackConversation.takeIf { conversationBackStack.isNotEmpty() },
                 onHistory = {
                     FirstSetup.dismissMenuTip()
-                    scope.launch { drawerState.open() }
+                    drawerState.show()
                 },
                 onProject = { showProjectPickerDialog = true },
                 onLogs = { showLocalServerOutputDialog = true },
@@ -2037,6 +2029,7 @@ fun ChatScreen(
         }
         val teamsAvailable = !isInFloatingWindow && ai.antigem.data.teams.TeamCore.attached && (teamMembers.isNotEmpty() || teamChats.isNotEmpty())
         ChatHistoryDrawer(
+            pane = drawerState,
             conversations = conversations,
             jarvisEnabled = jarvisEnabled,
             jarvisConversations = jarvisConversations,
@@ -2048,23 +2041,23 @@ fun ChatScreen(
             teamChatSpeaking = teamSpeaking,
             teamChatUnread = teamUnread,
             onSelectTeamChat = { chatId ->
+                drawerState.closeForChat()
                 ai.antigem.ui.teams.TeamsNav.openChatInMain(chatId)
-                scope.launch { drawerState.close() }
             },
             onNewGroupChat = if (teamMembers.isNotEmpty()) {
                 {
-                    scope.launch { drawerState.close() }
+                    drawerState.close()
                     ai.antigem.ui.teams.TeamsOverlayState.showNewGroup.value = true
                 }
             } else null,
             onNewMemberChat = if (teamMembers.isNotEmpty()) {
                 {
-                    scope.launch { drawerState.close() }
+                    drawerState.close()
                     ai.antigem.ui.teams.TeamsOverlayState.showMemberPick.value = true
                 }
             } else null,
             onOpenTeamsHub = {
-                scope.launch { drawerState.close() }
+                drawerState.close()
                 ai.antigem.ui.teams.TeamsNav.open()
             },
             onDeleteTeamChat = { chatId ->
@@ -2080,19 +2073,23 @@ fun ChatScreen(
             hasReceivedInitialSync = hasReceivedInitialSync,
             systemConnectionState = systemConnectionState,
             errorMessage = conversationError,
-            isStreaming = isActivelyRunning,
+            isStreaming = isRunningOrStreaming,
             groupByWorkspace = groupChatsByWorkspace,
             showArchived = showArchivedChats,
             onToggleShowArchived = { viewModel.setShowArchivedChats(it) },
             onToggleGroupByWorkspace = { viewModel.setGroupChatsByWorkspace(it) },
             onRetry = { viewModel.retryConnections() },
-            isOpen = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open,
+            isOpen = drawerState.revealed && windowVisible,
+            waitingForUser = waitingForUser,
+            loadHistoryMessages = viewModel::loadHistoryMessages,
             onSelectConversation = { id ->
+                drawerState.closeForChat()
                 Log.d("CHAT_OPEN_DEBUG", "🎯 [ChatScreen] User selected conversation: id=$id")
                 ai.antigem.ui.teams.TeamsNav.closeMainChat()
                 conversationBackStack.clear()
-                viewModel.selectConversation(id)
-                scope.launch { drawerState.close() }
+                if (viewModel.currentConversation.value?.id != id || !conversationError.isNullOrBlank()) {
+                    viewModel.selectConversation(id)
+                }
             },
             onNewChat = newChat,
             onDeleteConversation = { id ->
@@ -2101,16 +2098,13 @@ fun ChatScreen(
                 viewModel.deleteConversation(id)
             },
             onForkConversation = { id ->
+                drawerState.closeForChat()
                 ai.antigem.ui.teams.TeamsNav.closeMainChat()
                 conversationBackStack.clear()
                 viewModel.forkConversation(id)
-                scope.launch { drawerState.close() }
             },
             onTerminateInstance = { id ->
                 viewModel.terminateInstance(id)
-            },
-            onSearchQueryChange = { query ->
-                viewModel.searchConversations(query)
             },
             authInfo = agyAuthInfo,
             isAuthBusy = isAuthBusy,
@@ -2127,8 +2121,8 @@ fun ChatScreen(
                 viewModel.cancelAgyLogin()
             },
             onOpenSettings = {
+                drawerState.close()
                 showSettingsDialog = true
-                scope.launch { drawerState.close() }
             },
             // the sidebar stays open: the picker floats over it so the new look shows on the sidebar and the chat
             onOpenThemes = { showThemePanel = !showThemePanel },
@@ -2200,7 +2194,7 @@ fun ChatScreen(
                     !isUploadingAttachment && !isTranscribingAudio && !needsApiModel
             }
             val overlays = ai.antigem.ui.components.LocalChatOverlays.current
-            val slashVisible = slashSuggestions.isNotEmpty() && !drawerState.isOpen && !showArtifactsDrawer && !showSettingsDialog
+            val slashVisible = slashSuggestions.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer && !showSettingsDialog
             BackHandler(enabled = slashVisible && overlays?.menu == null) { slashDismissed = true }
             androidx.compose.animation.AnimatedVisibility(
                 visible = slashVisible,
@@ -2294,7 +2288,7 @@ fun ChatScreen(
                 fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
             }
 
-            BackHandler(enabled = fileSuggestions.isNotEmpty() && !drawerState.isOpen && !showArtifactsDrawer) {
+            BackHandler(enabled = fileSuggestions.isNotEmpty() && !drawerState.revealed && !showArtifactsDrawer) {
                 mentionDismissed = true
             }
             androidx.compose.animation.AnimatedVisibility(
@@ -2974,20 +2968,21 @@ fun ChatScreen(
                 } else null
             )
         }
-        BackHandler(enabled = !isInFloatingWindow && activeTeamChatId != null && !drawerState.isOpen && drawerState.targetValue != DrawerValue.Open) {
+        BackHandler(enabled = !isInFloatingWindow && activeTeamChatId != null && !drawerState.revealed) {
             ai.antigem.ui.teams.TeamsNav.closeMainChat()
         }
         if (!isInFloatingWindow && activeTeamChatId != null) {
             ai.antigem.ui.teams.TeamChatMainScaffold(
                 vm = viewModel,
                 chatId = activeTeamChatId,
-                isVisible = !drawerState.isOpen,
-                onOpenDrawer = { scope.launch { drawerState.open() } },
+                isVisible = !drawerState.revealed,
+                onOpenDrawer = { drawerState.show() },
                 onNewChat = newChat,
                 onChatDeleted = { ai.antigem.ui.teams.TeamsNav.closeMainChat() }
             )
         } else ChatFrame(
             expanded = inputExpanded,
+            historyOpen = drawerState.open,
             listState = listState,
             header = header,
             footer = chatFooter,
@@ -3599,18 +3594,21 @@ fun ChatScreen(
             val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
             ChatWindow(
                 visible = windowVisible,
+                // The loading placeholder captures the same page as the feed. Keep the glass
+                // source alive while incoming messages are being turned into visible rows.
                 pageVisible = !showSettingsDialog && !showArtifactsDrawer && !inputExpanded &&
                     !(showLocalTerminalDialog && isInFloatingWindow) &&
-                    (isInFloatingWindow || activeTeamChatId == null) && !feedNotReady,
+                    (isInFloatingWindow || activeTeamChatId == null),
                 conversation = convKey,
                 agent = currentConv?.agent ?: newChatAgent
             ) {
-                ModalNavigationDrawer(
-                    drawerState = drawerState,
-                    gesturesEnabled = drawerState.isOpen || (!selectingText && !inputExpanded),
-                    // Keep TalkBack and D-pad focus out of the chat behind these panels.
-                    modifier = Modifier.hiddenWhileOffscreen(!showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow)),
-                    drawerContent = drawerContent
+                val exposed = !showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow)
+                HistoryPane(
+                    state = drawerState,
+                    active = windowVisible && exposed && !showSettingsDialog && !showThemePanel,
+                    gesturesEnabled = !selectingText && !inputExpanded,
+                    modifier = Modifier.hiddenWhileOffscreen(exposed),
+                    history = drawerContent
                 ) {
                     chatContent(activeTeamChatId)
                 }
@@ -3958,13 +3956,13 @@ fun ChatScreen(
             onAgySignOut = { viewModel.logoutFromAgyHub() },
             onAgyCancelSignIn = { viewModel.cancelAgyLogin() },
             onAgySettings = {
-                scope.launch { drawerState.close() }
+                drawerState.close()
                 requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.ANTIGRAVITY
                 showSettingsDialog = true
             },
             onClaudeSignOut = { viewModel.claudeAccount.logout() },
             onClaudeSettings = {
-                scope.launch { drawerState.close() }
+                drawerState.close()
                 requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.CLAUDE
                 showSettingsDialog = true
             },
@@ -3974,7 +3972,7 @@ fun ChatScreen(
                 openCodeStatus?.version?.let { "CLI $it" }
             ),
             onOpenCodeSettings = {
-                scope.launch { drawerState.close() }
+                drawerState.close()
                 openOpenCodeSettings = true
                 showSettingsDialog = true
             },
@@ -3986,7 +3984,7 @@ fun ChatScreen(
             ),
             onCodexSignOut = { viewModel.codexBackend.logout() },
             onCodexSettings = {
-                scope.launch { drawerState.close() }
+                drawerState.close()
                 openCodexSettings = true
                 showSettingsDialog = true
             },
@@ -3996,7 +3994,7 @@ fun ChatScreen(
                 viewModel.dshBackend.status.value?.route?.takeIf { it.isNotBlank() }
             ),
             onDshSettings = {
-                scope.launch { drawerState.close() }
+                drawerState.close()
                 ai.antigem.ui.dsh.openDshSettings()
             }
         )
@@ -4690,7 +4688,7 @@ fun ChatScreen(
                 showPcSheet = false
                 requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.CONNECT_PC
                 showSettingsDialog = true
-                scope.launch { drawerState.close() }
+                drawerState.close()
             }
         )
     }

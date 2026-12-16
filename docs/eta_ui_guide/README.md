@@ -16,7 +16,7 @@ AntiGem baseline `b57fddc7`. The [previous design guide](../ui_design.md) descri
 | Navigation | Sidebar symbol, More menu, New Message symbol and transitions | Existing back stack, new-chat callback, shortcuts, floating window controls |
 | Feed | Bubble silhouette, readable open answers, type, spacing, work summaries, action row | Incremental rendering, history window, selection, code tools, approvals, embedded content |
 | Footer | Glass shape, edge, shadow, fade into the canvas, action motion | Taller editor, model and quota, queue, voice and agent-specific controls |
-| History | Sliding pane, selected row, glass header and search dock | Session filters, projects, subagents, Teams, Jarvis, deep search and account actions |
+| History | Selected row, header and search dock geometry | Overlay over a stationary chat, solid surfaces, titles by default, agent and folder menus, subagents, Teams, Jarvis, deep search and account actions |
 | Appearance | Classic light and dark, Monet palettes and accents, pure black option | Android text scaling, app and chat preferences, language and accessibility |
 
 **Theme decision.** Deprecate the entire old theme system. Eta is the only long-term appearance system. During development, keep the two existing defaults as private fallbacks for screens still using the old APIs. Keep Settings and its theme links operational throughout the [handoff](01-appearance.md). Retire the fallbacks once the last consumer has migrated. Wallpaper is out of the new design.

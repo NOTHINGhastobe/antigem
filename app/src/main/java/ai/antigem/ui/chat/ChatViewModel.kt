@@ -2189,9 +2189,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _conversationDrafts = mutableMapOf<String, androidx.compose.ui.text.input.TextFieldValue>()
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
     private fun queueKey(agent: AgentKind, id: String) = QueueKey(agent, id, when {
         agent == AgentKind.LOCAL || !AuthPreferences.currentRemoteMode -> "local"
         agent == AgentKind.AGY -> AuthPreferences.currentHubUrl
@@ -2267,9 +2264,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             ).conflate().collect { messageQueue.refresh() }
         }
     }
-
-    private val _isSearchingConversations = MutableStateFlow(false)
-    val isSearchingConversations: StateFlow<Boolean> = _isSearchingConversations.asStateFlow()
 
     init {
         try {
@@ -2396,8 +2390,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _conversationDrafts.remove(conversationId)
     }
 
-    fun searchConversations(query: String) {
-        _searchQuery.value = query
+    /** Read one transcript for an explicit content search without selecting it or changing the feed. */
+    internal suspend fun loadHistoryMessages(chat: Conversation): List<ChatMessage> = when (chat.agent) {
+        AgentKind.CLAUDE -> loadClaudeMessages(chat.id)
+        AgentKind.OPENCODE -> loadOpenCodeMessages(chat.id)
+        AgentKind.CODEX -> loadCodexMessages(chat.id)
+        AgentKind.DSH -> loadDshMessages(chat.id)
+        AgentKind.LOCAL -> loadLocalMessages(chat.id)
+        AgentKind.AGY -> {
+            val steps = agyHubClient.getCascadeTrajectorySteps(chat.id).getOrThrow()
+            ai.antigem.domain.chat.TrajectoryEngine().ingestStepsDirect(steps, chat.id)
+        }
     }
 
     fun addAttachment(attachment: ChatAttachment) {

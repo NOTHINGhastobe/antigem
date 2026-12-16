@@ -172,7 +172,7 @@ internal fun Modifier.chatAnchorValue(anchor: ChatAnchor): Modifier {
 }
 
 internal enum class ChatMenuKind(val fixedViewport: Boolean = false) {
-    Actions, Context, Models(true), Prompts(true)
+    Actions, History, Context, Models(true), Prompts(true)
 }
 
 internal class ChatMenuEntry(
@@ -301,22 +301,31 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
                     val density = LocalDensity.current
                     val origin = if (entry.valueRow && !anchor.value.isEmpty) anchor.value else rect
                     val space = with(density) {
-                        maxOf(bounds.bottom - origin.top, origin.bottom - bounds.top)
-                            .coerceIn(0f, bounds.height).toDp()
+                        val room = if (entry.kind == ChatMenuKind.History)
+                            maxOf(bounds.bottom - origin.bottom, origin.top - bounds.top)
+                        else maxOf(bounds.bottom - origin.top, origin.bottom - bounds.top)
+                        room.coerceIn(0f, bounds.height).toDp()
                     }
                     val viewport = if (entry.kind.fixedViewport) with(density) {
                         pickerMenuSize(bounds.width.toDp(), bounds.height.toDp(), space)
                     } else null
                     val width = viewport?.width ?: with(density) { (bounds.width.toDp() - 16.dp).coerceIn(0.dp, entry.maxWidth) }
-                    val height = viewport?.height?.coerceAtMost(entry.maxHeight)
-                        ?: (space - 16.dp).coerceIn(96.dp, entry.maxHeight)
+                    val height = when {
+                        viewport != null -> viewport.height.coerceAtMost(entry.maxHeight)
+                        entry.kind == ChatMenuKind.History -> {
+                            // Leave the entire pressed row visible unless neither side can fit one action.
+                            val room = if (space >= 76.dp) space else with(density) { bounds.height.toDp() }
+                            (room - 16.dp).coerceIn(0.dp, entry.maxHeight)
+                        }
+                        else -> (space - 16.dp).coerceIn(96.dp, entry.maxHeight)
+                    }
                     val compact = viewport == null && with(density) { bounds.width.toDp() < 224.dp || space < 144.dp }
                     // GlassPopupColumn probes intrinsic width and height and scrolls its rows.
                     // A single fixed-size child absorbs those probes before they reach LazyColumn.
                     val panel: @Composable ColumnScope.() -> Unit = if (viewport == null) body else {
                         { Column(Modifier.size(width, height), content = body) }
                     }
-                    val glass = if (scene != null && !compact) anchor.glass else null
+                    val glass = if (entry.kind != ChatMenuKind.History && scene != null && !compact) anchor.glass else null
                     if (scene != null && glass != null) {
                         val sizing = GlassPopupSizing(width, width, height, 8.dp)
                         if (entry.valueRow) {
@@ -357,15 +366,18 @@ internal fun chatMenuPanel(
     size: IntSize,
     margin: Float,
     alignment: Alignment.Horizontal,
-    direction: LayoutDirection
+    direction: LayoutDirection,
+    besideRow: Boolean = false
 ): Rect {
     val leftLimit = bounds.left + margin
     val left = (origin.left + alignment.align(size.width, origin.width.roundToInt(), direction))
         .coerceIn(leftLimit, (bounds.right - size.width - margin).coerceAtLeast(leftLimit))
     val topLimit = minOf(bounds.top + margin, origin.top).coerceAtLeast(bounds.top)
-    val below = bounds.bottom - margin - origin.top
-    val above = origin.bottom - topLimit
-    val target = if (size.height <= below || below >= above) origin.top else origin.bottom - size.height
+    val startBelow = if (besideRow) origin.bottom + margin else origin.top
+    val endAbove = if (besideRow) origin.top - margin else origin.bottom
+    val below = bounds.bottom - margin - startBelow
+    val above = endAbove - topLimit
+    val target = if (size.height <= below || below >= above) startBelow else endAbove - size.height
     val top = target.coerceIn(topLimit, (bounds.bottom - size.height - margin).coerceAtLeast(topLimit))
     return Rect(left, top, left + size.width, top + size.height)
 }
@@ -384,7 +396,7 @@ private fun BoxScope.SolidMenu(
     BackHandler(entry.shown, entry.dismiss)
     val direction = LocalLayoutDirection.current
     val shape = RoundedCornerShape(24.dp)
-    val limit = if (compact) with(LocalDensity.current) {
+    val limit = if (compact && entry.kind != ChatMenuKind.History) with(LocalDensity.current) {
         (bounds.height.toDp() - 16.dp).coerceIn(0.dp, entry.maxHeight)
     } else height
     AnimatedVisibility(
@@ -405,7 +417,7 @@ private fun BoxScope.SolidMenu(
             Modifier.layout { measurable, constraints ->
                 val child = measurable.measure(constraints)
                 val panel = chatMenuPanel(origin, bounds, IntSize(child.width, child.height),
-                    8.dp.toPx(), entry.horizontalAlignment, direction)
+                    8.dp.toPx(), entry.horizontalAlignment, direction, besideRow = entry.kind == ChatMenuKind.History)
                 // The visible button can be well inside a clamped panel, especially
                 // beside a landscape cutout. Scale from its actual position.
                 val pivot = TransformOrigin(

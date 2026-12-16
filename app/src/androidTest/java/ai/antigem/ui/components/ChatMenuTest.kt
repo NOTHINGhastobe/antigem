@@ -21,6 +21,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,7 @@ class ChatMenuTest {
             MaterialTheme {
                 Box {
                     Text("Chat title")
-                    ChatDropdownMenu(expanded = true, onDismissRequest = {}) {
+                    ChatDropdownMenu(anchor = rememberChatAnchor(), expanded = true, onDismissRequest = {}) {
                         ChatMenuRow(L.common.addToHomeScreen, Icons.Outlined.AppShortcut) { taps++ }
                     }
                 }
@@ -63,6 +64,33 @@ class ChatMenuTest {
         }
         compose.onNodeWithText(L.common.addToHomeScreen).assertIsDisplayed().performTouchInput { click() }
         compose.runOnIdle { assertEquals(1, taps) }
+    }
+
+    @Test
+    fun agentAndProjectMenusFilterTheSameListWithoutOpeningAChat() {
+        val chats = listOf(
+            Conversation(id = "a", title = "Red", agent = AgentKind.CODEX, workspaceUri = "/one"),
+            Conversation(id = "b", title = "Blue", agent = AgentKind.CLAUDE, workspaceUri = "/one"),
+            Conversation(id = "c", title = "Green", agent = AgentKind.CODEX, workspaceUri = "/two")
+        )
+        var opened = false
+        compose.setContent {
+            MaterialTheme {
+                ChatWindow(true, false, "filters", AgentKind.CODEX) {
+                    ChatHistoryDrawer(conversations = chats, currentConversationId = null, agyEnabled = false,
+                        onSelectConversation = { opened = true }, onNewChat = {},
+                        onDeleteConversation = {}, onOpenSettings = {})
+                }
+            }
+        }
+        compose.onNodeWithText(L.drawer.chatHistoryDrawer.allChats).performClick()
+        compose.onNodeWithText(L.common.codex).performClick()
+        compose.onNodeWithText(L.common.allProjects).performClick()
+        compose.onNodeWithText("one").performClick()
+        compose.onNodeWithText("Red").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Blue").assertDoesNotExist()
+        compose.onNodeWithText("Green").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(opened) }
     }
 
     @Test
@@ -104,7 +132,10 @@ class ChatMenuTest {
                 Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.BottomStart) {
                     Box(Modifier.fillMaxWidth()) {
                         Text("Last session")
-                        ChatContextMenu(agentLabel = "Agent", icon = {}, onDismiss = {}) {
+                        ChatContextMenu(
+                            anchor = rememberChatAnchor(), expanded = true, title = "Last session",
+                            agentLabel = "Agent", icon = {}, onDismiss = {}
+                        ) {
                             repeat(30) { index ->
                                 ChatMenuRow("Action $index", Icons.Outlined.AppShortcut) { tapped = index == 29 }
                             }

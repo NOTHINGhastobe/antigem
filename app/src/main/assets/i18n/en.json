@@ -2873,6 +2873,11 @@
     "drawer.chatHistoryDrawer.showArchivedChats": "Show Archived Chats",
     "drawer.chatHistoryDrawer.searchChats": "Search chats",
     "drawer.chatHistoryDrawer.advancedSearch": "Advanced Search",
+    "drawer.chatHistoryDrawer.searchMessages": "Search message contents",
+    "drawer.chatHistoryDrawer.unavailableChats": {
+      "one": "Couldn’t read one chat",
+      "other": "Couldn’t read {count} chats"
+    },
     "drawer.chatHistoryDrawer.advancedSearch2": "Advanced Search ›",
     "drawer.chatHistoryDrawer.archivedChatsToplevelchatscount": "Archived chats · {topLevelChatsCount}",
     "drawer.chatHistoryDrawer.backToChats": "Back to chats",
@@ -6101,7 +6106,7 @@
     "settings.modern.picker": "New chat agent picker",
     "settings.modern.compact": "Compact",
     "settings.modern.row": "Icon row",
-    "settings.modern.filterIcons": "Sidebar filter icons",
+    "settings.modern.filterIcons": "Sidebar filter menu icons",
     "settings.modern.markers": "Sidebar agent labels",
     "settings.modern.mono": "Monochrome icons",
     "settings.modern.color": "Color icons",

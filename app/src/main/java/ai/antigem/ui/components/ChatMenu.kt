@@ -35,6 +35,7 @@ internal fun ChatContextMenu(
     ChatDropdownMenu(
         anchor = anchor,
         expanded = expanded,
+        kind = ChatMenuKind.History,
         onDismissRequest = onDismiss,
         visual = { Text(title, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp)) }
     ) {

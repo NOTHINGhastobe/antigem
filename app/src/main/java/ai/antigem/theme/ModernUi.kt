@@ -15,7 +15,7 @@ internal object ModernUi {
     private lateinit var prefs: SharedPreferences
     var effects by mutableStateOf(false)
         private set
-    var marker by mutableStateOf(Marker.MONO)
+    var marker by mutableStateOf(Marker.HIDDEN)
         private set
     var monochromeFilters by mutableStateOf(false)
         private set
@@ -37,7 +37,7 @@ internal object ModernUi {
             initial
         }
         val savedMarker = prefs.getString("chat_agent_marker", null)
-        marker = Marker.entries.firstOrNull { it.name == savedMarker } ?: Marker.MONO
+        marker = Marker.entries.firstOrNull { it.name == savedMarker } ?: Marker.HIDDEN
         monochromeFilters = prefs.getBoolean("chat_monochrome_filters", false)
         compact = prefs.getBoolean("chat_compact_agents", true)
         artwork = prefs.getBoolean("chat_welcome_art", true)

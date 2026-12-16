@@ -71,6 +71,11 @@ Multiply these gaps by 0.75 for thinking. Inside compact list items use 5 sp for
 5. Expand from the top with a non-bouncy medium-low spring and 160 ms fade. Collapse toward the top with a 120 ms fade. Keep the tapped heading in view. Stop shimmer and clocks on completion or disposal.
 6. Once the answer is nonempty, complete and fully revealed, show its actions with a 160 ms fade/expand and 120 ms fade/shrink. Eta’s visual slots are 28 dp with 16 dp icons, 2 dp gaps, 4 dp top padding and a 6 dp start offset toward the margin. Expand hit areas or group overflow actions when necessary. Keep safe copy, read aloud, retry confirmation, token and cost details, raw payload and artifacts as available. Preserve precise values in detail views.
 
+## 6. Reply details and read aloud
+
+- Tap a reply’s usage counts to open a dropdown anchored to that message. Follow Eta’s [ChatStatsPopover](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/ChatStatsPopover.kt). Keep the full model ID available to copy, exact counts, estimated status, provider-reported cost, duration, call details and the raw payload action where available. Thinking is part of output.
+- Keep the compact action slot from [SpeechControls](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/SpeechControls.kt). AntiGem uses a play glyph, inline controls and a mini-player for replies or selected text. The expanded reader shares the same speech session. Changing the active word should leave sentence layout stable. Show progress in sentences and use word positions where the engine provides them.
+
 **Exit check.** Compare a live and reopened answer with the same text. Scroll back during a tool stream, select across paragraphs, load older history, open a large diff, answer a question and retry once. No anchor jumps, stale duplicate text, hidden approvals or repeated actions.
 
 [Next · Composer and footer →](05-composer.md)

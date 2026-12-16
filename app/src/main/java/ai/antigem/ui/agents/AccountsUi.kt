@@ -6,7 +6,7 @@ import ai.antigem.data.remote.AgyHubClient
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.AgentLogo
-import ai.antigem.ui.components.ChatPickerSheet
+import ai.antigem.ui.components.AppModalBottomSheet
 import ai.antigem.ui.components.label
 import ai.antigem.ui.drawer.parseProfileAvatarModel
 import androidx.compose.foundation.background
@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material3.*
@@ -67,18 +66,6 @@ fun ConfirmSignOutDialog(agentName: String, account: String?, onConfirm: () -> U
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
     )
-}
-
-/** One fixed target in the drawer. Profile pictures and login states belong inside the sheet. */
-@Composable
-internal fun AccountsButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(
-            Icons.Outlined.Person, L.agents.accountsUi.accounts,
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .74f),
-            modifier = Modifier.size(23.dp)
-        )
-    }
 }
 
 private class Profile(
@@ -186,7 +173,13 @@ fun AccountsDialog(
         return
     }
     var expanded by rememberSaveable(first) { mutableStateOf<AgentKind?>(first) }
-    ChatPickerSheet(onDismissRequest = onDismiss) {
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically

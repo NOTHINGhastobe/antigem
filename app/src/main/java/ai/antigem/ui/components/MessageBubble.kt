@@ -26,16 +26,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,12 +47,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,12 +63,10 @@ import ai.antigem.data.remote.HubMediaResolver
 import kotlinx.coroutines.launch
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
-import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.theme.GeminiBlue
 import androidx.compose.material.icons.rounded.HeadsetMic
 import kotlinx.coroutines.delay
-import java.text.NumberFormat
 import java.util.Locale
 import ai.antigem.i18n.L
 
@@ -320,16 +310,16 @@ fun MessageBubble(
                         if (showStats && usage != null) {
                             val payloadToShow = message.rawContent ?: message.rawPayload
                             TokenUsageTelemetryPill(
-                                usage = usage,
-                                onViewPayload = if (!payloadToShow.isNullOrBlank()) {
-                                    { onViewRawPayload?.invoke(payloadToShow) }
+                                messageId = message.id, usage = usage, modelId = message.modelId,
+                                onViewPayload = if (!payloadToShow.isNullOrBlank() && onViewRawPayload != null) {
+                                    { onViewRawPayload(payloadToShow) }
                                 } else null
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -957,11 +947,11 @@ fun AssistantMessageFooter(
             val usage = message.tokenUsage
             if (showStats && usage != null) {
                 TokenUsageTelemetryPill(
-                    usage = usage,
+                    messageId = message.id, usage = usage, modelId = message.modelId,
                     compact = true,
-                    onViewPayload = payloadToShow?.takeIf { it.isNotBlank() }?.let { payload ->
-                        { onViewRawPayload?.invoke(payload); Unit }
-                    }
+                    onViewPayload = if (!payloadToShow.isNullOrBlank() && onViewRawPayload != null) {
+                        { onViewRawPayload(payloadToShow) }
+                    } else null
                 )
             }
         }
@@ -1045,160 +1035,6 @@ fun formatDuration(durationMs: Long): String {
         durationMs < 1000 -> "${durationMs}ms"
         totalSeconds < 10 -> String.format(Locale.US, "%.1fs", durationMs / 1000f)
         else -> "${seconds}s"
-    }
-}
-
-private fun formatCompactTokens(count: Int): String {
-    return when {
-        count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000f).replace(".0M", "M")
-        count >= 1_000 -> String.format(Locale.US, "%.1fk", count / 1_000f).replace(".0k", "k")
-        else -> count.toString()
-    }
-}
-
-@Composable
-fun TokenUsageTelemetryPill(
-    usage: ai.antigem.domain.model.TokenUsage,
-    onViewPayload: (() -> Unit)? = null,
-    compact: Boolean = false
-) {
-    val cachePct = if (usage.promptTokens > 0 && usage.cachedTokens > 0) {
-        ((usage.cachedTokens.toDouble() / (usage.promptTokens + usage.cachedTokens)) * 100).toInt().coerceIn(0, 100)
-    } else 0
-
-    val colors = MaterialTheme.colorScheme
-    val isDark = colors.surface.luminance() < 0.5f
-    val metadataColor = AppColors.textSecondary
-    val valueColor = lerp(colors.onSurface, metadataColor, 0.55f)
-    val inputColor = lerp(valueColor, AppColors.info, 0.48f)
-    val outputColor = lerp(valueColor, AppColors.success, 0.48f)
-    val cacheColor = lerp(valueColor, AppColors.warning, 0.55f)
-    val costColor = lerp(valueColor, AppColors.accentTeal, 0.50f)
-    val modelColor = lerp(valueColor, AppColors.accentAlt, 0.48f)
-    // tap: the reply's full usage and model (the raw payload, when there is one, opens from there)
-    var showDetails by remember { mutableStateOf(false) }
-    val showCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
-
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = if (compact) Color.Transparent else colors.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(onClickLabel = L.common.details, role = Role.Button) { showDetails = true }
-    ) {
-        // one line, always: the model name gives way (…) before anything wraps
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 7.dp, vertical = 3.dp)
-                // TalkBack: announce the exact counts and what they measure.
-                .clearAndSetSemantics {
-                    contentDescription = buildList {
-                        add(L.components.a11y.tokenUsage(usage.promptTokens, usage.outputTokens))
-                        if (usage.cachedTokens > 0) add("${L.components.tokenUsageDetails.cacheRead} ${usage.cachedTokens} ($cachePct%)")
-                        if (usage.durationMs > 0) add("${L.components.tokenUsageDetails.time} ${formatDuration(usage.durationMs)}")
-                        usage.model?.takeIf { it.isNotBlank() }?.let { add("${L.components.tokenUsageDetails.model} ${shortModelName(it)}") }
-                        if (usage.isEstimated) add(L.components.tokenUsageDetails.tokenCountsAreEstimates)
-                    }.joinToString(", ")
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            TokenUsageMetric(
-                value = formatCompactTokens(usage.promptTokens),
-                icon = Icons.Outlined.ArrowDownward,
-                iconTint = lerp(metadataColor, AppColors.info, 0.75f),
-                color = inputColor
-            )
-            TokenUsageMetric(
-                value = formatCompactTokens(usage.outputTokens),
-                icon = Icons.Outlined.ArrowUpward,
-                iconTint = lerp(metadataColor, AppColors.success, 0.75f),
-                color = outputColor
-            )
-            if (!compact && usage.cachedTokens > 0) {
-                val cacheCount = remember(usage.cachedTokens) {
-                    NumberFormat.getIntegerInstance(Locale.US).format(usage.cachedTokens)
-                }
-                TokenUsageMetric(
-                    value = "$cacheCount ($cachePct%)",
-                    icon = Icons.Outlined.Storage,
-                    iconTint = lerp(metadataColor, AppColors.warning, 0.80f),
-                    color = cacheColor,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            if (!compact && usage.durationMs > 0) {
-                TokenUsageMetric(
-                    value = formatDuration(usage.durationMs),
-                    icon = Icons.Outlined.Schedule,
-                    iconTint = metadataColor,
-                    color = metadataColor,
-                    fontWeight = FontWeight.Normal
-                )
-            }
-            // what the reply cost, when the agent reports it (OpenCode, Claude) and Settings → Appearance turns it on
-            // (off by default: the details sheet shows it either way)
-            if (showCost) usage.costUsd?.takeIf { it > 0 }?.let { cost ->
-                Text(
-                    text = formatCost(cost),
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = costColor,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            if (!compact) usage.model?.takeIf { it.isNotBlank() }?.let { model ->
-                Text(
-                    text = shortModelName(model),
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = modelColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-            }
-            if (usage.isEstimated) {
-                Text(
-                    text = "(est.)",
-                    fontSize = 9.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = metadataColor.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-    }
-    if (showDetails) {
-        TokenUsageDetailsSheet(usage, onViewPayload) { showDetails = false }
-    }
-}
-
-@Composable
-private fun TokenUsageMetric(
-    value: String,
-    icon: ImageVector,
-    iconTint: Color,
-    color: Color,
-    fontWeight: FontWeight = FontWeight.SemiBold
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(11.dp), tint = iconTint)
-        Text(
-            text = value,
-            fontSize = 10.5.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = fontWeight,
-            color = color,
-            maxLines = 1,
-            softWrap = false
-        )
     }
 }
 
@@ -1587,7 +1423,7 @@ internal fun formatCost(cost: Double): String {
 }
 
 /**
- * A cost with all its digits, for the details sheet: "$0.010135" where the footer says "$0.01". Six decimals (more for
+ * A cost with all its digits, for the reply dropdown: "$0.010135" where the footer says "$0.01". Six decimals (more for
  * a tiny one), the zeros at the end taken off down to two.
  */
 internal fun formatCostFull(cost: Double): String {

@@ -6,13 +6,11 @@ import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.Rect
@@ -22,10 +20,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -80,8 +76,8 @@ private fun rememberPane(surface: Color, page: ChatBackdrop? = null): ChatBackdr
  * visible pane's source, never a capture containing either floating control. */
 internal class NavigationGlass(val mode: AppViewMode, val page: ChatBackdrop?) {
     var chat by mutableStateOf<ChatBackdrop?>(null)
-    var history by mutableStateOf<ChatBackdrop?>(null)
-    val backdrop get() = if (mode == AppViewMode.CHAT) chat?.let { history ?: it } else page
+    var historyVisible by mutableStateOf(false)
+    val backdrop get() = if (mode == AppViewMode.CHAT) chat.takeUnless { historyVisible } else page
 }
 
 internal val LocalNavigationGlass = compositionLocalOf<NavigationGlass?> { null }
@@ -90,7 +86,7 @@ internal val LocalNavigationGlass = compositionLocalOf<NavigationGlass?> { null 
 internal fun rememberNavigationGlass(mode: AppViewMode, overview: Boolean): NavigationGlass? {
     if (overview || mode == AppViewMode.PRIVATE_SPACE ||
         !ModernUi.effects || !ModernUi.effectsAvailable(LocalView.current)) return null
-    // Chat and history already record their content. Native editors, terminals
+    // Chat records its content. History is always solid. Native editors, terminals
     // and WebViews use a themed backing rather than sampling a different layer.
     val page = when (mode) {
         AppViewMode.CHAT, AppViewMode.IDE, AppViewMode.TERMINAL, AppViewMode.BROWSER -> null
@@ -153,7 +149,7 @@ internal fun ChatWindow(
     }
     // Unlike an arbitrary draw observer, these consumers have an explicit lifetime. Hold the
     // scene for a short handoff between panels, with no timer while idle or effects are off.
-    val demand = overlays.menu != null || overlays.sheets > 0
+    val demand = overlays.menu?.let { it.kind != ChatMenuKind.History } == true || overlays.sheets > 0
     val scene = if (live) {
         var retained by remember { mutableStateOf(false) }
         LaunchedEffect(demand) {
@@ -191,50 +187,7 @@ internal fun ChatWindow(
 }
 
 @Composable
-internal fun HistoryPage(
-    visible: Boolean,
-    content: @Composable ColumnScope.(ChatEdges) -> Unit
-) {
-    val surface = MaterialTheme.colorScheme.surfaceVariant
-    // The New Message circle also needs a page on a short history. Its edge
-    // bands remain dormant when the whole list fits.
-    val page = if (visible && LocalChatLive.current) rememberPane(surface) else null
-    val navigation = LocalNavigationGlass.current
-    if (navigation?.mode == AppViewMode.CHAT && page != null) {
-        DisposableEffect(navigation, page) {
-            navigation.history = page
-            onDispose { if (navigation.history === page) navigation.history = null }
-        }
-    }
-    val edges = remember { ChatEdges() }
-    CompositionLocalProvider(LocalChatPage provides page) {
-        Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, bottom = 6.dp)) {
-            content(edges)
-        }
-    }
-}
-
-@Composable
-internal fun HistoryBar(
-    edges: ChatEdges,
-    state: LazyListState,
-    bottom: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Box(if (bottom) edges.measureBottom() else edges.measureTop().zIndex(1f)) {
-        val scrollable by remember(state) { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
-        if (scrollable) ChatBand(state, history = true, bottom = bottom)
-        // Include the safe area in the measured header so the first row clears the controls
-        // at rest and scrolled rows can pass behind the system icons.
-        val inset = if (bottom) Modifier else Modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-            .padding(top = 3.dp)
-        Column(Modifier.barBacking(MaterialTheme.colorScheme.surfaceVariant).then(inset), content = content)
-    }
-}
-
-@Composable
-internal fun ChatHeaderBand(state: LazyListState, content: @Composable (Backdrop?) -> Unit) {
+internal fun ChatHeaderBand(content: @Composable (Backdrop?) -> Unit) {
     // Eta HomeTopBar samples the already softened band for the buttons. Its own
     // underlay comes from the page, never from the controls or the popup scene.
     val page = LocalChatPage.current
@@ -250,96 +203,38 @@ internal fun ChatHeaderBand(state: LazyListState, content: @Composable (Backdrop
         .onGloballyPositioned { coordinates = it }
         .layerBackdrop(band)
     Box {
-        ChatBand(state, capture = capture)
+        ChatBand(capture)
         content(band)
     }
 }
 
-@Composable
-private fun Modifier.barBacking(color: Color) =
-    if (LocalChatPage.current != null) this else background(color.copy(alpha = .82f))
-
 internal fun Modifier.capturePage(page: ChatBackdrop?): Modifier =
     if (page == null) this else clipToBounds().layerBackdrop(page.source)
 
-/** Keep the feed's parent (selection, jump button and autocomplete) in the unobscured area.
- * The list alone extends into the bars. Its matching content padding preserves scroll offsets. */
-@Stable
-internal class ChatEdges {
-    var top by mutableIntStateOf(0)
-        private set
-    var bottom by mutableIntStateOf(0)
-        private set
-
-    fun measureTop() = Modifier.onSizeChanged { top = it.height }
-    fun measureBottom() = Modifier.onSizeChanged { bottom = it.height }
-
-    @Composable
-    fun padding(extraTop: Dp = 0.dp, extraBottom: Dp = 0.dp): PaddingValues =
-        with(androidx.compose.ui.platform.LocalDensity.current) {
-            PaddingValues(top = top.toDp() + extraTop, bottom = bottom.toDp() + extraBottom)
-        }
-
-    @Composable
-    fun listModifier(): Modifier {
-        val page = LocalChatPage.current
-        return Modifier.layout { measurable, constraints ->
-            val height = constraints.maxHeight
-            val before = top
-            val child = measurable.measure(Constraints.fixed(constraints.maxWidth, height + before + bottom))
-            layout(child.width, height) { child.place(0, -before) }
-        }.capturePage(page)
-    }
-}
-
 @Composable
-private fun BoxScope.ChatBand(
-    state: LazyListState,
-    history: Boolean = false,
-    bottom: Boolean = false,
-    capture: Modifier = Modifier
-) {
-    val surface = if (history) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+private fun BoxScope.ChatBand(capture: Modifier) {
+    val surface = MaterialTheme.colorScheme.surface
     val page = LocalChatPage.current
-    val gradient = remember(surface, bottom, page != null, history) {
-        if (!history && page == null) return@remember GlassTopAppBarDefaults.bandBrush(surface)
-        val stops = if (page != null) listOf(
-            0f to .50f, .25f to .44f, .50f to .32f, .75f to .16f, .90f to .05f, 1f to 0f
-        ) else List(17) { index ->
-            val t = index / 16f
-            t to .90f * (1f - t * t * t * (t * (t * 6f - 15f) + 10f))
-        }
-        Brush.verticalGradient(*stops.map { (t, a) ->
-            (if (bottom) 1f - t else t) to surface.copy(alpha = a)
-        }.let { if (bottom) it.reversed() else it }.toTypedArray())
+    val gradient = remember(surface, page != null) {
+        if (page == null) GlassTopAppBarDefaults.bandBrush(surface)
+        else Brush.verticalGradient(
+            0f to surface.copy(alpha = .50f), .25f to surface.copy(alpha = .44f),
+            .50f to surface.copy(alpha = .32f), .75f to surface.copy(alpha = .16f),
+            .90f to surface.copy(alpha = .05f), 1f to surface.copy(alpha = 0f)
+        )
     }
     val effect = if (page == null) Modifier else {
         val tint = remember(surface) { listOf(BlendColorEntry(surface.copy(alpha = .20f))) }
         Modifier.progressiveTextureBlur(
             backdrop = page, shape = RectangleShape, blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
-            gradient = (if (bottom) ProgressiveBlur.Bottom else ProgressiveBlur.Top).copy(curve = .25f),
+            gradient = ProgressiveBlur.Top.copy(curve = .25f),
             colors = BlurDefaults.blurColors(blendColors = tint)
         )
     }
     Spacer(Modifier.matchParentSize().layout { measurable, constraints ->
-        val extra = (if (page == null && !history) GlassTopAppBarDefaults.BandOverhang else 20.dp).roundToPx()
+        val extra = (if (page == null) GlassTopAppBarDefaults.BandOverhang else 20.dp).roundToPx()
         val band = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra))
-        layout(band.width, constraints.maxHeight) { band.place(0, if (bottom) -extra else 0) }
-    }.graphicsLayer {
-        alpha = when {
-            !history -> 1f
-            bottom && !state.canScrollForward -> 0f
-            bottom -> {
-                val info = state.layoutInfo
-                val last = info.visibleItemsInfo.lastOrNull()
-                if (last == null || last.index < info.totalItemsCount - 1) 1f
-                else ((last.offset + last.size + info.afterContentPadding - info.viewportEndOffset) /
-                    24.dp.toPx()).coerceIn(0f, 1f)
-            }
-            !state.canScrollBackward -> 0f
-            state.firstVisibleItemIndex > 0 -> 1f
-            else -> (state.firstVisibleItemScrollOffset / 24.dp.toPx()).coerceIn(0f, 1f)
-        }
+        layout(band.width, constraints.maxHeight) { band.place(0, 0) }
     }.then(capture).then(effect).background(gradient))
 }
 

@@ -1,5 +1,7 @@
 package ai.antigem.ui.pc
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Computer
 import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.ui.components.AppModalBottomSheet
 import androidx.compose.foundation.BorderStroke
@@ -473,7 +475,7 @@ private fun CodeEntry(name: String, host: String, port: Int, onBack: () -> Unit,
 // ------------------------------------------------------------------------------------------------ side bar
 
 /**
- * The side bar's PC button (next to Themes): green while the PC in use is connected, the warning color while it
+ * The sidebar's PC shortcut: green while the PC in use is connected, the warning color while it
  * cannot be reached (its SSH connection is down).
  */
 @Composable
@@ -487,17 +489,11 @@ fun PcDrawerButton(onClick: () -> Unit) {
         ssh.connected -> QuotaGreen
         else -> ai.antigem.theme.AppColors.warning
     }
-    Surface(onClick = onClick, shape = RoundedCornerShape(8.dp), color = Color.Transparent, modifier = Modifier.padding(end = 4.dp)) {
-        Box {
-            Icon(
-                Icons.Outlined.Computer,
-                contentDescription = if (!inUse) L.pc.connectPc.connectToPc else if (ssh.connected) L.pc.connectPc.pcConnected else L.pc.connectPc.pcNotReachable,
-                tint = color,
-                modifier = Modifier.padding(8.dp).size(20.dp)
-            )
-            if (inUse) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(7.dp).background(color, CircleShape))
-        }
-    }
+    ai.antigem.ui.drawer.HistoryShortcut(
+        MiuixIcons.Symbol.Computer, L.pc.connectPc.connectToPc, tint = color,
+        status = if (!inUse) null else if (ssh.connected) L.pc.connectPc.pcConnected else L.pc.connectPc.pcNotReachable,
+        onClick = onClick
+    )
 }
 
 /**

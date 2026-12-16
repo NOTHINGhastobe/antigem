@@ -19,7 +19,6 @@ import ai.antigem.ui.drawer.ChatHeaderActionsMenu
 import ai.antigem.ui.drawer.ClaudeDrawerActions
 import ai.antigem.ui.onboarding.MenuTipAnchor
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -108,9 +107,6 @@ internal fun ChatHeader(
         "more" -> L.chat.screen.chatMenu
         else -> L.chat.screen.newChat
     }
-    val sidebarTint by animateColorAsState(
-        if (drawerOpen) MaterialTheme.colorScheme.primary else ink, tween(180), label = "Sidebar tint"
-    )
     BoxWithConstraints(
         Modifier.fillMaxWidth().windowInsetsPadding(chatDrawingInsets().only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 60.dp).pointerInput(Unit) { detectTapGestures { } }
@@ -136,7 +132,7 @@ internal fun ChatHeader(
                         ChatSymbolButton(MiuixIcons.Symbol.ChevronBackward, L.common.back, onBack, backdrop)
                     } else {
                         MenuTipAnchor(enabled = showMenuTip, menuOpen = drawerOpen) {
-                            ChatDrawerButton(L.chat.screen.openDrawer, onHistory, backdrop, sidebarTint)
+                            ChatDrawerButton(L.chat.screen.openDrawer, onHistory, backdrop, ink)
                         }
                     }
                 }

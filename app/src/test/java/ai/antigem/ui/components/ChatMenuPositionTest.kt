@@ -10,6 +10,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChatMenuPositionTest {
+    @Test fun historyMenusLeaveTheSessionUncovered() {
+        val safe = Rect(0f, 24f, 400f, 720f)
+        val last = chatMenuPanel(Rect(12f, 610f, 300f, 656f), safe, IntSize(280, 480),
+            8f, Alignment.End, LayoutDirection.Ltr, besideRow = true)
+        assertEquals(Rect(20f, 122f, 300f, 602f), last)
+        val first = chatMenuPanel(Rect(100f, 88f, 388f, 134f), safe, IntSize(280, 480),
+            8f, Alignment.End, LayoutDirection.Rtl, besideRow = true)
+        assertEquals(Rect(100f, 142f, 380f, 622f), first)
+    }
+
     @Test fun fullModelMenuFitsTheVisibleWindowAndTheAnchor() {
         assertEquals(DpSize(360.dp, 600.dp), pickerMenuSize(400.dp, 800.dp, 740.dp))
         assertEquals(DpSize(360.dp, 270.dp), pickerMenuSize(400.dp, 360.dp, 324.dp))

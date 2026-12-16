@@ -8,7 +8,7 @@
 
 1. Use the same physical Android 14+ phone for Eta and AntiGem. Record device, OS, refresh rate, window size, locale, display density, font scale, keyboard, navigation mode, app revisions and Miuix version. Compare identical synthetic content at the same scroll offset and keyboard height.
 2. Start with classic Light and Dark, 100% text settings, default display size and blur off. Check measured dp, sp, line breaks and resolved colors before testing effects. Compare equivalent roles, such as project versus model subtitle. Use the same title and subtitle strings for width tests where possible.
-3. Capture the same frames with blur on. Use a numbered list with alternating dark and bright lines. Stop with one line behind the header, then the input, then the history dock. The background detail should soften while the title, draft and caret stay sharp. Capture the start, midpoint and end of a menu transition and drawer drag.
+3. Capture the same frames with blur on. Use a numbered list with alternating dark and bright lines. Stop with one line behind the header, then the input, then the history dock. Behind the chat controls the background detail should soften while the title, draft and caret stay sharp. History, its dock and its menus should stay solid with blur on or off. Capture the start, midpoint and end of a menu transition and drawer drag.
 4. Compare typography and solid patches at native resolution. A full-screen pixel diff will flag intentional differences. Mask status bar time, cursor blink and live content. Account for project/status replacing model, taller composer, agent-specific controls and customized shortcuts. Investigate every other visible discrepancy.
 5. Repeat the unsupported path on a physical API 24 device if available, an Android 12 device and a supported device with effects disabled. Include Android 13 for the first supported shader path. Eta itself requires Android 14. Use AntiGem’s solid reference on older systems.
 
@@ -52,13 +52,13 @@ Extend the existing instrumentation cases alongside implementation. Preserve beh
 | [ChatPickerSheetTest](../../app/src/androidTest/java/ai/antigem/ui/components/ChatPickerSheetTest.kt) | Short and long sheets, query filtering, selected model visible, no clipped moving surface |
 | [NewChatAgentPickerTest](../../app/src/androidTest/java/ai/antigem/ui/components/NewChatAgentPickerTest.kt) | Fresh chat, startup, offline and expanded input with different scales |
 
-Add unit coverage for scheme resolution, idempotent migration, the blur capability matrix, Markdown gaps, model threshold, finite pane offsets and independent text scales. Run the Settings index generator after appearance controls change. Check [the existing chat tests and memory soak](../chat_fixes/11-testing.md) for history and playback regressions.
+Add unit coverage for scheme resolution, idempotent migration, the blur capability matrix, Markdown gaps, model threshold, drawer gestures, immediate chat selection and independent text scales. Run the Settings index generator after appearance controls change. Check [the existing chat tests and memory soak](../chat_fixes/11-testing.md) for history and playback regressions.
 
 ## 5. Measure the cost and close the phase
 
 1. Repeat each Phase 0 run at least three times under comparable thermal conditions. Compare baseline, updated basic rendering and updated glass on the same phone. Separate cold opens from warm reopens.
 2. Use [ChatPerf](../../app/src/main/java/ai/antigem/ui/chat/ChatPerf.kt) for tap-to-first-rows, row parsing and memory. Use Android frame tracing for median and p95 frame times, missed frames and GPU work. Record the display deadline, for example 16.7 ms at 60 Hz or 8.3 ms at 120 Hz.
-3. Run a 30-second stream while typing and scrolling, three long flings, ten drawer open/close cycles and ten popup open/dismiss cycles. Check that layer allocations settle after idle. With blur off, require zero glass capture and blur work. With it on, closed history and dismissed overlays should stop sampling.
+3. Run a 30-second stream while typing and scrolling, three long flings, ten drawer open/close cycles and ten popup open/dismiss cycles. Check that layer allocations settle after idle. With blur off, require zero glass capture and blur work. With it on, history should never sample and dismissed overlays should stop sampling.
 4. Investigate repeatable regressions against the same-device baseline. Start with duplicate capture, layers hidden behind menus, full-feed recomposition and unnecessary remeasurement. Retain basic rendering as the fallback for an affected device. Never remove history limits or shorten responses to make an effect seem faster.
 5. Record the result per case. If a capability was unavailable, write “untested” and the device or fixture still needed. Keep failures open until corrected.
 

@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Phase 5 keyboard retest.** Start with the keyboard checks at the end of the log. The slash placement, prompt, context, model picker, rotation, composer and Phase 4 checks remain pending. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Sidebar search motion retest.** Use the latest checklist at the end of the log. Loading glass and sidebar focus remain unverified. Reply details, read aloud, Phase 5 keyboard and earlier phone checks remain pending. Wait for feedback before Phase 7. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -10,9 +10,9 @@
 | [1 · Appearance and type](01-appearance.md) | Awaiting phone test | Pending, uncompiled |
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
-| [4 · Message rendering](04-messages.md) | Awaiting retest | DeepSeek history fix and latest colors uncompiled |
-| [5 · Composer and footer](05-composer.md) | Awaiting retest | Instant keyboard resizing and slash placement uncompiled |
-| [6 · Sidebar](06-sidebar.md) | Not started | Pending |
+| [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details and read-aloud revision uncompiled |
+| [5 · Composer and footer](05-composer.md) | Awaiting retest | Loading backdrop and keyboard changes uncompiled |
+| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Stable search layout and keyboard motion uncompiled |
 | [7 · Verification](07-verification.md) | Not started | Pending |
 
 ## Phase log
@@ -357,6 +357,119 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 2. Scroll up during a reply, then open and close the keyboard. Check that the same message stays in view. Repeat in a fresh chat and in floating chat, including landscape, and look for gaps or a second movement.
 
 **User result** — Awaiting phone feedback.
+
+### 2026-12-16 · Phase 6 conversation sidebar
+
+- **User decisions.** The user requested Phase 6 with prior retests outstanding. Keep the sidebar and its menus solid even with chat blur enabled. Default to **Titles only**, retain explicit saved choices and show text menus instead of an agent icon strip. Projects are existing workspace folders. The [plan](README.md), [sidebar guide](06-sidebar.md) and [comparison criteria](07-verification.md) reflect these changes.
+- **Motion and navigation.** `HistoryPane.kt`, `ChatScreen.kt` and `ChatHeader.kt` replace the modal sheet and rotation workaround with one anchored position. Narrow windows slide the full-width chat with the list and block the dimmed chat. At 840 dp the pane docks and resizes the feed. A fresh wide window starts expanded. Resizing retains the previous target. Start follows the layout direction. The existing three-line button, tip, nested Back, Teams, draft-safe New chat, artifacts and floating terminal paths remain. A closed pane skips measurement and placement. Empty and low-memory lists release their contents.
+- **Solid controls.** `ChatBackdrop.kt`, `HistoryChrome.kt`, `ChatFrame.kt`, `ChatMenuHost.kt`, `ChatMenu.kt`, `AccountsUi.kt` and `ConnectPcScreen.kt` give history opaque bars, a scroll-dependent color fade, solid anchored menus and a solid accounts sheet. History creates no backdrop. The navigation pill uses its solid fallback while history is revealed. The chat keeps its own effects. The search dock shares the composer’s safe corner and keyboard target handling.
+- **History.** `ModernUi.kt`, `ChatHistoryDrawer.kt`, `ChatHistoryFilters.kt`, `HistoryRows.kt` and `HistoryListState.kt` use the displayed session keys for navigation, including Teams, nested sessions and workspace previews. **All chats** selects an agent, Teams or Jarvis and holds grouping and archive. **All projects** compares normalized paths and disambiguates matching folder names. Chats without a folder appear under General, including Teams groups. Filtering never changes the active project. Waiting, failure and running indications use the existing attention feed and current agent state independently of the label preference.
+- **Search.** The old Advanced Search matched titles, roles, summaries and models only. `HistorySearchDialog.kt`, `ChatViewModel.kt` and `en.json` add an explicit, cancellable transcript search to the shared query and existing time and workspace filters. It reads one eligible conversation at a time through the existing agent loaders. It keeps short previews in memory and opens the matching conversation. Availability and history depth depend on those loaders. Group chat titles and members remain in inline search. Closing search restores the original filters and list state.
+- **Attribution.** Adapted 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, under `app/src/main/kotlin/io/github/mangi/eta/ui/` in `app/AgentAppShell.kt` and `components/pane/{ConversationSidePaneScaffold,ConversationPaneMotion,ConversationPaneState,ConversationPaneChrome,ConversationPanePanel}.kt`. The RTL layout, shared docked anchor, solid surfaces, 20 dp dock glyphs, folder and agent menus and AntiGem actions are adaptations. Miuix symbols and squircle surfaces use the existing [Apache 2.0 notice](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt). No new dependencies.
+- **Verification pending.** Added source cases to `HistoryPaneTest.kt`, `ChatMenuPositionTest.kt` and `ChatMenuTest.kt` for width, displacement, nested and pinned rows, folder identity, filtering, snippets and menu placement. No compile, build, test, lint, install, emulator, device run or verification commands. Gesture arbitration, focus, keyboard behavior, performance and visual results remain unverified.
+
+**Phone checklist for AntiGem Dev**
+
+1. During a reply, leave a draft and swipe from the start edge. Pause halfway, then cancel or tap the dimmed chat. The chat should move without rewrapping, keep its place and draft and ignore taps underneath. Try scrolling code sideways too.
+2. Open history with the three lines. Scroll shortcuts and filters away. The header and search dock should stay solid even with Blur effects on. Try Settings → Appearance → Sidebar agent labels. Titles only should hide routine details while selection and pending decisions remain visible.
+3. Choose an agent from **All chats** and a folder from **All projects**. Check the intersection and reset each. Try grouping, archive, Teams or Jarvis when available, and More → Current Chat with a nested chat.
+4. Search, clear, try Advanced Search and its time, folder and message options, then close. Check the earlier position and filters. Long-press the last chat and scroll to Delete, then cancel. The active chat should stay unchanged.
+5. If available, resize across 840 dp. The pane should keep its open or closed state. Select a chat while docked and toggle the column with the three lines. Try the floating window, TalkBack or RTL when available.
+
+**User result** — Awaiting Phase 6 feedback. Keep Phase 7 pending.
+
+### 2026-12-16 · Phase 6 stationary chat and New chat button
+
+- **User feedback.** The user reported lag when history pushed the chat aside and requested the previous overlay behavior. The user chose a plus for New chat and confirmed that Exit App should stay in the bottom three-dot menu. This supersedes the earlier movement and docking checks.
+- **Changes.** `HistoryPane.kt` keeps the chat at full width and its original position at every window size. Only the overlay placement and scrim opacity follow the drag. A fresh wide window starts closed. `ChatScreen.kt` observes the settled anchor for the existing account check. That callback does not request conversation history. `ChatHeader.kt` drops the docked tint animation. `HistoryChrome.kt` uses the Add symbol in the existing solid circle. The filters, search, marker preferences and exit confirmation are unchanged.
+- **Reference.** Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/app/AgentAppShell.kt` and `ui/components/pane/{ConversationSidePaneScaffold,ConversationPaneMotion,ConversationPaneChrome}.kt`. Retained the panel widths and narrow spring, adapting the placement to AntiGem’s modal overlay. The Add symbol uses the existing Miuix Apache 2.0 notice.
+- **Verification pending.** Updated the width cases in `HistoryPaneTest.kt` and added `HistoryOverlayTest.kt` for chat position and size during phone and wide RTL drags. No verification commands, builds, tests, installs or device runs. Frame times and first-open latency remain unmeasured.
+
+**Phone retest**
+
+1. While a reply streams, open history with the three lines. Drag it halfway, close it and reopen it. The chat should stay in place with unchanged wrapping. Compare the first opening and later openings.
+2. Tap the dimmed area or press Back. Check the same draft and reading position. Repeat in landscape or a wide window if available. Selecting a conversation should dismiss the overlay.
+3. Tap **+** in the sidebar header. Expect one new chat. Open the bottom three dots and check that **Exit App** still asks for confirmation. Cancel it.
+
+**User result** — Awaiting feedback. Phase 7 remains pending.
+
+### 2026-12-16 · Phase 6 instant sidebar opening and dismissal
+
+- **User feedback.** The remaining sidebar animation felt slow, especially when switching chats. The user requested immediate opening and dismissal.
+- **Change.** `HistoryPane.kt` replaces the opening and closing spring with `snapTo` and uses a zero-duration snap on swipe release. Direct drags still follow the finger. `ChatScreen.kt` starts the snap in the tap handler before selecting a session, opening a Teams chat, starting a new chat or forking. The stationary chat, solid sidebar, plus icon and bottom Exit App action remain.
+- **Reference.** Compared with AntiGem’s `ChatScreen.kt` at `b57fddc7` and Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/pane/ConversationSidePaneScaffold.kt` and `ConversationPaneMotion.kt`. The baseline used Material open and close calls. AntiGem now explicitly snaps both ways.
+- **Verification pending.** Added a paused-clock case to `HistoryOverlayTest.kt`. No compilation, tests, builds, installs, verification commands or device runs. Transcript loading time is unmeasured.
+
+**Phone retest**
+
+1. Tap the three lines and close with Back or the dimmed area. The sidebar should appear and disappear in one step with the chat fixed in place.
+2. Select a long conversation, then try **+**. The overlay should disappear immediately without sliding while the chat loads.
+3. Drag partway and release on either side of halfway. Check that it snaps to the corresponding end without easing.
+
+**User result** — Awaiting feedback.
+
+### 2026-12-16 · Phase 4 reply dropdown and read aloud
+
+- **User request.** Replace the reply usage sheet with an anchored dropdown and update the message playback controls and expanded player. Earlier message rendering and instant sidebar retests remain outstanding.
+- **Reply usage.** `MessageBubble.kt` and `TokenUsageDropdown.kt` replace `TokenUsageDetailsSheet.kt` with a message-keyed trigger and the existing chat menu host. The 328 dp maximum panel keeps the model, provider, copy action, exact counts, estimates, time, cost, stop and permission details, request information and raw payload when available. API calls expand in groups of 12. A reply with entirely cached input reports 100% cache read. Totals use the reported value or a 64-bit sum that counts reasoning only within output.
+- **Playback.** `ReadAloudUi.kt` uses a themed play button, inline transport, speed dropdown and mini-player for the reply or selected text. `ReadAloudReader.kt` provides the expanded reader with a separate menu host in its dialog window, fixed sentence padding, word highlighting, previous and next, auto-scroll and a return-to-current action. Progress uses sentence position and available word ranges. The speech engine, speed preferences and audio focus code are unchanged.
+- **Attribution.** Adapted 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/ChatStatsPopover.kt`, `ChatMessageItem.kt` and `ui/components/SpeechControls.kt`. Kept the centered popup, 8 dp trigger corners, 12/18 sp tabular text, 6 dp row spacing and compact answer actions. The detailed per-call display, active transport and full-screen reader adapt AntiGem’s existing features. Miuix squircle surfaces use the existing Apache 2.0 notice. No dependency changes.
+- **Verification pending.** Added source cases in `ReplyControlsTest.kt` and `ReplyControlsUiTest.kt` for cache and total calculations, progress bounds, dropdown actions, and paused reader controls. No compilation, tests, builds, lint, installs, emulator, device runs or verification commands.
+
+**Phone retest**
+
+1. Tap the counts under a completed reply. Check the dropdown grows from that reply, copy the model ID and compare the token counts, time and cost. Expand API calls or view the raw payload if present. Try Back and an outside tap.
+2. Tap Play, then pause, resume and change speed in the message and the mini-player. Scroll the message away and open the reader from the preview. The same playback position should remain active.
+3. Tap a sentence, try previous and next, scroll away and return to the current sentence. Toggle auto-scroll and collapse the reader. Playback should continue until Stop. Repeat with selected text, a narrow window and blur off. Word highlighting depends on the device’s speech engine.
+
+**User result** — Awaiting feedback.
+
+### 2026-12-16 · Phase 6 original Material drawer with instant chat selection
+
+- **User clarification.** Keep the immediate dismissal when picking a chat. Restore the original swipe and regular open/close behavior. This supersedes the previous all-snap and custom movement checks.
+- **Source.** AntiGem `b57fddc7`, `ChatScreen.kt` and `ChatHistoryDrawer.kt`, used Material 3’s `ModalNavigationDrawer`, `ModalDrawerSheet`, `open()` and `close()`. Even the old session tap called `close()` after selection. Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/pane/ConversationSidePaneScaffold.kt` and `ConversationPaneMotion.kt`. AntiGem now uses its own pre-Eta drawer for motion.
+- **Changes.** `HistoryPane.kt` restores Material’s drawer state, scrim, 82% sheet, 24 dp end corners and two-frame resize correction. Removed custom positioning, anchors and fling behavior. `ChatHistoryDrawer.kt` retains the list for partial swipes. `ChatScreen.kt` keeps an explicit instant close for switching conversations, Teams, New chat and forks. The solid sidebar, plus button, filters, search dock and bottom overflow remain.
+- **Verification pending.** Updated `HistoryOverlayTest.kt` for Material swipes, stationary chat, RTL and the chat-selection exception. Removed obsolete custom geometry cases from `HistoryPaneTest.kt`. Read the baseline and reference sources only. No build, compilation, tests, lint, install, emulator, device runs or verification commands. The on-device feel and frame timing are unverified.
+
+**Phone retest**
+
+1. Open with the three lines. Close with Back and then by tapping outside. The drawer should use the original Material motion over a stationary chat.
+2. Slowly drag partway and release, then fling in both directions. The sheet should follow the finger and settle naturally. Rotate once with it open and once closed.
+3. Tap a chat, a Teams conversation or **+**. The overlay should disappear immediately. Check that the previous draft survives.
+
+**User result** — Awaiting feedback.
+
+### 2026-12-16 · Phases 5 and 6 loading glass and sidebar focus
+
+- **User report.** A brief pale flash appeared on the editor when opening a chat that showed shimmer. History also opened with search focused and the keyboard visible.
+- **Loading.** In `ChatScreen.kt`, keep the same page source available while messages are being converted to feed rows. Previously `feedNotReady` removed the glass source even though the loading placeholder already captures the page. The 150 ms delay, shimmer, feed loading, conversation isolation, blur preference and unsupported-device fallback are unchanged.
+- **Focus.** In `HistoryChrome.kt`, collapsed Search is a button. The editable field mounts for the search session and stays mounted during expansion. Tapping the capsule or activating it by keyboard requests focus and the IME. Opening the drawer and navigating to the button no longer start search. Advanced Search has its own field. Material motion and immediate chat selection are unchanged.
+- **Reference.** Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/AgentChatBody.kt`, `AgentChatInputBar.kt`, `ui/components/pane/ConversationSidePaneScaffold.kt` and `ConversationPaneChrome.kt`. AntiGem keeps the shared page across loading and uses explicit search activation with its Material drawer.
+- **Verification pending.** Added a source case to `HistoryOverlayTest.kt` covering first open, explicit search and reopen. No builds, tests, installs, device runs or verification commands. The visual cause and fixes remain unconfirmed on a phone.
+
+**Phone retest**
+
+1. With Blur effects on, open a slow chat that shows shimmer. Watch the input as the messages appear. It should keep its glass surface without the pale flash. Compare a cached chat.
+2. Open the sidebar by button and swipe, both with the keyboard closed and after typing a draft. Search should stay collapsed and the keyboard should stay down once the drawer opens.
+3. Tap Search, type, close the drawer and reopen it. Search should only bring up the keyboard after you activate it again.
+
+**User result** — Awaiting feedback.
+
+### 2026-12-16 · Phase 6 keep history still when opening Search
+
+- **User report.** Tapping Search removed Mini Apps and Accounts, moving the sessions at the same time as the keyboard. The user requested that the shortcuts and chat list stay in place while the search bar moves up.
+- **List.** `ChatHistoryDrawer.kt` keeps the same shortcut, filter, Jarvis and Teams rows during search. `HistoryListState.kt` starts the search list at the existing first visible item and pixel offset, with the same expanded groups and parents. Search still has independent state so closing it can restore the prior list. `HistoryChrome.kt` places the result count and Advanced Search action inside the capsule.
+- **Keyboard.** The dock follows the live IME inset and keeps its horizontal expansion spring. `ChatScreen.kt` and `ChatFrame.kt` keep the covered chat from resizing to the search keyboard. In `FloatingChatActivity.kt` the outer card already consumes the keyboard inset. It follows the keyboard while history is open without switching card layouts. The chat editor keeps its instant target inset.
+- **Attribution.** Adapted from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/pane/ConversationPaneChrome.kt`, `ConversationPanePanel.kt` and `ui/layout/AdaptivePageLayout.kt`. AntiGem keeps its shortcuts even while filtering.
+- **Verification pending.** Extended `HistoryOverlayTest.kt` with position assertions for Mini Apps, Accounts and a matching chat before focus, after focus and after typing. No verification commands, builds, tests, installs or device runs.
+
+**Phone retest**
+
+1. Open history and tap Search. The search bar should rise with the keyboard. Mini Apps, Accounts, the filters and the first chat should stay in place.
+2. Type a query. Check the count, open Advanced Search from the sliders in the field and return. Clear the text and close Search.
+3. Scroll down, expand a group and tap Search again. Check that the list stays at the same position until filtering. Repeat in floating chat if available. The ordinary chat input should still resize immediately.
+
+**User result** — Awaiting feedback.
 
 ### Entry template
 

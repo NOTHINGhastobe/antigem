@@ -166,11 +166,14 @@ fun FloatingChatWindow(
     }
 
     val density = LocalDensity.current
-    // The outer card and the chat inside must resize in the same frame.
-    val imeInsets = if (currentViewMode == AppViewMode.CHAT) WindowInsets.imeAnimationTarget else WindowInsets.ime
+    var historyOpen by remember { mutableStateOf(false) }
+    val inHistory = currentViewMode == AppViewMode.CHAT && historyOpen
+    // The outer card consumes the IME before it reaches the sidebar. Follow the keyboard
+    // for history, and keep the instant target inset for the chat editor.
+    val imeInsets = if (currentViewMode == AppViewMode.CHAT && !inHistory) WindowInsets.imeAnimationTarget else WindowInsets.ime
     val navInsets = WindowInsets.navigationBars
-    val isKeyboardOpen by remember(imeInsets, navInsets, density) {
-        derivedStateOf { imeInsets.getBottom(density) > navInsets.getBottom(density) }
+    val isKeyboardOpen by remember(imeInsets, navInsets, density, inHistory) {
+        derivedStateOf { !inHistory && imeInsets.getBottom(density) > navInsets.getBottom(density) }
     }
 
     Box(
@@ -237,6 +240,7 @@ fun FloatingChatWindow(
                             ChatScreen(
                                 viewModel = viewModel,
                                 isInFloatingWindow = true,
+                                onHistoryOpenChanged = { historyOpen = it },
                                 windowVisible = currentViewMode == AppViewMode.CHAT,
                                 onOpenFullScreen = onOpenFullApp,
                                 onMinimizeWindow = onMinimize,
