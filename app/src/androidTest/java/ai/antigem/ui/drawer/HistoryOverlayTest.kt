@@ -2,13 +2,21 @@ package ai.antigem.ui.drawer
 
 import ai.antigem.domain.model.Conversation
 import ai.antigem.i18n.L
+import ai.antigem.ui.chat.ChatSettingsOverlay
+import ai.antigem.ui.chat.historySettingsSlide
+import ai.antigem.ui.components.hiddenWhileOffscreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -29,12 +37,130 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
 class HistoryOverlayTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun thousandChatsAreReadyBeforeOpeningAndReusedAcrossSwipes() {
+        lateinit var pane: HistoryPaneState
+        var chats by mutableStateOf(List(1_000) { Conversation(id = "c$it", title = "Station $it", updatedAt = 2000L - it) })
+        compose.setContent {
+            MaterialTheme {
+                pane = rememberHistoryPaneState()
+                HistoryPane(pane, active = true, gesturesEnabled = true, history = {
+                    ChatHistoryDrawer(
+                        pane = pane, isOpen = pane.revealed, conversations = chats,
+                        currentConversationId = null, agyEnabled = false, onSelectConversation = {},
+                        onNewChat = {}, onDeleteConversation = {}, onOpenSettings = {}
+                    )
+                }) {}
+            }
+        }
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { pane.history.snapshot?.count == chats.size }
+        val initial = compose.runOnIdle { requireNotNull(pane.history.snapshot) }
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.runOnIdle {
+            assertTrue(pane.open)
+            assertSame(initial, pane.history.snapshot)
+            pane.history.list.requestScrollToItem(250, 13)
+        }
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.runOnIdle {
+            assertTrue(pane.drawer.isClosed)
+            assertSame(initial, pane.history.snapshot)
+            chats = chats.toMutableList().also { it[900] = it[900].copy(title = "Updated") }
+        }
+        compose.waitUntil(5_000) {
+            (pane.history.snapshot?.rows?.get("c900") as? HistoryRow.Session)?.chat?.title == "Updated"
+        }
+        val updated = compose.runOnIdle { requireNotNull(pane.history.snapshot) }
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.runOnIdle {
+            assertSame(updated, pane.history.snapshot)
+            assertSame(initial.rows["c250"], updated.rows["c250"])
+            assertEquals(250, pane.history.list.firstVisibleItemIndex)
+            assertEquals(13, pane.history.list.firstVisibleItemScrollOffset)
+        }
+    }
+
+    @Test fun settingsSlidesOverStationaryHistoryEvenWhenInterrupted() {
+        lateinit var pane: HistoryPaneState
+        lateinit var history: LayoutCoordinates
+        lateinit var settings: LayoutCoordinates
+        var open by mutableStateOf(false)
+        val chats = List(60) { Conversation(id = "id-$it", title = "Chat $it") }
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(Modifier.fillMaxSize()) {
+                    pane = rememberHistoryPaneState()
+                    val slide = historySettingsSlide(open)
+                    HistoryPane(
+                        state = pane, active = slide == null, gesturesEnabled = true,
+                        modifier = Modifier.hiddenWhileOffscreen(slide == null),
+                        history = {
+                            ChatHistoryDrawer(
+                                pane = pane, conversations = chats, currentConversationId = null,
+                                isOpen = pane.revealed, agyEnabled = false, onSelectConversation = {},
+                                onNewChat = {}, onDeleteConversation = {}, onOpenSettings = { open = true },
+                                modifier = Modifier.onGloballyPositioned { history = it }
+                            )
+                        }
+                    ) {}
+                    ChatSettingsOverlay(visible = open, slide = slide) {
+                        Box(Modifier.fillMaxSize().onGloballyPositioned { settings = it }) {
+                            Text("Settings page")
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { pane.history.snapshot?.count == chats.size }
+        compose.runOnIdle { pane.show() }
+        compose.runOnIdle { pane.history.list.requestScrollToItem(20, 13) }
+        val gear = compose.onNodeWithContentDescription(L.common.settings)
+        val start = compose.runOnIdle { history.positionInRoot() }
+        gear.performClick()
+        compose.onNodeWithText("Settings page").assertIsDisplayed()
+        gear.assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(pane.open)
+            assertEquals(start, history.positionInRoot())
+            open = false
+        }
+        gear.assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            gear.performClick()
+            compose.mainClock.advanceTimeBy(96)
+            compose.runOnIdle {
+                val width = settings.size.width.toFloat()
+                val distance = width - settings.positionInRoot().x
+                assertTrue(distance > 0f && distance < width)
+                assertEquals(start, history.positionInRoot())
+                open = false
+            }
+            compose.mainClock.advanceTimeBy(48)
+            compose.runOnIdle {
+                assertEquals(start, history.positionInRoot())
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        gear.assertIsDisplayed()
+        compose.onNodeWithText("Settings page").assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(pane.open)
+            assertEquals(20, pane.history.list.firstVisibleItemIndex)
+            assertEquals(13, pane.history.list.firstVisibleItemScrollOffset)
+            assertEquals(start, history.positionInRoot())
+        }
+    }
 
     @Test fun searchReusesTheScrolledPositionThenRestoresItAfterFiltering() {
         lateinit var pane: HistoryPaneState
@@ -52,6 +178,8 @@ class HistoryOverlayTest {
                 }) {}
             }
         }
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { pane.history.snapshot?.count == chats.size }
         compose.runOnIdle { pane.show() }
         compose.runOnIdle { pane.history.list.requestScrollToItem(30, 13) }
         fun position(state: HistoryListState) = with(state.list) {
@@ -63,6 +191,7 @@ class HistoryOverlayTest {
         val field = compose.onNode(hasSetTextAction()).assertIsFocused()
         compose.runOnIdle { assertEquals(original, position(requireNotNull(pane.search))) }
         field.performTextInput("tion 79")
+        compose.waitUntil(5_000) { pane.search?.snapshot?.count == 1 }
         compose.onNodeWithText("Station 79").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0 to 0, position(requireNotNull(pane.search))) }
         compose.onNodeWithContentDescription(L.common.close).performClick()
@@ -88,6 +217,8 @@ class HistoryOverlayTest {
                 }) {}
             }
         }
+        compose.waitForIdle()
+        compose.waitUntil(5_000) { pane.history.snapshot?.count == chats.size }
         compose.runOnIdle { pane.show() }
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
         fun positions() = listOf(L.drawer.chatHistoryDrawer.miniApps, L.agents.accountsUi.accounts, "Example chat")

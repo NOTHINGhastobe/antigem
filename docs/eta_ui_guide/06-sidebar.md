@@ -13,12 +13,14 @@ Read Eta’s [ConversationSidePaneScaffold](https://github.com/Mangi-11/Eta/blob
 1. Keep the current search query, agent filters, workspace groups, pinned IDs, archived state, expanded subagents, list position and callbacks above the moving surface. Retain the current list data, ordering and keys. Use one source of truth for open, closed, dragging and settling.
 2. Keep AntiGem’s original modal drawer geometry and gestures with the Phase 6 search and accessibility hooks. Never place two horizontally draggable drawers around the feed.
 3. Keep the list composed across ordinary open/close cycles where affordable. Never capture a history backdrop. Keep the sheet measured for the first part of a swipe. Suspend shimmer and hidden interaction targets when closed. Preserve focus restoration and the menu-tip anchor. Opening the separate artifacts panel or floating terminal must keep the covered content out of TalkBack traversal.
+4. Prepare history while the drawer is closed. Keep sorting, hierarchy construction, folder normalization, filters and Teams database reads off the UI thread. Publish rows and their navigation index together. A title-only change should reuse all other session rows. Opening an unchanged drawer on the same day should reuse the prepared list.
 
 ## 2. Preserve AntiGem’s original drawer motion
 
 1. Follow `ChatScreen.kt` and `ChatHistoryDrawer.kt` at AntiGem revision `b57fddc7`. Use `rememberDrawerState`, `ModalNavigationDrawer` and `ModalDrawerSheet`. Request 82% of the available width with 24 dp rounded end corners. Keep the chat stationary.
 2. Use Material’s own scrim, drag thresholds, fling and settling behavior. Open with `drawer.open()` and dismiss with `drawer.close()`. Keep the original two-frame rotation correction for changes in screen width. Avoid a second drag recognizer or custom spring.
 3. Snap closed for chat selection, New chat and forks so the drawer does not animate over the newly loading chat. Keep menu and search dismissal ahead of the drawer on Back. Preserve horizontal content gestures and text selection.
+4. The sidebar gear slides an opaque Settings page over the stationary open drawer. Only Settings moves, including on return. Preserve the drawer’s position and filters. Back from a Settings subpage keeps its existing destination. Back at the Settings root or Done returns to history.
 
 ## 3. Lay out the history pane
 

@@ -19,7 +19,6 @@ import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.compose.animation.*
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -125,6 +124,7 @@ import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.ui.onboarding.FirstSetup
 import ai.antigem.ui.drawer.ChatHistoryDrawer
 import ai.antigem.ui.drawer.HistoryPane
+import ai.antigem.ui.drawer.HistoryRef
 import ai.antigem.ui.drawer.rememberHistoryPaneState
 import ai.antigem.ui.models.AgyModelPicker
 import ai.antigem.ui.models.ThinkingSelectorBottomSheet
@@ -364,26 +364,12 @@ fun ChatScreen(
         }
     }
 
-    val conversations by viewModel.conversations.collectAsState()
-    val jarvisConversations by viewModel.jarvisConversations.collectAsState()
+    val conversations by viewModel.conversations.collectAsState(context = Dispatchers.Default)
+    val jarvisConversations by viewModel.jarvisConversations.collectAsState(context = Dispatchers.Default)
     val jarvisEnabled by ai.antigem.data.jarvis.JarvisPreferences.enabled.state.collectAsState()
     val currentConv by viewModel.currentConversation.collectAsState()
     // a Claude Code subagent's transcript: it can only be read
     val isReadOnlyChat = currentConv?.readOnly == true
-    // subagents of the chat on screen (and theirs), newest first: the subagent tree in Claude's controls
-    val chatSubagents = remember(conversations, currentConv?.id) {
-        val root = currentConv?.id
-        if (root == null) emptyList() else {
-            val byParent = conversations.filter { it.parentConversationId != null }.groupBy { it.parentConversationId }
-            val seen = HashSet<String>()
-            val out = ArrayList<ai.antigem.domain.model.Conversation>()
-            fun collect(id: String) {
-                byParent[id].orEmpty().forEach { c -> if (seen.add(c.id)) { out.add(c); collect(c.id) } }
-            }
-            collect(root)
-            out.sortedByDescending { it.createdAt }
-        }
-    }
     val newChatAgent by viewModel.newChatAgent.collectAsState()
     val isClaudeChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.CLAUDE
     val isOpenCodeChat = currentConv?.agent == ai.antigem.domain.model.AgentKind.OPENCODE
@@ -624,6 +610,7 @@ fun ChatScreen(
     var showRawPayloadDialog by remember { mutableStateOf<String?>(null) }
     var showChatTelemetryDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var settingsFromHistory by remember { mutableStateOf(false) }
     // an error card's "Reconnect in Settings" (an OpenCode account the provider rejected)
     LaunchedEffect(Unit) {
         ai.antigem.ui.opencode.OpenCodeUiEvents.openProviders.collect {
@@ -1736,12 +1723,12 @@ fun ChatScreen(
     }
     val showJarvisShortcut = jarvisEnabled && !isJarvisTextChat
     var showJarvisModeConfirmation by rememberSaveable { mutableStateOf(false) }
+    val teamList by ai.antigem.data.teams.TeamCore.chatList.collectAsState(context = Dispatchers.Default)
     val newChatAgentPicker: @Composable () -> Unit = {
         val teamMembers by ai.antigem.data.teams.TeamCore.members.collectAsState()
         val teamVersion by ai.antigem.data.teams.TeamCore.version.collectAsState()
         val teamPending by ai.antigem.data.teams.TeamCore.pending.collectAsState()
-        val teamChats = remember(teamVersion) { if (ai.antigem.data.teams.TeamCore.attached) ai.antigem.data.teams.TeamCore.chats() else emptyList() }
-        val teamsAvailable = !isInFloatingWindow && ai.antigem.data.teams.TeamCore.attached && (teamMembers.isNotEmpty() || teamChats.isNotEmpty())
+        val teamsAvailable = !isInFloatingWindow && ai.antigem.data.teams.TeamCore.attached && (teamMembers.isNotEmpty() || teamList.chats.isNotEmpty())
         val linkedTeamMember = remember(currentConv?.id, teamPending, teamVersion) {
             if (ai.antigem.data.teams.TeamCore.attached) ai.antigem.data.teams.TeamCore.memberOfChat(currentConv?.id) else null
         }
@@ -1933,8 +1920,10 @@ fun ChatScreen(
         val keepDraft = activeDraftKey == "new" && (inputState.text.isNotEmpty() || attachments.isNotEmpty() || isUploadingAttachment)
         viewModel.startNewChat(useSharedDraft = !keepDraft)
     }
-    val listedConversation = remember(currentConv?.id, conversations, jarvisConversations) {
-        conversations.firstOrNull { it.id == currentConv?.id } ?: jarvisConversations.firstOrNull { it.id == currentConv?.id }
+    val listedConversation = remember(currentConv?.id, HistoryRef(conversations), HistoryRef(jarvisConversations)) {
+        currentConv?.id?.let { id ->
+            conversations.firstOrNull { it.id == id } ?: jarvisConversations.firstOrNull { it.id == id }
+        }
     }
     val canChooseProject = newChatEmpty && currentConv?.isEmptyDraft(messages, handoff) != false && !isReadOnlyChat && !isLoadingConversation &&
         !isRunningOrStreaming && voiceCallItems.isEmpty() && (listedConversation == null || currentConv?.id == newChatDraftId)
@@ -2019,15 +2008,12 @@ fun ChatScreen(
     // Keep the drawer's captures out of the chat content lambda so its DEX constructor fits in an invoke instruction.
     val drawerContent: @Composable () -> Unit = {
         val teamMembers by ai.antigem.data.teams.TeamCore.members.collectAsState()
-        val teamVersion by ai.antigem.data.teams.TeamCore.version.collectAsState()
+        val teamStartup by ai.antigem.data.teams.TeamCore.startupState.collectAsState()
         val teamSpeaking by ai.antigem.data.teams.chats.ChatEngine.speaking.collectAsState()
         val selectedTeamChat by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
-        val teamChats = remember(teamVersion) { if (ai.antigem.data.teams.TeamCore.attached) ai.antigem.data.teams.TeamCore.chats() else emptyList() }
-        val teamUnread = remember(teamChats, teamVersion) {
-            teamChats.filter { it.kind != ai.antigem.data.teams.ChatKind.SIDE }
-                .associate { it.id to ai.antigem.data.teams.TeamCore.unread(it) }
-        }
-        val teamsAvailable = !isInFloatingWindow && ai.antigem.data.teams.TeamCore.attached && (teamMembers.isNotEmpty() || teamChats.isNotEmpty())
+        val teamChats = teamList.chats
+        val teamsAvailable = !isInFloatingWindow && teamStartup == ai.antigem.data.teams.TeamCore.StartupState.READY &&
+            (teamMembers.isNotEmpty() || teamChats.isNotEmpty())
         ChatHistoryDrawer(
             pane = drawerState,
             conversations = conversations,
@@ -2039,7 +2025,7 @@ fun ChatScreen(
             teamChats = teamChats,
             selectedTeamChatId = selectedTeamChat,
             teamChatSpeaking = teamSpeaking,
-            teamChatUnread = teamUnread,
+            teamChatUnread = teamList.unread,
             onSelectTeamChat = { chatId ->
                 drawerState.closeForChat()
                 ai.antigem.ui.teams.TeamsNav.openChatInMain(chatId)
@@ -2121,7 +2107,7 @@ fun ChatScreen(
                 viewModel.cancelAgyLogin()
             },
             onOpenSettings = {
-                drawerState.close()
+                settingsFromHistory = true
                 showSettingsDialog = true
             },
             // the sidebar stays open: the picker floats over it so the new look shows on the sidebar and the chat
@@ -2600,7 +2586,7 @@ fun ChatScreen(
                     viewModel.claudeBackend,
                     account = viewModel.claudeAccount,
                     onOpenContext = { showClaudeContext = true },
-                    subagents = chatSubagents,
+                    subagents = rememberChatSubagents(currentConv?.id, conversations),
                     // like a conversation:// link: Back returns to this chat
                     onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
                 )
@@ -3592,22 +3578,30 @@ fun ChatScreen(
     ) {
         EtaSurface(LocalChatScheme.current) {
             val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
+            val settingsSlide = historySettingsSlide(settingsFromHistory)
+            // Keep the same glass backing until Settings actually covers the drawer.
+            val settingsCoverPage = settingsSlide?.covered ?: showSettingsDialog
             ChatWindow(
                 visible = windowVisible,
                 // The loading placeholder captures the same page as the feed. Keep the glass
                 // source alive while incoming messages are being turned into visible rows.
-                pageVisible = !showSettingsDialog && !showArtifactsDrawer && !inputExpanded &&
+                pageVisible = !settingsCoverPage && !showArtifactsDrawer && !inputExpanded &&
                     !(showLocalTerminalDialog && isInFloatingWindow) &&
                     (isInFloatingWindow || activeTeamChatId == null),
                 conversation = convKey,
                 agent = currentConv?.agent ?: newChatAgent
             ) {
-                val exposed = !showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow)
+                val exposed = !showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow) &&
+                    !showSettingsDialog && settingsSlide == null
+                // The drawer stays in place. Skip its draw only once the opaque page covers it.
+                val paneModifier = if (settingsSlide == null) Modifier else Modifier.drawWithContent {
+                    if (!settingsSlide.covered) drawContent()
+                }
                 HistoryPane(
                     state = drawerState,
-                    active = windowVisible && exposed && !showSettingsDialog && !showThemePanel,
+                    active = windowVisible && exposed && !showThemePanel,
                     gesturesEnabled = !selectingText && !inputExpanded,
-                    modifier = Modifier.hiddenWhileOffscreen(exposed),
+                    modifier = paneModifier.hiddenWhileOffscreen(exposed),
                     history = drawerContent
                 ) {
                     chatContent(activeTeamChatId)
@@ -3736,18 +3730,7 @@ fun ChatScreen(
     }
 
     // Settings Full-Screen Animated Overlay
-    AnimatedVisibility(
-        visible = showSettingsDialog,
-        enter = slideInHorizontally(
-            initialOffsetX = { it },
-            animationSpec = tween(320, easing = FastOutSlowInEasing)
-        ) + fadeIn(animationSpec = tween(250)),
-        exit = slideOutHorizontally(
-            targetOffsetX = { it },
-            animationSpec = tween(280, easing = FastOutLinearInEasing)
-        ) + fadeOut(animationSpec = tween(200)),
-        modifier = Modifier.fillMaxSize()
-    ) {
+    ChatSettingsOverlay(visible = showSettingsDialog, slide = settingsSlide) {
         EtaSurface(LocalBaseScheme.current) {
         SettingsDialog(
             userEmail = userEmail,
@@ -3916,6 +3899,7 @@ fun ChatScreen(
                 viewModel.onProjectChanged(project.path)
             },
             onDismiss = {
+                settingsFromHistory = false
                 showSettingsDialog = false
                 claudeSettingsPage = null
                 requestedSettingsSection = null

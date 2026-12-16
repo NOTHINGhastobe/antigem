@@ -216,93 +216,59 @@ internal fun ChatHistoryDrawer(
     remember { PinnedChats.init(context) }
     val pinnedIds by PinnedChats.ids.collectAsState()
 
-    val folders = remember(conversations, jarvisConversations) { HistoryFolders(conversations + jarvisConversations) }
     val filter = state.filter
     val agentFilter = (filter.source as? HistorySource.Agent)?.kind
     val jarvisFilter = filter.source == HistorySource.Jarvis
     val teamsFilter = filter.source == HistorySource.Teams
-    val visibleAgents = remember(enabledAgents, conversations) {
-        val base = if (enabledAgents.isNotEmpty()) enabledAgents else conversations.map { it.agent }.distinct().toSet()
-        ai.antigem.domain.model.AgentKind.entries.filter { it in base }
+    val teamVersion = if (teamsEnabled && (teamsFilter || searchQuery.isNotBlank())) {
+        ai.antigem.data.teams.TeamCore.version.collectAsState().value
+    } else 0L
+    val options = HistoryOptions(filter, searchQuery, grouped, archived, state.parents, state.groups,
+        teamsEnabled, teamVersion)
+    val snapshot = rememberHistorySnapshot(state, conversations, jarvisConversations, teamChats, pinnedIds, options, isOpen)
+    val folders = snapshot.catalog.folders
+    val jarvisIds = snapshot.catalog.jarvisIds
+    val archivedIds = snapshot.catalog.archivedIds
+    val candidates = snapshot.candidates
+    val rows = snapshot.rows.items
+    val count = snapshot.count
+    val visibleAgents = remember(enabledAgents, snapshot.catalog.agents) {
+        val base = enabledAgents.ifEmpty { snapshot.catalog.agents }
+        AgentKind.entries.filter { it in base }
     }
-    LaunchedEffect(visibleAgents, jarvisEnabled, teamsEnabled, filter) {
-        if ((agentFilter != null && agentFilter !in visibleAgents) ||
+    LaunchedEffect(visibleAgents, jarvisEnabled, teamsEnabled, filter, state) {
+        if ((agentFilter != null && agentFilter !in visibleAgents && state.snapshot != null) ||
             (jarvisFilter && !jarvisEnabled) || (teamsFilter && !teamsEnabled)) {
             state.changeFilter(filter.copy(source = HistorySource.All))
         }
     }
     val rowMarker = ModernUi.marker
-    val jarvisIds = remember(jarvisConversations) { jarvisConversations.map { it.id }.toSet() }
-    val teamsHasUnread = remember(teamChatUnread) { teamChatUnread.values.any { it > 0 } }
-    // Group & Team chats shown in "All" and "Teams" tabs (hidden in per-agent / Jarvis / archive views)
-    val visibleTeamChats = remember(teamChats, filter, searchQuery, agentFilter, jarvisFilter, teamsFilter, archived, teamsEnabled, pinnedIds) {
-        if (!teamsEnabled || !filter.includesFolder(NO_FOLDER) || archived || jarvisFilter || agentFilter != null) emptyList()
-        else teamChats
-            .filter { it.kind != ai.antigem.data.teams.ChatKind.SIDE }
-            .filter { ch ->
-                searchQuery.isBlank() || ch.title.contains(searchQuery, ignoreCase = true) ||
-                    ch.memberIds.any { id -> ai.antigem.data.teams.TeamCore.member(id)?.name?.contains(searchQuery, ignoreCase = true) == true }
-            }
-            .sortedWith(compareByDescending<ai.antigem.data.teams.TeamChat> { teamChatPinKey(it.id) in pinnedIds }.thenByDescending { it.updatedAt })
-    }
-    val sideTeamChats = remember(teamChats, filter, searchQuery, teamsFilter, archived, teamsEnabled) {
-        if (!teamsEnabled || !filter.includesFolder(NO_FOLDER) || !teamsFilter || archived) emptyList()
-        else teamChats
-            .filter { it.kind == ai.antigem.data.teams.ChatKind.SIDE }
-            .filter { ch -> searchQuery.isBlank() || ch.title.contains(searchQuery, ignoreCase = true) }
-            .sortedByDescending { it.updatedAt }
-    }
+    val teamsHasUnread = remember(HistoryRef(teamChatUnread)) { teamChatUnread.values.any { it > 0 } }
     var teamChatToDelete by remember { mutableStateOf<ai.antigem.data.teams.TeamChat?>(null) }
-    // archived chats, sub-agent chats included when a parent up the chain is archived (they move with it)
-    val archivedIds = remember(conversations, jarvisConversations) {
-        val byId = (conversations + jarvisConversations).associateBy { it.id }
-        fun isArchived(c: Conversation): Boolean {
-            var cur: Conversation? = c
-            var hops = 0
-            while (cur != null && hops++ < 32) {
-                if (cur.archived) return true
-                val p = cur.parentConversationId
-                if (p == null || p == cur.id) return false
-                cur = byId[p]
-            }
-            return false
-        }
-        byId.values.filter(::isArchived).map { it.id }.toSet()
+    val currentTeam = remember(HistoryRef(teamChats), teamsEnabled, selectedTeamChatId) {
+        if (teamsEnabled && selectedTeamChatId != null) teamChats.firstOrNull { it.id == selectedTeamChatId } else null
     }
-    val candidates = remember(conversations, jarvisConversations, filter, archived, archivedIds, folders) {
-        (when {
-            jarvisFilter -> jarvisConversations
-            teamsFilter -> conversations.filter { ai.antigem.data.teams.TeamCore.memberOfListedChat(it.id) != null }
-            agentFilter != null -> conversations.filter { it.agent == agentFilter }
-            else -> conversations
-        }).filter { (it.id in archivedIds) == archived && filter.includesFolder(folders.key(it)) }
-    }
-    val filtered = remember(candidates, searchQuery) {
-        if (searchQuery.isBlank()) candidates
-        else candidates.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-                    (it.subagentRole != null && it.subagentRole.contains(searchQuery, ignoreCase = true))
-        }
-    }
-
-    val tree = remember(filtered, visibleTeamChats, sideTeamChats, pinnedIds, folders, grouped, isOpen) {
-        HistoryTree(filtered, visibleTeamChats, sideTeamChats, pinnedIds, folders, grouped)
-    }
-    val rows = remember(tree, state.parents, state.groups) { tree.rows(state.parents, state.groups) }
-    val currentTeam = if (teamsEnabled) teamChats.firstOrNull { it.id == selectedTeamChatId } else null
     val currentKey = if (teamsEnabled && selectedTeamChatId != null) currentTeam?.let { teamRowKey(it, grouped) }
         else currentConversationId?.takeIf { it.isNotBlank() }
-    val ancestors = remember(tree, currentConversationId, currentKey) {
-        if (currentKey == currentConversationId && currentConversationId != null) tree.ancestors(currentConversationId) else emptyList()
+    val ancestors = remember(snapshot.navigation, currentConversationId, currentKey) {
+        if (currentKey == currentConversationId && currentConversationId != null) snapshot.navigation.ancestors(currentConversationId)
+        else emptyList()
     }
-    HistoryListEffects(isOpen, searching, state, tree, rows, currentKey, ancestors)
-    val attention = if (isOpen) AttentionHub.chats.collectAsState().value else emptyMap()
+    val ready = state.snapshot != null && snapshot.input.options == options
+    HistoryListEffects(isOpen, searching, state, snapshot, ready, currentKey, ancestors)
+    // Read activity in the individual visible rows, not in the drawer's list builder.
+    val attention = AttentionHub.chats.collectAsState(context = Dispatchers.Default)
     fun rememberRemoval(key: String) {
-        state.removed = key to rows.indexOfFirst { it.key == key }
+        state.removed = key to snapshot.rows.index(key)
     }
-    fun openChat(id: String) {
-        closeSearch()
-        onSelectConversation(id)
+    // Keep the callback identities stable when another row changes.
+    val select by rememberUpdatedState(onSelectConversation)
+    val fork by rememberUpdatedState(onForkConversation)
+    val openChat: (String) -> Unit = remember(pane, focus, keyboard) {
+        { id -> closeSearch(); select(id) }
+    }
+    val forkChat: (String) -> Unit = remember(pane, focus, keyboard) {
+        { id -> closeSearch(); fork(id) }
     }
     fun advanced() {
         startSearch()
@@ -316,7 +282,7 @@ internal fun ChatHistoryDrawer(
         }
         val needsArchive = currentTeam == null && currentConversationId in archivedIds
         if (archived != needsArchive) onToggleShowArchived(needsArchive)
-        if (candidates.none { it.id == currentKey } && rows.none { it.key == currentKey }) {
+        if (snapshot.rows.index(currentKey) < 0 && !snapshot.navigation.hasHidden(currentKey)) {
             history.filter = HistoryFilter(source)
         }
         history.jump++
@@ -584,18 +550,18 @@ internal fun ChatHistoryDrawer(
         SearchChatsDialog(
             conversations = candidates, currentConversationId = currentConversationId,
             query = searchQuery, onQuery = state::changeQuery, folders = folders, loadMessages = loadHistoryMessages,
-            onSelectConversation = ::openChat, onDismiss = { showFullSearchDialog = false }
+            onSelectConversation = openChat, onDismiss = { showFullSearchDialog = false }
         )
     }
 
-    val noChats = filtered.isEmpty() && visibleTeamChats.isEmpty() && sideTeamChats.isEmpty()
+    val noChats = count == 0 && ready
+    val showStatusRow = noChats && isOpen
     val waitingForHub = agyEnabled && conversations.isEmpty() && noChats
     val warming = waitingForHub && (systemConnectionState.status == ai.antigem.data.remote.SystemStatus.STARTING ||
         systemConnectionState.status == ai.antigem.data.remote.SystemStatus.ACQUIRING_CSRF ||
         (systemConnectionState.status == ai.antigem.data.remote.SystemStatus.OFFLINE && isInitialGracePeriod))
     val loading = waitingForHub && (!hasReceivedInitialSync || isLoading) && errorMessage.isNullOrBlank()
     val bounce = rememberBouncyLazyScroll(state.list, edgeFeedback = true)
-    val count = filtered.size + visibleTeamChats.size + sideTeamChats.size
     val accounts: (() -> Unit)? = onOpenAccounts ?: if (agyEnabled) ({
         when {
             isAuthBusy -> showSigningInProgressDialog = true
@@ -647,11 +613,9 @@ internal fun ChatHistoryDrawer(
                             onFilter = state::changeFilter, grouped = grouped, archived = archived,
                             onToggleGrouping = {
                                 if (searching) state.groupedOverride = !grouped else onToggleGroupByWorkspace(!grouped)
-                                state.list.requestScrollToItem(0)
                             },
                             onToggleArchive = {
                                 if (searching) state.archiveOverride = !archived else onToggleShowArchived(!archived)
-                                state.list.requestScrollToItem(0)
                             }
                         )
                         if (archived) {
@@ -708,8 +672,12 @@ internal fun ChatHistoryDrawer(
                         val conv = row.chat
                         val selected = currentKey == conv.id
                         val instance = activeInstances.firstOrNull { it.conversationId == conv.id }
-                        val status = attention[conv.id]?.takeIf { it.agent == conv.agent }
-                        val running = (selected && isStreaming) || status?.state == AttentionHub.WORKING ||
+                        val status by remember(attention, conv.id, conv.agent) {
+                            derivedStateOf {
+                                attention.value[conv.id]?.takeIf { it.agent == conv.agent }?.let { it.state to it.isWaiting }
+                            }
+                        }
+                        val running = (selected && isStreaming) || status?.first == AttentionHub.WORKING ||
                             (conv.isRunning && (systemConnectionState.isHubOnline || conv.agent != AgentKind.AGY))
                         val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
                         ChatHistoryItemRow(
@@ -717,12 +685,12 @@ internal fun ChatHistoryDrawer(
                             isJarvis = conv.id in jarvisIds, isSelected = selected, activeInst = instance,
                             project = folders.path(conv), showProject = !grouped && filter.folder == null,
                             running = running,
-                            waiting = (selected && waitingForUser) || status?.isWaiting == true,
-                            failed = status?.state == AttentionHub.FAILED,
+                            waiting = (selected && waitingForUser) || status?.second == true,
+                            failed = status?.first == AttentionHub.FAILED,
                             background = systemConnectionState.isHubOnline && !running &&
                                 (conv.notFullyIdle || conv.hasActivity || instance != null),
-                            onSelectConversation = ::openChat,
-                            onForkConversation = { closeSearch(); onForkConversation(it) },
+                            onSelectConversation = openChat,
+                            onForkConversation = forkChat,
                             onRequestDelete = { conversationToDelete = it },
                             isPinned = conv.id in pinnedIds,
                             onTogglePin = if (topLevel) ({ PinnedChats.setPinned(conv.id, conv.id !in pinnedIds) }) else null,
@@ -732,9 +700,8 @@ internal fun ChatHistoryDrawer(
                     }
                 }
             }
-            if (noChats) item(key = "history_status") {
+            if (showStatusRow) item(key = "history_status") {
                 when {
-                    !isOpen -> Unit
                     warming -> DrawerEngineWarmingUpView()
                     loading -> SidebarChatListSkeleton()
                     conversations.isEmpty() && !errorMessage.isNullOrBlank() -> Column(

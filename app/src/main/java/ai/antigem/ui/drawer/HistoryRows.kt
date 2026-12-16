@@ -25,27 +25,32 @@ private const val PREVIEW = 5
 /** Resolve folders before filtering. A child without a workspace belongs to its parent's folder.
  * A basename is only a label, never the identity of a project. */
 internal class HistoryFolders(chats: List<Conversation>) {
-    private val byId = chats.associateBy { it.id }
-    private val folders = buildMap<String, String> {
+    private val normalized = buildMap<String, String> {
         for (chat in chats) {
             val uri = chat.workspaceUri
-            if (uri.isNotBlank()) {
-                val key = HostFileUri.folderKey(uri)
-                if (key !in this) put(key, HostFileUri.toPath(uri))
-            }
+            if (uri.isNotBlank()) getOrPut(uri) { HostFileUri.folderKey(uri) }
         }
+    }
+    private val folders = buildMap<String, String> {
+        for ((uri, key) in normalized) getOrPut(key) { HostFileUri.toPath(uri) }
     }
     private val names = folders.mapValues { (_, path) -> HostFileUri.name(path).ifBlank { path } }
     private val counts = names.values.groupingBy { it }.eachCount()
     val labels = names.mapValues { (key, name) -> if (counts[name] == 1) name else folders.getValue(key) }
+    val menu = labels.entries.sortedBy { it.value.lowercase() }
 
-    private val keys = chats.associate { chat ->
-        var current = chat
-        var hops = 0
-        while (current.workspaceUri.isBlank() && hops++ < 32) {
-            current = current.parentConversationId?.let(byId::get) ?: break
+    // The folder index can outlive many title and activity updates. Retain paths and IDs only.
+    private val keys = resolveKeys(chats)
+    private fun resolveKeys(chats: List<Conversation>): Map<String, String> {
+        val byId = chats.associateBy { it.id }
+        return chats.associate { chat ->
+            var current = chat
+            var hops = 0
+            while (current.workspaceUri.isBlank() && hops++ < 32) {
+                current = current.parentConversationId?.let(byId::get) ?: break
+            }
+            chat.id to (normalized[current.workspaceUri] ?: NO_FOLDER)
         }
-        chat.id to if (current.workspaceUri.isBlank()) NO_FOLDER else HostFileUri.folderKey(current.workspaceUri)
     }
 
     fun key(chat: Conversation) = keys[chat.id] ?: NO_FOLDER
@@ -78,6 +83,22 @@ internal fun teamRowKey(chat: TeamChat, grouped: Boolean) = when {
     else -> "tc_${chat.id}"
 }
 
+/** Keep only the links needed for navigation after publishing the rows. */
+internal class HistoryNavigation(
+    private val parents: Map<String, String>,
+    private val hidden: Map<String, String>
+) {
+    fun ancestors(id: String): List<String> {
+        var parent = parents[id] ?: return emptyList()
+        val result = linkedSetOf<String>()
+        while (parent != id && result.add(parent)) parent = parents[parent] ?: break
+        return result.toList()
+    }
+
+    fun hiddenGroup(rootId: String) = hidden[rootId]
+    fun hasHidden(id: String?) = id != null && (id in parents || id in hidden)
+}
+
 /** A single order for rendering, jump-to-current, and restoring focus after removal. */
 internal class HistoryTree(
     chats: List<Conversation>,
@@ -85,113 +106,165 @@ internal class HistoryTree(
     private val sideChats: List<TeamChat>,
     private val pinned: Set<String>,
     folders: HistoryFolders,
-    private val grouped: Boolean
+    private val grouped: Boolean,
+    private val days: HistoryDays = HistoryDays()
 ) {
-    private val byId = chats.associateBy { it.id }
-    private val children = chats.groupBy { c -> c.parentConversationId?.takeIf { it != c.id && it in byId } }
-    private val roots = children[null].orEmpty().sortedByDescending { it.id in pinned }
+    private val parents = buildMap<String, String> {
+        if (chats.any { it.parentConversationId != null && it.parentConversationId != it.id }) {
+            val ids = chats.mapTo(HashSet()) { it.id }
+            for (chat in chats) {
+                val parent = chat.parentConversationId ?: continue
+                if (parent != chat.id && parent in ids) put(chat.id, parent)
+            }
+        }
+    }
+    private val children = if (parents.isEmpty()) emptyMap() else chats.groupBy { parents[it.id] }
+    private val roots = if (parents.isEmpty()) chats else children[null].orEmpty()
     private val groups = if (!grouped) emptyMap() else roots.groupBy {
         if (it.id in pinned) PINNED_GROUP else folders.key(it)
     }
-    private val sections = if (grouped) emptyList() else mergedDateSections(roots, teams, pinned)
-
-    fun ancestors(id: String): List<String> {
-        val result = linkedSetOf<String>()
-        var parent = byId[id]?.parentConversationId
-        while (parent != null && parent != id && parent in byId && result.add(parent)) {
-            parent = byId[parent]?.parentConversationId
+    private val hidden = buildMap<String, String> {
+        for ((folder, members) in groups) {
+            for (i in PREVIEW until members.size) put(members[i].id, folder)
         }
-        return result.toList()
     }
 
-    fun hiddenGroup(rootId: String) = groups.entries.firstOrNull { (_, roots) ->
-        roots.indexOfFirst { it.id == rootId } >= PREVIEW
-    }?.key
+    val navigation = HistoryNavigation(parents, hidden)
 
-    fun rows(expandedParents: Set<String>, expandedGroups: Set<String>): List<HistoryRow> = buildList {
+    fun rows(
+        expandedParents: Set<String>,
+        expandedGroups: Set<String>,
+        previous: HistoryRows? = null
+    ): List<HistoryRow> = buildList {
         add(HistoryRow.Controls)
         fun addChat(chat: Conversation, depth: Int = 0) {
             val nested = children[chat.id].orEmpty()
             val expanded = chat.id in expandedParents
-            add(HistoryRow.Session(chat, depth, nested.size, expanded))
+            val old = previous?.get(chat.id) as? HistoryRow.Session
+            add(if (old != null && old.depth == depth && old.children == nested.size &&
+                old.expanded == expanded && old.chat == chat) old
+                else HistoryRow.Session(chat, depth, nested.size, expanded))
             if (expanded) nested.forEach { addChat(it, depth + 1) }
         }
+        fun addTeam(chat: TeamChat) {
+            val old = previous?.get(teamRowKey(chat, grouped)) as? HistoryRow.Team
+            add(if (old != null && old.chat == chat) old else HistoryRow.Team(chat, grouped))
+        }
+        fun addSection(section: DateSection) {
+            add(previous?.get("sec_${section.name}") as? HistoryRow.Date ?: HistoryRow.Date(section))
+        }
         if (!grouped) {
-            sections.forEach { (section, entries) ->
-                add(HistoryRow.Date(section))
-                entries.forEach { entry ->
-                    when (entry) {
-                        is DrawerDateEntry.TeamChatItem -> add(HistoryRow.Team(entry.chat, false))
-                        is DrawerDateEntry.ConvItem -> addChat(entry.conv)
+            // Both sources arrive newest first. Merge once per pin lane, keeping
+            // conversations ahead of Teams for equal timestamps as in the old stable sort.
+            var section: DateSection? = null
+            val sessions = roots.newestFirst { it.updatedAt }
+            val groupsByTime = teams.newestFirst { it.updatedAt }
+            fun merge(pinnedLane: Boolean) {
+                var i = 0
+                var j = 0
+                while (true) {
+                    while (i < sessions.size && (sessions[i].id in pinned) != pinnedLane) i++
+                    while (j < groupsByTime.size && (teamChatPinKey(groupsByTime[j].id) in pinned) != pinnedLane) j++
+                    val chat = sessions.getOrNull(i)
+                    val team = groupsByTime.getOrNull(j)
+                    if (chat == null && team == null) break
+                    val useChat = chat != null && (team == null || chat.updatedAt >= team.updatedAt)
+                    val date = if (pinnedLane) DateSection.PINNED
+                        else days.section(if (useChat) sessions[i].updatedAt else groupsByTime[j].updatedAt)
+                    if (section != date) {
+                        addSection(date)
+                        section = date
                     }
+                    if (useChat) addChat(sessions[i++]) else addTeam(groupsByTime[j++])
                 }
             }
+            if (pinned.isNotEmpty()) merge(true)
+            merge(false)
         } else {
             fun addGroup(key: String, members: List<Conversation>) {
-                val group = HistoryRow.Workspace(key, members.size, key in expandedGroups)
+                val old = previous?.get("hdr_$key") as? HistoryRow.Workspace
+                val expanded = key in expandedGroups
+                val group = if (old != null && old.count == members.size && old.expanded == expanded) old
+                    else HistoryRow.Workspace(key, members.size, expanded)
                 add(group)
-                (if (group.expanded) members else members.take(PREVIEW)).forEach { addChat(it) }
-                if (group.expandable) add(HistoryRow.More(group))
+                val limit = if (expanded) members.size else minOf(PREVIEW, members.size)
+                for (i in 0 until limit) addChat(members[i])
+                if (group.expandable) {
+                    val more = previous?.get("more_$key") as? HistoryRow.More
+                    add(if (more != null && more.group === group) more else HistoryRow.More(group))
+                }
             }
             groups[PINNED_GROUP]?.let { addGroup(PINNED_GROUP, it) }
             if (teams.isNotEmpty()) {
                 add(HistoryRow.Teams)
-                teams.forEach { add(HistoryRow.Team(it, true)) }
+                val (pinnedTeams, others) = teams.partition { teamChatPinKey(it.id) in pinned }
+                pinnedTeams.forEach(::addTeam)
+                others.forEach(::addTeam)
             }
             groups.forEach { (key, members) -> if (key != PINNED_GROUP) addGroup(key, members) }
         }
         if (sideChats.isNotEmpty()) {
             add(HistoryRow.SideChats)
-            sideChats.forEach { add(HistoryRow.Team(it, grouped)) }
+            sideChats.forEach(::addTeam)
         }
     }
 }
 
-private sealed interface DrawerDateEntry {
-    val updatedAt: Long
-    val pinKey: String
-    data class ConvItem(val conv: Conversation) : DrawerDateEntry {
-        override val updatedAt get() = conv.updatedAt
-        override val pinKey get() = conv.id
+/** A snapshot index for jump, removal and row reuse. Never mutate a list being
+ * measured by Compose, including when a newer snapshot is cancelled. */
+internal class HistoryRows(
+    val items: List<HistoryRow>,
+    private val positions: Map<String, Int> = HashMap<String, Int>(items.size).apply {
+        items.forEachIndexed { index, row -> put(row.key, index) }
     }
-    data class TeamChatItem(val chat: ai.antigem.data.teams.TeamChat) : DrawerDateEntry {
-        override val updatedAt get() = chat.updatedAt
-        override val pinKey get() = teamChatPinKey(chat.id)
-    }
-}
+) {
+    fun index(key: String?) = if (key == null) -1 else positions[key] ?: -1
+    operator fun get(key: String) = positions[key]?.let(items::get)
 
-private fun mergedDateSections(
-    chats: List<Conversation>,
-    teamChats: List<ai.antigem.data.teams.TeamChat>,
-    pinnedIds: Set<String>
-): List<Pair<DateSection, List<DrawerDateEntry>>> {
-    val cal = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val today = cal.timeInMillis
-    cal.add(Calendar.DAY_OF_YEAR, -1)
-    val yesterday = cal.timeInMillis
-    cal.add(Calendar.DAY_OF_YEAR, -6)
-    val week = cal.timeInMillis
-    cal.add(Calendar.DAY_OF_YEAR, -23)
-    val month = cal.timeInMillis
-
-    val all = (chats.map { DrawerDateEntry.ConvItem(it) } + teamChats.map { DrawerDateEntry.TeamChatItem(it) })
-        .sortedWith(compareByDescending<DrawerDateEntry> { it.pinKey in pinnedIds }.thenByDescending { it.updatedAt })
-    val bySection = all.groupBy { e ->
-        val t = e.updatedAt
-        when {
-            e.pinKey in pinnedIds -> DateSection.PINNED
-            t >= today -> DateSection.TODAY
-            t >= yesterday -> DateSection.YESTERDAY
-            t >= week -> DateSection.WEEK
-            t >= month -> DateSection.MONTH
-            else -> DateSection.OLDER
+    fun replaceChats(changes: List<Conversation>): HistoryRows {
+        var copy: MutableList<HistoryRow>? = null
+        for (chat in changes) {
+            val index = positions[chat.id] ?: continue
+            val old = items[index] as? HistoryRow.Session ?: continue
+            if (copy == null) copy = items.toMutableList()
+            copy[index] = HistoryRow.Session(chat, old.depth, old.children, old.expanded)
         }
+        return if (copy == null) this else HistoryRows(copy, positions)
     }
-    return DateSection.entries.mapNotNull { section -> bySection[section]?.let { section to it } }
 }
 
+internal inline fun <T> List<T>.newestFirst(crossinline time: (T) -> Long): List<T> {
+    for (index in 1 until size) {
+        if (time(this[index - 1]) < time(this[index])) return sortedByDescending { time(it) }
+    }
+    return this
+}
+
+internal class HistoryDays(now: Calendar = Calendar.getInstance()) {
+    val today: Long
+    private val yesterday: Long
+    private val week: Long
+    private val month: Long
+    init {
+        val cal = now.clone() as Calendar
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        today = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, -1)
+        yesterday = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, -6)
+        week = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, -23)
+        month = cal.timeInMillis
+    }
+
+    fun section(time: Long) = when {
+        time >= today -> DateSection.TODAY
+        time >= yesterday -> DateSection.YESTERDAY
+        time >= week -> DateSection.WEEK
+        time >= month -> DateSection.MONTH
+        else -> DateSection.OLDER
+    }
+}

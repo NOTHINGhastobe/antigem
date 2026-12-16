@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Retest model search selection and the basic header on an updated AntiGem Dev build.** See the last checklist and [physical results](07-verification.md#results--2026-12-16). Phase 7 remains open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Retest opening and updating large histories.** See the last checklist and [earlier physical results](07-verification.md#results--2026-12-16). The stationary Settings transition, neutral Play check and Phase 7 remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -11,9 +11,9 @@
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
 | [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details, reader and work controls exercised on API 36. Longer cases pending |
-| [5 · Composer and footer](05-composer.md) | Awaiting retest | Selection fix uncompiled. Slow loading unconfirmed |
-| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Search focus and settled list positions passed on API 36. Motion and floating chat pending |
-| [7 · Verification](07-verification.md) | Awaiting retest | Two physical findings fixed in source, pending a new build |
+| [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
+| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Large history updates and stationary Settings transition uncompiled |
+| [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 
 ## Phase log
 
@@ -503,6 +503,59 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 3. On a chat slow enough to show shimmer, watch the editor rim until the reply appears. Check for any brief pale flash.
 
 **User result** — Awaiting retest. Keep the remaining physical and automation cases open.
+
+### 2026-12-16 · Phase 6 sidebar to Settings
+
+- **Feedback.** The user reinstalled and reported the previous update working, without individual results for each Phase 7 case. The Settings gear felt disjointed. The previous handler launched an independent Material drawer close at the same time as the full-screen slide and fade.
+- **Change.** In `ChatScreen.kt` and `HistorySettingsTransition.kt`, the sidebar gear keeps the drawer open. The whole page moves toward the start at one quarter the incoming Settings displacement. The page stays opaque, with chat glass retained until covered. The covered drawer stops drawing and cannot receive taps or accessibility navigation. Back at the root or Done reverses the slide to the same history. Other Settings entry points, Settings subpages and immediate conversation selection retain their previous transitions.
+- **Attribution.** Adapted 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/pane/ConversationPaneChrome.kt`, `ui/app/AgentAppShell.kt` and `ui/app/AgentAppRoot.kt` (`pushRoute` and `RootOpaqueSlideTransition`). AntiGem uses its existing 320/280 ms timings and a shared Compose transition with mirrored RTL motion over the Material drawer.
+- **Verification pending.** Added a case in `HistoryOverlayTest.kt` for open history, scroll retention and interrupted motion. Source work only. No builds, tests, ADB commands, installs or other verification commands for this change.
+
+**Phone retest**
+
+1. Filter history and scroll down. Tap the gear. Settings should enter in sync with the drawer moving slightly aside, with no flash of the chat.
+2. Open Appearance. Back should return to Settings, then to the same open history with the same filter and scroll position. Try Done from a subpage and Back during opening.
+3. Select a chat. The drawer should still disappear immediately. Reopen and dismiss it normally by swipe or Back.
+
+**User result** — Awaiting retest.
+
+### 2026-12-16 · Phase 4 neutral read-aloud action
+
+- In `ReadAloudUi.kt`, removed the tinted disc and matched idle Play to Copy. Kept the 18 dp play glyph, touch target and active controls. This follows the idle and active tint distinction in Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/SpeechControls.kt` and `ui/components/chat/ChatMessageItem.kt`.
+- Source change only. No verification commands. Awaiting phone feedback.
+1. In light and dark mode, check that Play is neutral beside Copy. Start and stop playback. The active controls should retain their accent and return to neutral when stopped.
+
+### 2026-12-16 · Phase 6 stationary drawer under Settings
+
+- **Feedback.** The user reported more lag and requested that only Settings move. This supersedes the earlier quarter-width drawer motion.
+- **Change.** Removed the drawer translation layer in `HistorySettingsTransition.kt` and `ChatScreen.kt`. Keep the open drawer in place while the opaque Settings page enters and leaves. Covered history skips drawing. The Material drawer still owns ordinary swipes and the existing chat-selection shortcut still closes immediately.
+- **Opening work.** The previous Settings animation was idle on ordinary drawer opens. Separately, `ChatHistoryDrawer.kt` rebuilt the tree and rows on every visibility change. Reuse them for unchanged data, filters, pins, grouping and local date. `HistoryRows.kt` shares the local midnight calculation so reopening on a new day refreshes the headings. The impact on frame times remains unmeasured.
+- **Reference.** Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/app/AgentAppRoot.kt`. Keep Eta’s open history state and opaque foreground slide, omitting movement of the underlying page.
+- **Verification pending.** Updated `HistoryOverlayTest.kt` to check a fixed drawer during entry, interruption and return. No build, tests, ADB or other verification commands.
+
+**Phone retest**
+
+1. Open and close history several times by button and swipe. Compare the first open with later opens.
+2. Scroll partway, tap the gear and use Back or Done. Only Settings should move. Check that the same rows remain in place, including when pressing Back during entry.
+
+**User result** — Awaiting retest.
+
+### 2026-12-16 · Phase 6 large history performance
+
+- **Request.** Reduce lag opening the drawer and avoid sorting or replacing every session row for one changed conversation. Leave Material gestures, solid history, instant selection and the stationary drawer under Settings in place.
+- **Sources.** `ChatViewModel.kt` and `ConversationOrder.kt` merge up to six agents on a background dispatcher. Equal timestamps retain provider order, the newest copy of a duplicate ID wins and an out-of-order provider is sorted independently. `ChatScreen.kt` prepares Claude descendants only for the Claude controls. `TeamCore.kt` and `TeamsDb.kt` share a background query for chats and unread counts using the existing line index. No schema changes.
+- **Rows.** `HistorySnapshot.kt`, `HistoryRows.kt`, `HistoryListState.kt` and `ChatHistoryDrawer.kt` prepare the list while closed. A newer request cancels publication of an older result. Normal and search views keep separate snapshots and scroll offsets. Unchanged ordering permits replacing individual session slots with the same key index. New order, membership, pins, filters and expansion can rebuild the index in the background while reusing unchanged session objects. Full provider lists still require a linear scan. Visible rows read their own status. `ChatHistoryFilters.kt` uses prepared project labels. `HistorySearchDialog.kt` filters on a worker and uses lazy project chips. Transcript reads still require explicit activation.
+- **Reference.** Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/pane/ConversationPanePanel.kt`, on 2026-12-16. The keyed history, grouping and retained scroll state correspond to Eta’s pane. The cross-agent merge, archive inheritance, Teams read and reusable rows are AntiGem implementations.
+- **Verification pending.** Added `HistorySnapshotTest.kt` for up to 10,000 synthetic conversations, merges, row identity, filtering, pins, deletion, nested archives, Teams and midnight. Updated `HistoryPaneTest.kt`, `HistoryOverlayTest.kt` and `ChatMenuTest.kt` including a 1,000-chat closed-drawer update. `TeamChatListTest.kt` compares the batch query with the existing single-chat counts in a disposable database. No builds, tests, ADB, installs or verification commands. Earlier frame histograms predate this change. Initial population, low-memory behavior and speedup remain unmeasured.
+
+**Phone retest**
+
+1. Open a long history by button and by swipe. Compare first open after startup and repeated opens. Scroll down, close, then reopen. The visible chats should stay in place.
+2. While another chat updates, open history and scroll. Check the running indicator, order and a pinned row. Toggle grouping, expand a parent, then jump to the current chat. It should reveal the right session.
+3. Type and clear a search quickly. Try an agent, project, archive and Advanced Search. Check that the final query wins and closing Search restores the original list. Check Teams unread badges when available.
+4. Open Settings and return. The drawer should stay put. Selecting a conversation should dismiss it immediately.
+
+**User result** — Awaiting retest. Repeat the Phase 7 drawer and fling workloads on an updated build before claiming a speedup.
 
 ### Entry template
 

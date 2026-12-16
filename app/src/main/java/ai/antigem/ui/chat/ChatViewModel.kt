@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -1238,17 +1239,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val _conversations = store.conversations
+    // Share the ViewModel lifetime, but also keep StateFlow's list equality
+    // checks off Main when a provider republishes a large history.
+    private val historyScope = viewModelScope + Dispatchers.Default
     /** Every conversation of the enabled agents, Jarvis' own chats included. */
     val allConversations: StateFlow<List<Conversation>> = combine(_conversations, claudeBackend.conversations, openCodeBackend.conversations, combine(codexBackend.conversations, localBackend.conversations, dshBackend.conversations) { x, l, d -> Triple(x, l, d) }, enabledAgents) { agy, claude, openCode, codexLocalDsh, enabled ->
         val (codex, local, dsh) = codexLocalDsh
         // a disabled agent's chats stay on disk but are not listed
-        ((if (AgentKind.AGY in enabled) agy else emptyList()) + (if (AgentKind.CLAUDE in enabled) claude else emptyList()) +
-            (if (AgentKind.OPENCODE in enabled) openCode else emptyList()) + (if (AgentKind.CODEX in enabled) codex else emptyList()) +
-            (if (AgentKind.LOCAL in enabled) local else emptyList()) + (if (AgentKind.DSH in enabled) dsh else emptyList()))
-            .sortedByDescending { it.updatedAt }
-            // one row per id: the sidebar keys its rows by id and Compose crashes on a repeated key (the newest copy stays)
-            .distinctBy { it.id }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        mergeAgentConversations(buildList {
+            if (AgentKind.AGY in enabled) add(agy)
+            if (AgentKind.CLAUDE in enabled) add(claude)
+            if (AgentKind.OPENCODE in enabled) add(openCode)
+            if (AgentKind.CODEX in enabled) add(codex)
+            if (AgentKind.LOCAL in enabled) add(local)
+            if (AgentKind.DSH in enabled) add(dsh)
+        })
+    }.stateIn(historyScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Sidebar list: every agent's conversations together, newest first. Jarvis' chats are listed under Jarvis; they also
@@ -1267,14 +1273,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             inAll == "text" -> all.filter { it.id !in jarvisIds || it.id in managers.keys }
             else -> all.filter { it.id !in jarvisIds }
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.stateIn(historyScope, SharingStarted.Eagerly, emptyList())
 
     /** The Jarvis filter in the sidebar: the chats Jarvis opened. */
     val jarvisConversations: StateFlow<List<Conversation>> = combine(
         allConversations, ai.antigem.data.jarvis.JarvisPreferences.chatIds, ai.antigem.data.jarvis.JarvisPreferences.enabled.state
     ) { all, jarvisIds, jarvisOn ->
         if (!jarvisOn) emptyList() else all.filter { it.id in jarvisIds }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }.stateIn(historyScope, SharingStarted.Eagerly, emptyList())
 
     private val _currentConversation = store.currentConversation
     val currentConversation: StateFlow<Conversation?> = _currentConversation.asStateFlow()

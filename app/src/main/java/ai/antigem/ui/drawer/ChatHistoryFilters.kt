@@ -107,7 +107,7 @@ internal fun ChatHistoryFilters(
                         select(NO_FOLDER)
                     }
                 }
-                folders.labels.entries.sortedBy { it.value.lowercase() }.forEach { (key, name) ->
+                folders.menu.forEach { (key, name) ->
                     ChatMenuRow(name, active = filter.folder == key) { select(key) }
                 }
             }

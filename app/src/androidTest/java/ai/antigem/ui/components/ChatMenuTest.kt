@@ -156,10 +156,16 @@ class ChatMenuTest {
                 }
             }
         }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(L.common.allProjects).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(L.drawer.chatHistoryDrawer.allChats).performClick()
         compose.onNodeWithText(L.common.codex).performClick()
         compose.onNodeWithText(L.common.allProjects).performClick()
         compose.onNodeWithText("one").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Blue").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("Green").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("Red").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Red").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Blue").assertDoesNotExist()
         compose.onNodeWithText("Green").assertDoesNotExist()
@@ -186,6 +192,7 @@ class ChatMenuTest {
                 }
             }
         }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(chat.title).fetchSemanticsNodes().isNotEmpty() }
         val trigger = compose.onNodeWithText(chat.title).performScrollTo().assertIsDisplayed()
         val row = trigger.fetchSemanticsNode().boundsInRoot
         trigger.performTouchInput { longClick() }

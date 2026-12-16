@@ -11,6 +11,7 @@ internal class HistoryListState(
     val list: LazyListState,
     initialFilter: HistoryFilter = HistoryFilter()
 ) {
+    var snapshot by mutableStateOf<HistorySnapshot?>(null)
     var filter by mutableStateOf(initialFilter)
     var parents by mutableStateOf(emptySet<String>())
     var groups by mutableStateOf(emptySet<String>())
@@ -33,18 +34,17 @@ internal class HistoryListState(
     fun search() = HistoryListState(
         LazyListState(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset), filter
     ).also {
+        it.snapshot = snapshot
         it.parents = parents
         it.groups = groups
     }
 
     fun changeFilter(value: HistoryFilter) {
         filter = value
-        list.requestScrollToItem(0)
     }
 
     fun changeQuery(value: String) {
         query = value
-        list.requestScrollToItem(0)
     }
 }
 
@@ -53,26 +53,29 @@ internal fun HistoryListEffects(
     active: Boolean,
     searching: Boolean,
     state: HistoryListState,
-    tree: HistoryTree,
-    rows: List<HistoryRow>,
+    snapshot: HistorySnapshot,
+    ready: Boolean,
     currentKey: String?,
     currentParents: List<String>
 ) {
     val list = state.list
     // Do not chase the active chat on every title, run-state or order refresh.
     val root = currentParents.lastOrNull() ?: currentKey
-    val group = remember(tree, root) { root?.let(tree::hiddenGroup) }
-    val target = remember(rows, currentKey) { rows.indexOfFirst { it.key == currentKey } }
+    val rows = snapshot.rows.items
+    val group = root?.let(snapshot.navigation::hiddenGroup)
+    val target = snapshot.rows.index(currentKey)
     val removal = state.removed
-    val gone = removal != null && rows.none { it.key == removal.first }
-    LaunchedEffect(active, state, currentKey, currentParents, group, state.jump) {
-        if (active && !searching && currentKey != null) {
+    val gone = removal != null && snapshot.rows.index(removal.first) < 0
+    // Prepare a newly selected chat while the sheet is still offscreen. Reopening
+    // an unchanged selection must not move a list the user has scrolled by hand.
+    LaunchedEffect(ready, state, currentKey, currentParents, group, state.jump) {
+        if (ready && !searching && currentKey != null && (state.lastTarget != currentKey || state.jump != 0)) {
             state.parents += currentParents
             if (group != null) state.groups += group
         }
     }
-    LaunchedEffect(active, state, currentKey, target, state.jump) {
-        if (!active || searching || gone) return@LaunchedEffect
+    LaunchedEffect(ready, state, currentKey, target, state.jump, gone) {
+        if (!ready || searching || gone) return@LaunchedEffect
         if (currentKey == null) {
             if (state.lastTarget != null) list.scrollToItem(0)
             state.lastTarget = null
@@ -91,10 +94,16 @@ internal fun HistoryListEffects(
         state.lastTarget = currentKey
         state.jump = 0
     }
-    LaunchedEffect(active, state, removal, gone) {
-        if (!active || !gone || removal == null) return@LaunchedEffect
-        val nearest = rows.indices.filter { rows[it] is HistoryRow.Session || rows[it] is HistoryRow.Team }
-            .minByOrNull { kotlin.math.abs(it - removal.second) }
+    LaunchedEffect(active, ready, state, removal, gone) {
+        if (!active || !ready || !gone || removal == null) return@LaunchedEffect
+        val origin = removal.second.coerceIn(0, rows.lastIndex)
+        fun isChat(i: Int) = rows.getOrNull(i) is HistoryRow.Session || rows.getOrNull(i) is HistoryRow.Team
+        var nearest: Int? = null
+        for (delta in rows.indices) {
+            if (isChat(origin - delta)) nearest = origin - delta
+            else if (isChat(origin + delta)) nearest = origin + delta
+            if (nearest != null) break
+        }
         state.removed = null
         if (nearest != null) {
             state.focusKey = rows[nearest].key

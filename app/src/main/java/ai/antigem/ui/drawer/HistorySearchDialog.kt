@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,10 @@ private class MessageScan(val chats: List<Conversation>) {
     val running get() = !stopped && read < chats.size
 }
 
+private class SearchScope(
+    val days: Int, val folder: String?, val workspaces: List<String>, val candidates: List<Conversation>
+)
+
 @Composable
 internal fun SearchChatsDialog(
     conversations: List<Conversation>,
@@ -57,15 +62,23 @@ internal fun SearchChatsDialog(
 ) {
     var days by remember { mutableIntStateOf(0) }
     var project by remember { mutableStateOf<String?>(null) }
-    val workspaces = remember(conversations, folders) {
-        conversations.map(folders::key).distinct().filter { it != NO_FOLDER }
-    }
-    val candidates = remember(conversations, days, project, folders) {
-        val now = System.currentTimeMillis()
-        conversations.filter {
-            (days == 0 || now - it.updatedAt < days * 86_400_000L) && (project == null || folders.key(it) == project)
+    val period = days
+    val folder = project
+    val scope by produceState<SearchScope?>(null, HistoryRef(conversations), period, folder, folders) {
+        value = withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis()
+            val paths = linkedSetOf<String>()
+            val selected = conversations.filter { chat ->
+                val path = folders.key(chat)
+                if (path != NO_FOLDER) paths.add(path)
+                (period == 0 || now - chat.updatedAt < period * 86_400_000L) && (folder == null || path == folder)
+            }
+            SearchScope(period, folder, paths.toList(), selected)
         }
     }
+    val workspaces = scope?.workspaces.orEmpty()
+    val currentScope = scope?.takeIf { it.days == period && it.folder == folder }
+    val candidates = currentScope?.candidates.orEmpty()
     val term = query.trim()
     var scan by remember(term, days, project) { mutableStateOf<MessageScan?>(null) }
     val job = scan
@@ -87,15 +100,22 @@ internal fun SearchChatsDialog(
             job.read++
         }
     }
-    val results = remember(candidates, term, job) {
-        derivedStateOf {
+    // toMap snapshots the persistent backing map without copying each snippet.
+    val hits = job?.snippets?.toMap().orEmpty()
+    var matches by remember(term, period, folder) {
+        mutableStateOf<List<Conversation>?>(null, referentialEqualityPolicy())
+    }
+    LaunchedEffect(currentScope, term, period, folder, job, hits.size) {
+        if (currentScope == null) return@LaunchedEffect
+        matches = withContext(Dispatchers.Default) {
             candidates.filter { chat ->
                 term.isEmpty() || chat.title.contains(term, true) || chat.subagentRole?.contains(term, true) == true ||
                     chat.summary?.contains(term, true) == true || chat.modelId.contains(term, true) ||
-                    job?.snippets?.containsKey(chat.id) == true
+                    chat.id in hits
             }
         }
-    }.value
+    }
+    val results = matches.orEmpty()
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -127,12 +147,14 @@ internal fun SearchChatsDialog(
                                 }
                             }
                             if (workspaces.isNotEmpty()) {
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilterChip(selected = project == null, onClick = { project = null },
-                                        label = { Text(L.common.allProjects) })
-                                    workspaces.forEach { folder ->
-                                        FilterChip(selected = project == folder, onClick = { project = folder },
-                                            label = { Text(folders.labels[folder] ?: folder) })
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    item {
+                                        FilterChip(selected = project == null, onClick = { project = null },
+                                            label = { Text(L.common.allProjects) })
+                                    }
+                                    items(workspaces, key = { it }) { path ->
+                                        FilterChip(selected = project == path, onClick = { project = path },
+                                            label = { Text(folders.labels[path] ?: path) })
                                     }
                                 }
                             }
@@ -152,9 +174,9 @@ internal fun SearchChatsDialog(
                                     Text(L.drawer.chatHistoryDrawer.unavailableChats(job.unavailable), style = ChatType.subtitle, color = colors.error)
                                 }
                             }
-                            Text(L.drawer.chatHistoryDrawer.chatsFound(results.size), Modifier.padding(vertical = 8.dp),
-                                style = ChatType.section, color = colors.onSurfaceVariant)
-                            if (results.isEmpty() && job?.running != true) {
+                            if (matches != null) Text(L.drawer.chatHistoryDrawer.chatsFound(results.size),
+                                Modifier.padding(vertical = 8.dp), style = ChatType.section, color = colors.onSurfaceVariant)
+                            if (matches != null && results.isEmpty() && job?.running != true) {
                                 Text(if (term.isBlank()) L.drawer.chatHistoryDrawer.noChatsInThisCategory
                                     else L.drawer.chatHistoryDrawer.noChatsMatchQueryTryDifferent(term))
                             }
