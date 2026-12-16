@@ -5,7 +5,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.More
-import ai.antigem.theme.chatPartBackground
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import ai.antigem.ui.components.bouncyVerticalScroll
@@ -22,7 +21,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
@@ -39,7 +37,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -56,7 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -66,9 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.AgentKind
-import ai.antigem.domain.model.ModelQuota
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.theme.*
@@ -114,1154 +108,13 @@ import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
-import ai.antigem.ui.components.talkBackFocusMark
-
-/**
- * The Settings pages. A new entry is found by Settings search on its own (title and subtitle). A new ROW on any page is
- * found only when tagged where it is written: `SearchableSetting(SettingsSection.X, L.a.b.title, hint = …) { Row(…) }` or
- * `Modifier.searchableSetting(…)` (see ui/settings/search/SettingsSearchApi.kt and the top of AGENTS.md).
- */
-enum class SettingsSection(private val titleText: () -> String, private val subtitleText: () -> String) {
-    MAIN({ L.settings.dialog.settingsPreferences }, { L.settings.dialog.configureYourAntigemExperience }),
-    THEMES({ L.common.themes }, { L.settings.dialog.lightAndDarkModeAndThe }),
-    LANGUAGE({ L.common.language }, { L.settings.dialog.theAppsLanguageYourOwnTranslations }),
-    /** The texts of one language (which one: the dialog's languageTextsId). */
-    LANGUAGE_TEXTS({ L.settings.dialog.languageTexts }, { L.settings.dialog.everyTextOfTheAppWith }),
-    APPEARANCE({ L.settings.dialog.appearance }, { L.settings.dialog.appearanceSubtitle }),
-    FLOATING_PILLS({ L.settings.dialog.navigationPills }, { L.settings.dialog.navigationPillsSubtitle }),
-    PETS({ L.pets.settings.title }, { L.pets.settings.subtitle }),
-    /** One pet's page (which one: the dialog's petEditId). */
-    PET_EDIT({ L.pets.settings.editTitle }, { L.pets.settings.editSubtitle }),
-    /** Settings → Pets → Pet Store: pets published on GitHub. */
-    PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
-    HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
-    FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
-    STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
-    SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
-    CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
-    WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
-    SLASH_COMMANDS({ L.settings.dialog.slashCommands }, { L.settings.dialog.yourOwnCommandsAndWhatThey }),
-    MCP({ L.settings.dialog.mcpServers }, { L.settings.dialog.modelContextProtocolToolsIntegrations }),
-    SKILLS_PLUGINS({ L.settings.dialog.skillsPlugins }, { L.settings.dialog.agentCapabilitiesGooglePluginsAnd }),
-    TERMINAL({ L.common.terminal }, { L.settings.dialog.fontCursorAndColorsAndSsh }),
-    UBUNTU_CHROOT({ L.common.ubuntuChroot }, { L.settings.dialog.statusMountsSharedFoldersStoragePackages }),
-    /** Not a page: shown in place of a Termux-only page while the Ubuntu chroot is the phone's runtime. */
-    TERMUX_ONLY({ L.settings.dialog.termuxOnly }, { L.settings.dialog.worksWithTheTermuxEnvironment }),
-    BACKUPS({ L.settings.dialog.backupsRestore }, { L.settings.dialog.backUpTheLinuxEnvironmentAgent }),
-    DATA_PROTECTION({ L.settings.dialog.dataLossProtection }, { L.settings.dialog.uninstallShieldAppInfoClearData }),
-    PROJECT_CHECKPOINTS({ L.settings.dialog.projectCheckpoints }, { L.settings.dialog.goBackToBeforeAnyChat }),
-    COMMANDS({ L.settings.dialog.commandsPermissions }, { L.settings.dialog.autoRunPolicySandboxModeAnd }),
-    ANTIGRAVITY({ L.common.antigravity }, { L.settings.dialog.accountCliMcpServersSkillsPlugins }),
-    AGY_CLI({ L.common.accountCli }, { L.settings.dialog.googleSignInAgyVersionAnd }),
-    AGY_CLOUD({ L.settings.dialog.cloudAgents }, { L.settings.dialog.antigravityChatsOnAGoogleCloud }),
-    AGY_VOICE({ L.settings.dialog.voiceCalls }, { L.settings.dialog.theVoiceCallTileAndShortcut }),
-    CLAUDE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
-    /** One Claude Code page (which one: the dialog's claudePage); not a page of its own for Jarvis. */
-    CLAUDE_PAGE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
-    OPENCODE({ "OpenCode" }, { L.settings.dialog.cliProvidersCustomOpenaiCompatible }),
-    /** One OpenCode page (which one: the dialog's openCodePage). */
-    OPENCODE_PAGE({ "OpenCode" }, { L.settings.dialog.cliProvidersEndpointsMcpApprovals }),
-    CODEX({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
-    /** One Codex page (which one: the dialog's codexPage). */
-    CODEX_PAGE({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
-    LOCAL({ L.common.onDevice }, { L.settings.dialog.modelsOnThisPhonesGpuChat }),
-    DSH({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
-    /** One DeepSeek Harness page (which one: the dialog's dshPage). */
-    DSH_PAGE({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
-    AGENTS({ L.settings.dialog.agents }, { L.settings.dialog.runAntigravityClaudeCodeOpencodeCodex }),
-    GLOBAL_CONTEXT({ L.settings.dialog.globalContext }, { L.settings.dialog.whatEveryChatIsToldAbout }),
-    MESSAGE_QUEUE({ L.queue.title }, { L.queue.subtitle }),
-    AGENT_MEMORY({ L.settings.dialog.agentMemoryHistory }, { L.settings.dialog.memoriesEveryAgentKeepsAcrossChats }),
-    AGENT_HISTORY({ L.settings.dialog.savedChats }, { L.settings.dialog.theChatHistoryTheAgentsCan }),
-    EGM({ L.settings.dialog.egmElephantGoldfish }, { L.settings.dialog.planADesignAndHaveFresh }),
-    TEAMS({ L.common.teams }, { L.settings.dialog.aiMembersAndTeamsNotificationsQuiet }),
-    JARVIS({ L.common.jarvis }, { L.settings.dialog.handsFreeVoiceControlOfThe }),
-    JARVIS_AGENT({ L.settings.dialog.jarvisAgent }, { L.settings.dialog.whichAgentAndModelJarvisTalks }),
-    JARVIS_PERSONALITY({ L.settings.dialog.jarvisPersonalityYou }, { L.settings.dialog.howJarvisSpeaksAndWhatIt }),
-    JARVIS_SETUP({ L.settings.dialog.jarvisSetup }, { L.settings.dialog.theJarvisMcpServerPermissionsAnd }),
-    JARVIS_WAKE({ L.settings.dialog.jarvisWakingJarvis }, { L.settings.dialog.buttonWakePhraseHandsFreeMode }),
-    JARVIS_LISTEN({ L.settings.dialog.jarvisListeningSending }, { L.settings.dialog.whenYourWordsAreSentSend }),
-    JARVIS_VOICE({ L.settings.dialog.jarvisVoiceOutput }, { L.settings.dialog.jarvisVoiceSpeedPitchAndQuiet }),
-    JARVIS_TASKS({ L.settings.dialog.jarvisManagerTasks }, { L.settings.dialog.whatJarvisTellsYouAboutTasks }),
-    JARVIS_APPROVALS({ L.settings.dialog.jarvisApprovals }, { L.settings.dialog.approvalsByVoiceAndAppSetting }),
-    JARVIS_SCREEN({ L.settings.dialog.jarvisScreenLook }, { L.settings.dialog.screenOnTheOrbAndWhat }),
-    JARVIS_CHAT({ L.settings.dialog.jarvisJarvisChat }, { L.settings.dialog.liveContextFreshChatsAndJarvis }),
-    DIAGNOSTICS({ L.settings.dialog.diagnosticsPerformance }, { L.settings.dialog.liveNetworkConnectionsActiveStreams }),
-    UTILITIES({ L.settings.dialog.utilities }, { L.settings.dialog.handyDeviceTools }),
-    GITHUB({ "GitHub" }, { L.settings.dialog.signInWithTheGithubCli }),
-    ADB_CONNECT({ L.settings.dialog.adbConnect }, { L.settings.dialog.shellAccessToThisPhoneThrough }),
-    ANDROID_AUTOMATION({ L.settings.dialog.androidAutomation }, { L.settings.dialog.letAiAgentsSeeAndControl }),
-    NETWORK_INTERCEPTOR({ L.settings.dialog.networkInterceptor }, { L.settings.dialog.networkInterceptorSubtitle }),
-    REA({ L.settings.dialog.reaReverseEngineering }, { L.settings.dialog.letAgentsAnalyzeApksFlutterReact }),
-    REA_GROUPS({ L.settings.dialog.reaToolGroups }, { L.settings.dialog.whichReaToolsEachReaMcp }),
-    ANDROID_DEV({ L.settings.dialog.androidDevelopment }, { L.settings.dialog.buildKotlinComposeFlutterAndReact }),
-    TERMUX_SUPPORT({ L.settings.dialog.termuxSupport }, { L.settings.dialog.termuxApiAndTheX11Desktop }),
-    TERMUX_API({ "Termux:API" }, { L.settings.dialog.howTermuxApiCommandsAreHandled }),
-    X11_DESKTOP({ L.settings.dialog.x11Desktop }, { L.settings.dialog.linuxDesktopAppsWithTermuxX11 }),
-    UPDATES({ L.settings.dialog.updates }, { L.settings.dialog.betaUpdatesAndHowOftenAntigem }),
-    /** Unlocked by tapping the version in About 7 times (ai.antigem.data.debug.DeveloperOptions). */
-    DEVELOPER({ L.settings.developer.title }, { L.settings.developer.subtitle }),
-    DEV_LOGS({ L.settings.developer.logsTitle }, { L.settings.developer.logsSubtitle }),
-    DEV_RUNTIME({ L.settings.developer.runtimeTitle }, { L.settings.developer.runtimeSubtitle }),
-    TROUBLESHOOT({ L.settings.dialog.troubleshoot }, { L.settings.dialog.troubleshootSubtitle }),
-    DONATE({ L.settings.dialog.donate }, { L.settings.dialog.donateSubtitle }),
-    CHANGELOG({ L.settings.dialog.whatsNew }, { L.settings.dialog.everyAntigemVersionAndWhatChanged }),
-    ABOUT({ L.settings.dialog.aboutInfo }, { L.settings.dialog.appVersionPackageDetailsAndBridge });
-    val title: String get() = titleText()
-    val subtitle: String get() = subtitleText()
-
-    /** The Jarvis section this page shows (Settings → Jarvis → …), or null. */
-    val jarvisPage: ai.antigem.ui.jarvis.JarvisSettingsPage? get() = when (this) {
-        JARVIS_AGENT -> ai.antigem.ui.jarvis.JarvisSettingsPage.AGENT
-        JARVIS_PERSONALITY -> ai.antigem.ui.jarvis.JarvisSettingsPage.PERSONALITY
-        JARVIS_SETUP -> ai.antigem.ui.jarvis.JarvisSettingsPage.SETUP
-        JARVIS_WAKE -> ai.antigem.ui.jarvis.JarvisSettingsPage.WAKE
-        JARVIS_LISTEN -> ai.antigem.ui.jarvis.JarvisSettingsPage.LISTEN
-        JARVIS_VOICE -> ai.antigem.ui.jarvis.JarvisSettingsPage.VOICE
-        JARVIS_TASKS -> ai.antigem.ui.jarvis.JarvisSettingsPage.TASKS
-        JARVIS_APPROVALS -> ai.antigem.ui.jarvis.JarvisSettingsPage.APPROVALS
-        JARVIS_SCREEN -> ai.antigem.ui.jarvis.JarvisSettingsPage.SCREEN
-        JARVIS_CHAT -> ai.antigem.ui.jarvis.JarvisSettingsPage.CHAT
-        else -> null
-    }
-
-    /** Where Back goes from this section. */
-    val parent: SettingsSection get() = when (this) {
-        AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
-        CLAUDE_PAGE -> CLAUDE
-        OPENCODE_PAGE -> OPENCODE
-        CODEX_PAGE -> CODEX
-        DSH_PAGE -> DSH
-        TERMUX_API -> TERMUX_SUPPORT
-        // with the Ubuntu chroot the X11 row is on the main page (Termux Support is Termux-only there)
-        X11_DESKTOP -> if (chrootRunsPhone()) MAIN else TERMUX_SUPPORT
-        REA_GROUPS -> REA
-        UBUNTU_CHROOT -> SERVERS
-        GLOBAL_CONTEXT, AGENT_MEMORY, MESSAGE_QUEUE, EGM -> AGENTS
-        AGENT_HISTORY -> AGENT_MEMORY
-        CHANGELOG -> ABOUT
-        LANGUAGE_TEXTS -> LANGUAGE
-        PET_EDIT, PET_STORE -> PETS
-        FLOATING_PILLS -> APPEARANCE
-        DIAGNOSTICS, DEV_LOGS, DEV_RUNTIME -> DEVELOPER
-        else -> if (jarvisPage != null) JARVIS else MAIN
-    }
-}
-
-/**
- * Pages that run the Termux environment's own tools (Termux:API, backups, the GitHub CLI). REA, Android development
- * and the X11 desktop work in the Ubuntu chroot too (they install into it), so they are not here.
- */
-private val TERMUX_ONLY_SECTIONS = setOf(
-    SettingsSection.TERMUX_SUPPORT, SettingsSection.TERMUX_API, SettingsSection.BACKUPS, SettingsSection.GITHUB
-)
-
-/** The Ubuntu chroot is this phone's runtime (not server mode): Termux-only pages show a notice instead. */
-private fun chrootRunsPhone(): Boolean =
-    !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode && ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
-
-/**
- * Search opened a result. [page]: that result's page while it is open (Back there goes back to the results; null while
- * the results show again). The rest is the page search was opened from, as it was: it comes back when search closes,
- * so Back goes result → results → where the search started (not to the result's page left under the results).
- */
-private data class SearchReturn(
-    val page: SettingsSection?,
-    val from: SettingsSection,
-    val claudePage: ai.antigem.ui.claude.ClaudeSettingsPage,
-    val openCodePage: ai.antigem.ui.opencode.OpenCodeSettingsPage,
-    val codexPage: ai.antigem.ui.codex.CodexSettingsPage,
-    val dshPage: ai.antigem.ui.dsh.DshSettingsPage,
-    val petEditId: String,
-)
-
-/** This page is [page], or Back leads from it to [page] (a page opened from it, or from one of those). */
-private fun SettingsSection.leadsBackTo(page: SettingsSection): Boolean {
-    var s = this
-    repeat(10) {
-        if (s == page) return true
-        if (s == SettingsSection.MAIN) return false
-        s = s.parent
-    }
-    return false
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun SettingsDialog(
-    userEmail: String?,
-    projectId: String,
-    tier: String,
-    availableModels: List<AiModel> = AiModel.DEFAULT_MODELS,
-    enabledModelIds: Set<String>?,
-    quotas: List<ModelQuota>,
-    contextWindowLimit: Int = 10,
-    summaryModelId: String = "always_ask",
-    isDevModeEnabled: Boolean = false,
-    chatFontScale: Float = 1.0f,
-    themeMode: String = "SYSTEM",
-    agyHubUrl: String = ai.antigem.data.preferences.AuthPreferences.currentHubUrl,
-    agyBridgeHttpUrl: String = ai.antigem.data.preferences.AuthPreferences.currentBridgeHttpUrl,
-    isServerOnline: Boolean = true,
-    isBridgeOnline: Boolean = false,
-    useSshTerminal: Boolean = false,
-    sshHost: String = "127.0.0.1",
-    sshPort: Int = 8022,
-    sshUser: String = "root",
-    sshPass: String = "root",
-    terminalFontSize: Int = 14,
-    terminalCursorStyle: String = "BAR",
-    terminalBufferSize: Int = 20000,
-    terminalTheme: String = "DEFAULT",
-    isLocalToolsEnabled: Boolean = false,
-    isLocalToolsInstalled: Boolean = false,
-    onLogout: () -> Unit = {},
-    onToggleModelEnabled: (String, Boolean) -> Unit,
-    onEnableAllModels: () -> Unit,
-    onRefreshQuotas: () -> Unit,
-    onSetContextWindowLimit: (Int) -> Unit = {},
-    onSetSummaryModelId: (String) -> Unit = {},
-    onSetChatFontScale: (Float) -> Unit = {},
-    /** Saves a new app text size and restarts the screen with it (Settings → Appearance → App text size). */
-    onApplyAppFontScale: (Float) -> Unit = {},
-    onSetThemeMode: (String) -> Unit = {},
-    onSaveServerUrls: (String, String) -> Unit = { _, _ -> },
-    onSaveTerminalPreferences: (Int, String, Int, String) -> Unit = { _, _, _, _ -> },
-    onToggleDevMode: (Boolean) -> Unit = {},
-    onToggleUseSshTerminal: (Boolean) -> Unit = {},
-    onSaveSshSettings: (String, Int, String, String) -> Unit = { _, _, _, _ -> },
-    onToggleLocalTools: (Boolean) -> Unit = {},
-    onInstallLocalTools: () -> Unit = {},
-    onOpenLocalTerminal: () -> Unit = {},
-    onResetLocalTools: () -> Unit = {},
-    mcpServers: List<ai.antigem.domain.model.McpServerState> = emptyList(),
-    isMcpLoading: Boolean = false,
-    isMcpRefreshing: Boolean = false,
-    refreshingMcpServer: String? = null,
-    mcpErrorMessage: String? = null,
-    mcpStatusMessage: String? = null,
-    onClearMcpStatus: () -> Unit = {},
-    onRefreshMcpServers: () -> Unit = {},
-    onRefreshMcpServer: (String) -> Unit = {},
-    onToggleMcpServer: (String, Boolean) -> Unit = { _, _ -> },
-    onSaveMcpServer: (ai.antigem.domain.model.McpServerSpec, String?) -> Unit = { _, _ -> },
-    onDeleteMcpServer: (String) -> Unit = {},
-    availableCascadePlugins: List<ai.antigem.data.remote.dto.AvailableCascadePluginDto> = emptyList(),
-    isCascadePluginsLoading: Boolean = false,
-    installingCascadePluginId: String? = null,
-    onSearchCascadePlugins: (String) -> Unit = {},
-    onInstallCascadePlugin: (ai.antigem.data.remote.dto.AvailableCascadePluginDto) -> Unit = {},
-    allSkills: List<ai.antigem.data.remote.dto.SkillDefinitionDto> = emptyList(),
-    isSkillsLoading: Boolean = false,
-    skillsFilterScope: String = "GLOBAL",
-    onSetSkillsFilterScope: (String) -> Unit = {},
-    onRefreshSkills: () -> Unit = {},
-    installedPlugins: List<ai.antigem.data.remote.dto.InstalledPluginDto> = emptyList(),
-    isInstalledPluginsLoading: Boolean = false,
-    onRefreshInstalledPlugins: () -> Unit = {},
-    googlePluginsCatalog: List<ai.antigem.data.remote.dto.BuildWithGooglePluginItemDto> = emptyList(),
-    isGooglePluginsLoading: Boolean = false,
-    installingGooglePluginId: String? = null,
-    deletingPluginId: String? = null,
-    onRefreshGooglePlugins: () -> Unit = {},
-    onInstallGooglePlugin: (String, String) -> Unit = { _, _ -> },
-    onDeletePlugin: (String, String) -> Unit = { _, _ -> },
-    pluginActionStatusMessage: String? = null,
-    pluginActionErrorMessage: String? = null,
-    onClearPluginStatus: () -> Unit = {},
-    floatingSwitcherOrientation: String = "VERTICAL",
-    floatingSwitcherItems: List<String> = listOf("chat", "ide", "terminal", "browser", "notes", "files"),
-    floatingSwitcherAutoCollapseSec: Int = 0,
-    onSetFloatingSwitcherOrientation: (String) -> Unit = {},
-    floatingSwitcherHandleIcon: String = "spark",
-    onSetFloatingSwitcherHandleIcon: (String) -> Unit = {},
-    onSetFloatingSwitcherItems: (List<String>) -> Unit = {},
-    onSetFloatingSwitcherAutoCollapseSec: (Int) -> Unit = {},
-    onResetFloatingSwitcherPosition: () -> Unit = {},
-    chatHeaderItems: List<String> = listOf("more"),
-    onSetChatHeaderItems: (List<String>) -> Unit = {},
-    commandAutoExecutionPolicy: String = "CASCADE_COMMANDS_AUTO_EXECUTION_EAGER",
-    commandSandboxEnabled: Boolean = false,
-    requireApprovalForFileEdits: Boolean = false,
-    defaultApprovalScope: String = "PERMISSION_SCOPE_ONCE",
-    groupAgentSteps: Boolean = true,
-    onToggleGroupAgentSteps: (Boolean) -> Unit = {},
-    groupStepsMin: Int = 2,
-    onSetGroupStepsMin: (Int) -> Unit = {},
-    showMessageStats: Boolean = true,
-    onToggleShowMessageStats: (Boolean) -> Unit = {},
-    globalSecuritySettings: ai.antigem.data.remote.AgyHubClient.GlobalUserSettings? = null,
-    globalSettingsError: String? = null,
-    isGlobalSettingsLoading: Boolean = false,
-    projectsList: List<ai.antigem.data.remote.AgyHubClient.ProjectItem> = emptyList(),
-    isProjectsLoading: Boolean = false,
-    onSetGlobalArtifactReviewMode: (String) -> Unit = {},
-    onSetGlobalSecurityPreset: (autoExec: String, fileAccess: String) -> Unit = { _, _ -> },
-    onSetGlobalCustomTerminalPolicy: (String) -> Unit = {},
-    onSetGlobalCustomFileAccessPolicy: (String) -> Unit = {},
-    onSetGlobalTerminalSandbox: (Boolean) -> Unit = {},
-    onSetProjectInheritGlobal: (ai.antigem.data.remote.AgyHubClient.ProjectItem) -> Unit = {},
-    onSetProjectPreset: (ai.antigem.data.remote.AgyHubClient.ProjectItem, autoExec: String, fileAccess: String) -> Unit = { _, _, _ -> },
-    onRefreshSecurityAndProjects: () -> Unit = {},
-    onSetCommandAutoExecutionPolicy: (String) -> Unit = {},
-    onSetCommandSandboxEnabled: (Boolean) -> Unit = {},
-    onSetRequireApprovalForFileEdits: (Boolean) -> Unit = {},
-    onSetDefaultApprovalScope: (String) -> Unit = {},
-    onAddPermissionRule: (action: String, pattern: String, decision: String) -> Unit = { _, _, _ -> },
-    onRemovePermissionRule: (rawRule: String) -> Unit = {},
-    onChangePermissionRuleDecision: (rawRule: String, newDecision: String) -> Unit = { _, _ -> },
-    isFloatingDiagnosticsEnabled: Boolean = false,
-    onToggleFloatingDiagnostics: (Boolean) -> Unit = {},
-    isNetworkInspectorEnabled: Boolean = false,
-    onToggleNetworkInspector: (Boolean) -> Unit = {},
-    isFloatingNetworkInspectorEnabled: Boolean = false,
-    onToggleFloatingNetworkInspector: (Boolean) -> Unit = {},
-    onOpenNetworkInspector: () -> Unit = {},
-    claude: ai.antigem.ui.claude.ClaudeSettingsDeps? = null,
-    initialClaudePage: ai.antigem.ui.claude.ClaudeSettingsPage? = null,
-    openCode: ai.antigem.data.agent.opencode.OpenCodeChatBackend? = null,
-    /** Opens on this OpenCode page (e.g. OpenCode CLI from an Install button). */
-    initialOpenCodePage: ai.antigem.ui.opencode.OpenCodeSettingsPage? = null,
-    codex: ai.antigem.data.agent.codex.CodexChatBackend? = null,
-    /** Opens on this Codex page (e.g. Account & CLI from an Install button). */
-    initialCodexPage: ai.antigem.ui.codex.CodexSettingsPage? = null,
-    dsh: ai.antigem.data.agent.dsh.DshChatBackend? = null,
-    /** Opens on this DeepSeek Harness page (e.g. Install from the chat's setup card). */
-    initialDshPage: ai.antigem.ui.dsh.DshSettingsPage? = null,
-    /** Antigravity's status and Google account, for its Account & CLI page (null: Antigravity is off). */
-    agyStatus: ai.antigem.ui.agents.AgentStatusEntry? = null,
-    agyAuth: ai.antigem.data.remote.AgyHubClient.AgyAuthInfo = ai.antigem.data.remote.AgyHubClient.AgyAuthInfo(),
-    onAgySignOut: () -> Unit = {},
-    onAgyCancelSignIn: () -> Unit = {},
-    /** Opens on this page (e.g. Jarvis asked to show it); also switches to it while the dialog is open. */
-    initialSection: SettingsSection? = null,
-    enabledAgents: Set<ai.antigem.domain.model.AgentKind> = setOf(ai.antigem.domain.model.AgentKind.AGY),
-    isApplyingAgents: Boolean = false,
-    onApplyAgents: (Set<ai.antigem.domain.model.AgentKind>) -> Unit = {},
-    /** Opens a project cloned from Settings → GitHub (the dialog closes itself). */
-    onOpenProject: (ProjectItem) -> Unit = {},
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    var currentSection by remember { mutableStateOf(initialSection ?: if (initialClaudePage != null && claude != null) SettingsSection.CLAUDE_PAGE else SettingsSection.MAIN) }
-    // the Ubuntu chroot shown on its page (null: the one in use)
-    var chrootManagePath by remember { mutableStateOf<String?>(null) }
-    var claudePage by remember { mutableStateOf(initialClaudePage ?: ai.antigem.ui.claude.ClaudeSettingsPage.ACCOUNT) }
-    // Settings → Language → the texts of this language
-    var languageTextsId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.i18n.LanguageManager.currentId) }
-    var petEditId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.ui.components.pet.PetKind.GEMMY.id) }
-    // Settings → Pets keeps its place while a pet's page or the store is open (back returns to where it was)
-    val petsList = androidx.compose.foundation.lazy.rememberLazyListState()
-    var openCodePage by remember { mutableStateOf(initialOpenCodePage ?: ai.antigem.ui.opencode.OpenCodeSettingsPage.SERVER) }
-    LaunchedEffect(initialOpenCodePage) {
-        if (initialOpenCodePage != null && openCode != null) {
-            openCodePage = initialOpenCodePage
-            currentSection = SettingsSection.OPENCODE_PAGE
-        }
-    }
-    var codexPage by remember { mutableStateOf(initialCodexPage ?: ai.antigem.ui.codex.CodexSettingsPage.ACCOUNT) }
-    LaunchedEffect(initialCodexPage) {
-        if (initialCodexPage != null && codex != null) {
-            codexPage = initialCodexPage
-            currentSection = SettingsSection.CODEX_PAGE
-        }
-    }
-    var dshPage by remember { mutableStateOf(initialDshPage ?: ai.antigem.ui.dsh.DshSettingsPage.SERVER) }
-    LaunchedEffect(initialDshPage) {
-        if (initialDshPage != null && dsh != null) {
-            dshPage = initialDshPage
-            currentSection = SettingsSection.DSH_PAGE
-        }
-    }
-    LaunchedEffect(initialSection) { if (initialSection != null) currentSection = initialSection }
-    // Hoisted so the main list keeps its position while a sub-section is open
-    val mainMenuScrollState = rememberLazyListState()
-
-    // ---- search: open over the pages; a result opens its page, and Back from there comes back to the results
-    var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    // the field (text and cursor) and the results' scroll: kept here, as the search screen goes away while a result is open
-    val searchState = ai.antigem.ui.settings.search.rememberSettingsSearchState()
-    // a result opened from search: its page, and the page search was opened from (see SearchReturn)
-    var searchReturn by remember { mutableStateOf<SearchReturn?>(null) }
-    val developerOn = ai.antigem.data.debug.DeveloperOptions.enabled
-    // pages that can be opened now (an agent that is off has no pages)
-    val searchAvailable: (SettingsSection) -> Boolean = { s ->
-        when (s) {
-            SettingsSection.CLAUDE, SettingsSection.CLAUDE_PAGE -> claude != null && ai.antigem.domain.model.AgentKind.CLAUDE in enabledAgents
-            SettingsSection.OPENCODE, SettingsSection.OPENCODE_PAGE -> openCode != null && ai.antigem.domain.model.AgentKind.OPENCODE in enabledAgents
-            SettingsSection.CODEX, SettingsSection.CODEX_PAGE -> codex != null && ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
-            SettingsSection.DSH, SettingsSection.DSH_PAGE -> dsh != null && ai.antigem.domain.model.AgentKind.DSH in enabledAgents
-            SettingsSection.LOCAL -> ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
-            SettingsSection.ANTIGRAVITY, SettingsSection.AGY_CLI, SettingsSection.AGY_CLOUD, SettingsSection.AGY_VOICE,
-            SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS, SettingsSection.COMMANDS -> ai.antigem.domain.model.AgentKind.AGY in enabledAgents
-            // Developer options and the pages in it only while they are on
-            SettingsSection.DEVELOPER, SettingsSection.DIAGNOSTICS, SettingsSection.DEV_LOGS, SettingsSection.DEV_RUNTIME -> developerOn
-            SettingsSection.DONATE -> ai.antigem.ui.donate.Donate.enabled
-            else -> true
-        }
-    }
-    // No index work for a prepared page or an interrupted drawer transition.
-    var searchIndex by remember { mutableStateOf<ai.antigem.ui.settings.search.SettingsSearchIndex?>(null) }
-    val ready = LocalSettingsReady.current
-    if (ready) {
-        val mcpNames = remember(mcpServers) { mcpServers.map { it.name } }
-        LaunchedEffect(ai.antigem.i18n.LanguageManager.currentId, ai.antigem.i18n.LanguageManager.version, enabledAgents, mcpNames, claude, openCode, codex, dsh, developerOn) {
-            searchIndex = withContext(Dispatchers.Default) {
-                runCatching {
-                    val search = ai.antigem.ui.settings.search.SettingsSearchData
-                    search.build(searchAvailable, search.dynamic(context, mcpNames))
-                }.getOrNull()
-            }
-        }
-    }
-
-    // Where agents run has edits not saved yet: every way out of it (Back, the back arrow, Done, Manage) asks first
-    var serversUnsaved by remember { mutableStateOf(false) }
-    // the way out the user took, waiting for their answer to "Unsaved server settings"
-    var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
-    fun leave(go: () -> Unit) {
-        if (serversUnsaved && currentSection == SettingsSection.SERVERS) pendingLeave = go else go()
-    }
-    pendingLeave?.let { go ->
-        AlertDialog(
-            onDismissRequest = { pendingLeave = null },
-            icon = { Icon(Icons.Outlined.Info, null, tint = ClaudeTerracotta, modifier = Modifier.size(28.dp)) },
-            title = { Text(L.settings.serversSettings.unsavedServerSettings, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
-            text = {
-                Text(
-                    L.settings.serversSettings.youHaveUnsavedChangesInThe,
-                    fontSize = 13.5.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { pendingLeave = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta),
-                    shape = RoundedCornerShape(8.dp)
-                ) { Text(L.settings.serversSettings.keepEditing, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                // leaving drops the page and its edits: the next visit shows the saved settings
-                TextButton(onClick = {
-                    pendingLeave = null
-                    serversUnsaved = false
-                    go()
-                }) { Text(L.settings.serversSettings.discardChanges, color = MaterialTheme.colorScheme.error) }
-            },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    }
-
-    /** Search closes. After a result, the page search was opened from comes back as it was, not the result's page. */
-    fun closeSearch() {
-        searchReturn?.let { r ->
-            claudePage = r.claudePage
-            openCodePage = r.openCodePage
-            codexPage = r.codexPage
-            dshPage = r.dshPage
-            petEditId = r.petEditId
-            currentSection = r.from
-        }
-        searchReturn = null
-        searchOpen = false
-    }
-
-    /** Back: the system's, or the top bar's arrow. */
-    fun goBack() {
-        val r = searchReturn
-        when {
-            searchOpen -> closeSearch()
-            // a search result's page: back to the results (TalkBack goes back onto that result there)
-            r != null && r.page == currentSection -> leave {
-                searchReturn = r.copy(page = null)
-                ai.antigem.ui.settings.search.SettingsSearchNav.backToResults = true
-                searchOpen = true
-            }
-            // (a page opened from a result's page: Back walks to that page, then to the results; see the effect below)
-            else -> leave {
-                if (currentSection != SettingsSection.MAIN) {
-                    currentSection = currentSection.parent
-                } else {
-                    searchReturn = null
-                    onDismiss()
-                }
-            }
-        }
-    }
-
-    // Intercept system Back button
-    SettingsBackHandler { goBack() }
-
-    // a result's page left for a page Back doesn't lead from to it (a link to another part of Settings): the way back to
-    // the results ends there
-    LaunchedEffect(currentSection) {
-        val page = searchReturn?.page ?: return@LaunchedEffect
-        if (!currentSection.leadsBackTo(page)) searchReturn = null
-    }
-    // search opened anew on a result's page (its search button, not Back): a new search, from that page
-    LaunchedEffect(searchOpen) {
-        if (searchOpen && searchReturn?.page != null) searchReturn = null
-    }
-
-    val searchTalkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
-    val searchView = androidx.compose.ui.platform.LocalView.current
-
-    /** Opens a search result: its page (and sub-page), then the row scrolls into view and flashes. */
-    fun openSearchResult(e: ai.antigem.ui.settings.search.SettingsIndexEntry) {
-        leave {
-            // the page search was opened from, as it is now (the first result's; later results keep it)
-            val from = searchReturn ?: SearchReturn(null, currentSection, claudePage, openCodePage, codexPage, dshPage, petEditId)
-            when (e.section) {
-                SettingsSection.CLAUDE_PAGE -> e.page?.let { p -> ai.antigem.ui.claude.ClaudeSettingsPage.entries.firstOrNull { it.name == p }?.let { claudePage = it } }
-                SettingsSection.OPENCODE_PAGE -> e.page?.let { p -> ai.antigem.ui.opencode.OpenCodeSettingsPage.entries.firstOrNull { it.name == p }?.let { openCodePage = it } }
-                SettingsSection.CODEX_PAGE -> e.page?.let { p -> ai.antigem.ui.codex.CodexSettingsPage.entries.firstOrNull { it.name == p }?.let { codexPage = it } }
-                SettingsSection.DSH_PAGE -> e.page?.let { p -> ai.antigem.ui.dsh.DshSettingsPage.entries.firstOrNull { it.name == p }?.let { dshPage = it } }
-                SettingsSection.PET_EDIT -> e.page?.let { petEditId = it }
-                else -> Unit
-            }
-            val nav = ai.antigem.ui.settings.search.SettingsSearchNav
-            val isPage = e.kind == ai.antigem.ui.settings.search.SettingsIndexEntry.Kind.PAGE
-            nav.target = if (isPage) null else ai.antigem.ui.settings.search.SearchTarget(e.section, e.title, System.nanoTime())
-            // TalkBack: a page opened from search puts TalkBack on its title once it is shown (it reads it out, and the next
-            // swipe goes into the page), or says its name if that can't be done; a row is focused once it is scrolled to
-            if (isPage && searchTalkBackOn) {
-                val pageTitle = e.title
-                searchView.postDelayed({
-                    val moved = ai.antigem.ui.components.moveTalkBackFocus(searchView, ai.antigem.ui.settings.search.SettingsSearchNav.PAGE_TITLE_MARK)
-                    @Suppress("DEPRECATION")
-                    if (!moved) searchView.announceForAccessibility(pageTitle)
-                }, 400)
-            }
-            searchOpen = false
-            currentSection = e.section
-            searchReturn = from.copy(page = e.section)
-        }
-    }
-    // a target whose row never showed (a long list that only builds what is on screen) doesn't wait for ever
-    val pendingTarget = ai.antigem.ui.settings.search.SettingsSearchNav.target
-    if (ready) LaunchedEffect(pendingTarget?.token) {
-        val t = pendingTarget ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(4000)
-        ai.antigem.ui.settings.search.SettingsSearchNav.consume(t.token)
-    }
-
-    // the Language page's lists are read ahead (once, off the main thread), so it opens complete instead of filling in
-    if (ready) LaunchedEffect(Unit) { ai.antigem.i18n.LanguageRepo.prewarm() }
-
-    val isDark = isAppInDarkTheme()
-    val cardBg = ai.antigem.theme.AppColors.card
-    val cardBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-
-    // every list in settings bounces at its ends like iOS instead of Android's stretch
-    ai.antigem.ui.components.ProvideBouncyOverscroll {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = chatPartBackground()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .windowInsetsPadding(WindowInsets.imeAnimationTarget)
-                // under the search screen: TalkBack can't wander into the page it covers
-                .then(if (searchOpen) Modifier.clearAndSetSemantics { } else Modifier)
-        ) {
-            // Top App Bar
-            TopAppBar(
-                title = {
-                    // a Claude Code page names itself here (it has no header of its own)
-                    val isClaudePage = currentSection == SettingsSection.CLAUDE_PAGE && claude != null
-                    val isOpenCodePage = currentSection == SettingsSection.OPENCODE_PAGE && openCode != null
-                    val isCodexPage = currentSection == SettingsSection.CODEX_PAGE && codex != null
-                    val isDshPage = currentSection == SettingsSection.DSH_PAGE && dsh != null
-                    Column {
-                        Text(
-                            text = if (isClaudePage) L.settings.dialog.claudeCodeTitle(claudePage.title) else if (isOpenCodePage) "OpenCode · ${openCodePage.title}"
-                                else if (isCodexPage) "Codex · ${codexPage.title}" else if (isDshPage) dshPage.title else currentSection.title,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            // TalkBack only: a page opened from search puts TalkBack here
-                            modifier = if (ai.antigem.ui.components.LocalTalkBackOn.current) {
-                                Modifier.talkBackFocusMark(ai.antigem.ui.settings.search.SettingsSearchNav.PAGE_TITLE_MARK)
-                            } else Modifier
-                        )
-                        if (currentSection != SettingsSection.MAIN) {
-                            Text(
-                                text = if (isClaudePage) claudePage.subtitle else if (isOpenCodePage) openCodePage.subtitle
-                                    else if (isCodexPage) codexPage.subtitle else if (isDshPage) dshPage.subtitle else currentSection.subtitle,
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = { goBack() }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = L.common.back,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                },
-                actions = {
-                    // the main page has the search field itself
-                    if (currentSection != SettingsSection.MAIN) {
-                        IconButton(onClick = { searchOpen = true }) {
-                            Icon(Icons.Outlined.Search, L.settings.search.searchSettings, tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                    TextButton(onClick = { leave(onDismiss) }) {
-                        Text(
-                            text = L.common.done,
-                            color = ClaudeTerracotta,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = chatPartBackground()
-                )
-            )
-
-            HorizontalDivider(
-                thickness = 0.8.dp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-            )
-
-            // Animated Screen Content
-            AnimatedContent(
-                targetState = currentSection,
-                transitionSpec = {
-                    // back: to the page's parent, or further up (search closing onto the page it was opened from)
-                    if (!initialState.leadsBackTo(targetState)) {
-                        (slideInHorizontally { width -> width } + fadeIn(animationSpec = tween(220)))
-                            .togetherWith(slideOutHorizontally { width -> -width / 4 } + fadeOut(animationSpec = tween(180)))
-                    } else {
-                        (slideInHorizontally { width -> -width / 4 } + fadeIn(animationSpec = tween(220)))
-                            .togetherWith(slideOutHorizontally { width -> width } + fadeOut(animationSpec = tween(180)))
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .weight(1f),
-                label = "SettingsSectionTransition"
-            ) { section ->
-                // pages that use the Termux environment's tools: a notice while the Ubuntu chroot runs this phone
-                val termuxOnly = section in TERMUX_ONLY_SECTIONS && !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode &&
-                    ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
-                when (if (termuxOnly) SettingsSection.TERMUX_ONLY else section) {
-                    SettingsSection.TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(section.title, cardBg, cardBorder,
-                        note = if (section == SettingsSection.BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null) {
-                        currentSection = SettingsSection.SERVERS
-                    }
-                    SettingsSection.UBUNTU_CHROOT -> ai.antigem.ui.settings.chroot.ChrootManageScreen(
-                        path = chrootManagePath,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenTerminal = {
-                            onOpenLocalTerminal()
-                            onDismiss()
-                        },
-                        onDeleted = {
-                            chrootManagePath = null
-                            currentSection = SettingsSection.SERVERS
-                        }
-                    )
-                    SettingsSection.MAIN -> MainSettingsMenu(
-                        isServerOnline = isServerOnline,
-                        isBridgeOnline = isBridgeOnline,
-                        useSshTerminal = useSshTerminal,
-                        mcpServers = mcpServers,
-                        isFloatingDiagnosticsEnabled = isFloatingDiagnosticsEnabled,
-                        isLocalToolsInstalled = isLocalToolsInstalled,
-                        cardBg = cardBg,
-                        scrollState = mainMenuScrollState,
-                        enabledAgents = enabledAgents,
-                        claude = claude,
-                        openCode = openCode,
-                        codex = codex,
-                        dsh = dsh,
-                        onSearch = { searchOpen = true },
-                        onNavigate = { currentSection = it }
-                    )
-
-                    SettingsSection.LANGUAGE -> LanguageScreen(onOpenTexts = { languageTextsId = it; currentSection = SettingsSection.LANGUAGE_TEXTS })
-                    SettingsSection.LANGUAGE_TEXTS -> LanguageTextsScreen(languageTextsId, onOpen = { languageTextsId = it })
-                    SettingsSection.PETS -> PetsSettingsScreen(
-                        onEditPet = { petEditId = it.id; currentSection = SettingsSection.PET_EDIT },
-                        onEditPack = { petEditId = "pack:$it"; currentSection = SettingsSection.PET_EDIT },
-                        onCloseSettings = onDismiss,
-                        onOpenStore = { currentSection = SettingsSection.PET_STORE },
-                        listState = petsList
-                    )
-                    SettingsSection.PET_STORE -> PetStoreScreen()
-                    SettingsSection.PET_EDIT -> if (petEditId.startsWith("pack:")) {
-                        PackEditScreen(petEditId.removePrefix("pack:"), onGone = { currentSection = SettingsSection.PETS })
-                    } else {
-                        PetEditScreen(ai.antigem.ui.components.pet.PetKind.of(petEditId))
-                    }
-
-                    SettingsSection.THEMES -> ThemesSubScreen(
-                        themeMode = themeMode,
-                        cardBg = cardBg,
-                        onSetThemeMode = onSetThemeMode
-                    )
-
-                    SettingsSection.APPEARANCE -> AppearanceSubScreen(
-                        chatFontScale = chatFontScale,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onSetChatFontScale = onSetChatFontScale,
-                        onApplyAppFontScale = onApplyAppFontScale,
-                        onOpenFloatingPills = { currentSection = SettingsSection.FLOATING_PILLS },
-                        chatHeaderItems = chatHeaderItems,
-                        onSetChatHeaderItems = onSetChatHeaderItems,
-                        groupAgentSteps = groupAgentSteps,
-                        onToggleGroupAgentSteps = onToggleGroupAgentSteps,
-                        groupStepsMin = groupStepsMin,
-                        onSetGroupStepsMin = onSetGroupStepsMin,
-                        showMessageStats = showMessageStats,
-                        onToggleShowMessageStats = onToggleShowMessageStats
-                    )
-
-                    SettingsSection.FLOATING_PILLS -> FloatingPillsSubScreen(
-                        floatingSwitcherOrientation = floatingSwitcherOrientation,
-                        floatingSwitcherItems = floatingSwitcherItems,
-                        floatingSwitcherAutoCollapseSec = floatingSwitcherAutoCollapseSec,
-                        floatingSwitcherHandleIcon = floatingSwitcherHandleIcon,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onSetFloatingSwitcherOrientation = onSetFloatingSwitcherOrientation,
-                        onSetFloatingSwitcherHandleIcon = onSetFloatingSwitcherHandleIcon,
-                        onSetFloatingSwitcherItems = onSetFloatingSwitcherItems,
-                        onSetFloatingSwitcherAutoCollapseSec = onSetFloatingSwitcherAutoCollapseSec,
-                        onResetFloatingSwitcherPosition = onResetFloatingSwitcherPosition
-                    )
-
-                    // a PC in use (Connect to PC): the form would show the PC's values, so it waits for the switch back
-                    SettingsSection.SERVERS -> if (ai.antigem.data.pc.PcConnect.active() != null) {
-                        ai.antigem.ui.pc.PcServersNotice(cardBg, cardBorder, onOpenConnectPc = { currentSection = SettingsSection.CONNECT_PC })
-                    } else ServersSubScreen(
-                        currentHubUrl = agyHubUrl,
-                        currentBridgeUrl = agyBridgeHttpUrl,
-                        isServerOnline = isServerOnline,
-                        isBridgeOnline = isBridgeOnline,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onSaveServerUrls = onSaveServerUrls,
-                        onInstallTermux = onInstallLocalTools,
-                        onManageChroot = { path ->
-                            leave {
-                                chrootManagePath = path
-                                currentSection = SettingsSection.UBUNTU_CHROOT
-                            }
-                        },
-                        onUnsavedChanged = { serversUnsaved = it }
-                    )
-
-                    SettingsSection.CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(cardBg = cardBg, cardBorder = cardBorder)
-
-                    SettingsSection.WEBVIEW_EXTENSIONS -> WebViewExtensionsScreen(onChanged = onRefreshMcpServers)
-
-                    SettingsSection.SLASH_COMMANDS -> CustomSlashCommandsScreen()
-
-                    SettingsSection.LOCAL -> ai.antigem.ui.local.LocalAgentSettingsScreen()
-
-                    SettingsSection.PROJECT_CHECKPOINTS -> ai.antigem.ui.checkpoint.ProjectCheckpointsScreen()
-
-                    SettingsSection.MCP -> McpSubScreen(
-                        mcpServers = mcpServers,
-                        isLoading = isMcpLoading,
-                        isRefreshing = isMcpRefreshing,
-                        refreshingServerName = refreshingMcpServer,
-                        errorMessage = mcpErrorMessage,
-                        statusMessage = mcpStatusMessage,
-                        onClearStatus = onClearMcpStatus,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onRefreshAll = onRefreshMcpServers,
-                        onRefreshServer = onRefreshMcpServer,
-                        onToggleServer = onToggleMcpServer,
-                        onSaveServer = onSaveMcpServer,
-                        onDeleteServer = onDeleteMcpServer,
-                        availableCascadePlugins = availableCascadePlugins,
-                        isCascadePluginsLoading = isCascadePluginsLoading,
-                        installingCascadePluginId = installingCascadePluginId,
-                        onSearchCascadePlugins = onSearchCascadePlugins,
-                        onInstallCascadePlugin = onInstallCascadePlugin,
-                        onOpenRea = { currentSection = SettingsSection.REA },
-                        onOpenReaGroups = { currentSection = SettingsSection.REA_GROUPS }
-                    )
-
-                    SettingsSection.SKILLS_PLUGINS -> SkillsAndPluginsSubScreen(
-                        skills = allSkills,
-                        isSkillsLoading = isSkillsLoading,
-                        skillsFilterScope = skillsFilterScope,
-                        onSetSkillsFilterScope = onSetSkillsFilterScope,
-                        onRefreshSkills = onRefreshSkills,
-                        installedPlugins = installedPlugins,
-                        isInstalledPluginsLoading = isInstalledPluginsLoading,
-                        onRefreshInstalledPlugins = onRefreshInstalledPlugins,
-                        googlePlugins = googlePluginsCatalog,
-                        isGooglePluginsLoading = isGooglePluginsLoading,
-                        installingGooglePluginId = installingGooglePluginId,
-                        deletingPluginId = deletingPluginId,
-                        onRefreshGooglePlugins = onRefreshGooglePlugins,
-                        onInstallGooglePlugin = onInstallGooglePlugin,
-                        onDeletePlugin = onDeletePlugin,
-                        statusMessage = pluginActionStatusMessage,
-                        errorMessage = pluginActionErrorMessage,
-                        onClearStatus = onClearPluginStatus,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-
-
-                    SettingsSection.TERMINAL -> TerminalSubScreen(
-                        useSshTerminal = useSshTerminal,
-                        sshHost = sshHost,
-                        sshPort = sshPort,
-                        sshUser = sshUser,
-                        sshPass = sshPass,
-                        isLocalToolsEnabled = isLocalToolsEnabled,
-                        isLocalToolsInstalled = isLocalToolsInstalled,
-                        terminalFontSize = terminalFontSize,
-                        terminalCursorStyle = terminalCursorStyle,
-                        terminalBufferSize = terminalBufferSize,
-                        terminalTheme = terminalTheme,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onToggleUseSshTerminal = onToggleUseSshTerminal,
-                        onSaveSshSettings = onSaveSshSettings,
-                        onToggleLocalTools = onToggleLocalTools,
-                        onInstallLocalTools = onInstallLocalTools,
-                        onResetLocalTools = onResetLocalTools,
-                        onSaveTerminalPreferences = onSaveTerminalPreferences,
-                        onOpenLocalTerminal = onOpenLocalTerminal,
-                        onOpenRuntime = { currentSection = SettingsSection.SERVERS }
-                    )
-
-                    SettingsSection.BACKUPS -> BackupsSubScreen(
-                        isServerOnline = isServerOnline,
-                        isBridgeOnline = isBridgeOnline,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onStopServer = {
-                            LocalServerManager.stopServer()
-                        }
-                    )
-
-                    SettingsSection.DATA_PROTECTION -> DataProtectionSubScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-
-                    SettingsSection.COMMANDS -> CommandsSubScreen(
-                        commandAutoExecutionPolicy = commandAutoExecutionPolicy,
-                        commandSandboxEnabled = commandSandboxEnabled,
-                        requireApprovalForFileEdits = requireApprovalForFileEdits,
-                        defaultApprovalScope = defaultApprovalScope,
-                        globalSecuritySettings = globalSecuritySettings,
-                        globalSettingsError = globalSettingsError,
-                        isGlobalSettingsLoading = isGlobalSettingsLoading,
-                        projectsList = projectsList,
-                        isProjectsLoading = isProjectsLoading,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onSetGlobalArtifactReviewMode = onSetGlobalArtifactReviewMode,
-                        onSetGlobalSecurityPreset = onSetGlobalSecurityPreset,
-                        onSetGlobalCustomTerminalPolicy = onSetGlobalCustomTerminalPolicy,
-                        onSetGlobalCustomFileAccessPolicy = onSetGlobalCustomFileAccessPolicy,
-                        onSetGlobalTerminalSandbox = onSetGlobalTerminalSandbox,
-                        onSetProjectInheritGlobal = onSetProjectInheritGlobal,
-                        onSetProjectPreset = onSetProjectPreset,
-                        onRefreshSecurityAndProjects = onRefreshSecurityAndProjects,
-                        onSetCommandAutoExecutionPolicy = onSetCommandAutoExecutionPolicy,
-                        onSetCommandSandboxEnabled = onSetCommandSandboxEnabled,
-                        onSetRequireApprovalForFileEdits = onSetRequireApprovalForFileEdits,
-                        onSetDefaultApprovalScope = onSetDefaultApprovalScope,
-                        onAddPermissionRule = onAddPermissionRule,
-                        onRemovePermissionRule = onRemovePermissionRule,
-                        onChangePermissionRuleDecision = onChangePermissionRuleDecision
-                    )
-
-                    SettingsSection.DIAGNOSTICS -> DiagnosticsSubScreen(
-                        isFloatingDiagnosticsEnabled = isFloatingDiagnosticsEnabled,
-                        onToggleFloatingDiagnostics = onToggleFloatingDiagnostics,
-                        isNetworkInspectorEnabled = isNetworkInspectorEnabled,
-                        onToggleNetworkInspector = onToggleNetworkInspector,
-                        isFloatingNetworkInspectorEnabled = isFloatingNetworkInspectorEnabled,
-                        onToggleFloatingNetworkInspector = onToggleFloatingNetworkInspector,
-                        onOpenNetworkInspector = onOpenNetworkInspector,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-
-                    SettingsSection.AGENTS -> ai.antigem.ui.agents.AgentsSettingsPage(
-                        enabled = enabledAgents,
-                        isApplying = isApplyingAgents,
-                        onApply = onApplyAgents,
-                        onOpenGlobalContext = { currentSection = SettingsSection.GLOBAL_CONTEXT },
-                        onOpenAgentMemory = { currentSection = SettingsSection.AGENT_MEMORY },
-                        onOpenQueue = { currentSection = SettingsSection.MESSAGE_QUEUE },
-                        onOpenEgm = { currentSection = SettingsSection.EGM }
-                    )
-                    SettingsSection.GLOBAL_CONTEXT -> GlobalContextScreen()
-                    SettingsSection.EGM -> EgmScreen(cardBg = cardBg, cardBorder = cardBorder)
-                    SettingsSection.MESSAGE_QUEUE -> ai.antigem.ui.agents.MessageQueueSettings()
-                    SettingsSection.AGENT_MEMORY -> AgentMemoryScreen(onOpenHistory = { currentSection = SettingsSection.AGENT_HISTORY })
-                    SettingsSection.AGENT_HISTORY -> AgentHistoryScreen()
-                    SettingsSection.STEM_RENDERING -> StemRenderingScreen()
-                    // the same settings as Teams ⋮ → Settings (docs/teams/08-ui.md § Settings → Teams)
-                    SettingsSection.TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(
-                        vm = ai.antigem.ui.chat.ChatViewModelHolder.get(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application),
-                        modifier = Modifier.fillMaxSize(),
-                        // Settings closes and the Teams page (the one in the page overview) opens
-                        onOpenTeams = { leave { ai.antigem.ui.teams.TeamsNav.open(); onDismiss() } }
-                    )
-                    SettingsSection.JARVIS -> ai.antigem.ui.jarvis.JarvisSettingsScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpen = { page -> currentSection = SettingsSection.entries.first { it.jarvisPage == page } }
-                    )
-                    SettingsSection.JARVIS_AGENT, SettingsSection.JARVIS_PERSONALITY, SettingsSection.JARVIS_SETUP,
-                    SettingsSection.JARVIS_WAKE, SettingsSection.JARVIS_LISTEN, SettingsSection.JARVIS_VOICE,
-                    SettingsSection.JARVIS_TASKS, SettingsSection.JARVIS_APPROVALS, SettingsSection.JARVIS_SCREEN,
-                    SettingsSection.JARVIS_CHAT -> ai.antigem.ui.jarvis.JarvisSettingsSectionPage(
-                        page = section.jarvisPage!!,
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-                    SettingsSection.ANTIGRAVITY -> AntigravitySettingsMenu(
-                        mcpServers = mcpServers,
-                        allSkills = allSkills,
-                        installedPlugins = installedPlugins,
-                        commandAutoExecutionPolicy = commandAutoExecutionPolicy,
-                        cardBg = cardBg,
-                        onNavigate = { currentSection = it }
-                    )
-                    SettingsSection.AGY_CLI -> Column(
-                        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        ai.antigem.ui.agents.AgyCliCard()
-                        ai.antigem.ui.agents.AgyAccountCard(agyStatus, agyAuth, onAgySignOut, onAgyCancelSignIn)
-                        ai.antigem.ui.agents.AgyAccountsCard(agyStatus, agyAuth)
-                        ai.antigem.ui.agents.AgyHubConnectionCard()
-                        ai.antigem.ui.agents.AgyTelemetryCard()
-                        ai.antigem.ui.agents.AgyBrowserAccessCard()
-                        ai.antigem.ui.agents.AgyUninstallCard()
-                    }
-                    SettingsSection.AGY_CLOUD -> Column(
-                        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)
-                    ) {
-                        ai.antigem.ui.cloud.AgyCloudSettingsCard()
-                    }
-                    SettingsSection.AGY_VOICE -> Column(
-                        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)
-                    ) {
-                        ai.antigem.ui.voice.AgyVoiceCallSettingsCard()
-                    }
-                    SettingsSection.HOME_SCREEN -> Column(
-                        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)
-                    ) {
-                        ai.antigem.ui.homescreen.HomeScreenSettingsCard()
-                    }
-                    SettingsSection.FILE_PICKER -> Column(
-                        Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)
-                    ) {
-                        ai.antigem.ui.files.FilePickerSettingsCard()
-                    }
-                    SettingsSection.CLAUDE -> if (claude != null) {
-                        ai.antigem.ui.claude.ClaudeSettingsGroup(claude, cardBg) { page ->
-                            claudePage = page
-                            currentSection = SettingsSection.CLAUDE_PAGE
-                        }
-                    }
-                    SettingsSection.OPENCODE -> if (openCode != null) {
-                        ai.antigem.ui.opencode.OpenCodeSettingsGroup(openCode, cardBg) { page ->
-                            openCodePage = page
-                            currentSection = SettingsSection.OPENCODE_PAGE
-                        }
-                    }
-                    SettingsSection.CODEX -> if (codex != null) {
-                        ai.antigem.ui.codex.CodexSettingsGroup(codex, cardBg) { page ->
-                            codexPage = page
-                            currentSection = SettingsSection.CODEX_PAGE
-                        }
-                    }
-                    SettingsSection.CODEX_PAGE -> if (codex != null) {
-                        ai.antigem.ui.codex.CodexSettingsScreen(
-                            codex, codexPage,
-                            onOpenRea = { currentSection = SettingsSection.REA },
-                            onOpenReaGroups = { currentSection = SettingsSection.REA_GROUPS }
-                        )
-                    }
-                    SettingsSection.DSH -> if (dsh != null) {
-                        ai.antigem.ui.dsh.DshSettingsGroup(dsh, cardBg) { page ->
-                            dshPage = page
-                            currentSection = SettingsSection.DSH_PAGE
-                        }
-                    }
-                    SettingsSection.DSH_PAGE -> if (dsh != null) {
-                        ai.antigem.ui.dsh.DshSettingsScreen(
-                            dsh, dshPage,
-                            onOpenRea = { currentSection = SettingsSection.REA },
-                            onOpenReaGroups = { currentSection = SettingsSection.REA_GROUPS }
-                        )
-                    }
-                    SettingsSection.OPENCODE_PAGE -> if (openCode != null) {
-                        ai.antigem.ui.opencode.OpenCodeSettingsScreen(
-                            openCode, openCodePage,
-                            onOpenRea = { currentSection = SettingsSection.REA },
-                            onOpenReaGroups = { currentSection = SettingsSection.REA_GROUPS }
-                        )
-                    }
-                    SettingsSection.CLAUDE_PAGE -> if (claude != null) {
-                        ai.antigem.ui.claude.ClaudeSettingsScreen(
-                            claude, claudePage,
-                            onOpenRea = { currentSection = SettingsSection.REA },
-                            onOpenReaGroups = { currentSection = SettingsSection.REA_GROUPS }
-                        ) { currentSection = SettingsSection.CLAUDE }
-                    }
-                    SettingsSection.UTILITIES -> UtilitiesSubScreen(
-                        cardBg = cardBg,
-                        onNavigate = { currentSection = it }
-                    )
-                    SettingsSection.GITHUB -> GitHubScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenProject = { project ->
-                            onOpenProject(project)
-                            onDismiss()
-                        }
-                    )
-                    SettingsSection.ADB_CONNECT -> AdbConnectScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-                    SettingsSection.ANDROID_AUTOMATION -> AndroidAutomationScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenAdbConnect = { currentSection = SettingsSection.ADB_CONNECT }
-                    )
-                    SettingsSection.NETWORK_INTERCEPTOR -> NetcapSettingsScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-                    SettingsSection.TERMUX_SUPPORT -> TermuxSupportMenu(
-                        cardBg = cardBg,
-                        onNavigate = { currentSection = it }
-                    )
-                    SettingsSection.TERMUX_API -> TermuxApiSubScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-                    SettingsSection.X11_DESKTOP -> X11DesktopScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenAdbConnect = { currentSection = SettingsSection.ADB_CONNECT }
-                    )
-                    SettingsSection.REA -> ReaScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenGroups = { currentSection = SettingsSection.REA_GROUPS },
-                        onOpenAdbConnect = { currentSection = SettingsSection.ADB_CONNECT },
-                        onOpenPlugins = { currentSection = SettingsSection.WEBVIEW_EXTENSIONS }
-                    )
-                    SettingsSection.ANDROID_DEV -> AndroidDevScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenAdbConnect = { currentSection = SettingsSection.ADB_CONNECT },
-                        onOpenPlugins = { currentSection = SettingsSection.WEBVIEW_EXTENSIONS }
-                    )
-                    SettingsSection.REA_GROUPS -> ReaGroupsScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenRea = { currentSection = SettingsSection.REA }
-                    )
-                    SettingsSection.ABOUT -> AboutSubScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onOpenChangelog = { currentSection = SettingsSection.CHANGELOG }
-                    )
-                    SettingsSection.CHANGELOG -> ChangelogScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-                    SettingsSection.UPDATES -> UpdateSettingsScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder
-                    )
-                    SettingsSection.DEVELOPER -> DeveloperOptionsScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        hudOn = isFloatingDiagnosticsEnabled,
-                        onNavigate = { currentSection = it },
-                        // turned off: the page is gone, back to the main list
-                        onTurnedOff = { currentSection = SettingsSection.MAIN },
-                        onCloseSettings = onDismiss
-                    )
-                    SettingsSection.DEV_LOGS -> DeveloperLogScreen(cardBg = cardBg, cardBorder = cardBorder)
-                    SettingsSection.DEV_RUNTIME -> DeveloperRuntimeScreen(cardBg = cardBg, cardBorder = cardBorder)
-                    SettingsSection.TROUBLESHOOT -> TroubleshootScreen(
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        onNavigate = { currentSection = it }
-                    )
-                    SettingsSection.DONATE -> ai.antigem.ui.donate.DonatePage(cardBg = cardBg, cardBorder = cardBorder)
-                }
-            }
-        }
-        // search over the pages (they stay as they were underneath, so Back from a result finds them unchanged)
-        AnimatedVisibility(
-            visible = searchOpen && LocalSettingsPresented.current,
-            enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 24 },
-            exit = fadeOut(tween(140)),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(chatPartBackground())
-                    // touches stop here, not on the page underneath
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .windowInsetsPadding(WindowInsets.imeAnimationTarget)
-            ) {
-                ai.antigem.ui.settings.search.SettingsSearchScreen(
-                    state = searchState,
-                    index = searchIndex,
-                    onOpen = { openSearchResult(it) },
-                    onClose = { closeSearch() }
-                )
-            }
-        }
-    }
-    } // ProvideBouncyOverscroll
-}
-
-@Composable
-private fun SettingsBackHandler(onBack: () -> Unit) {
-    BackHandler(enabled = LocalSettingsPresented.current, onBack = onBack)
-}
 
 /**
  * The main settings page: rounded groups of rows (no group titles, no descriptions), like a phone's settings app.
  * Antigravity and Claude Code are one row each that open their own page.
  */
 @Composable
-private fun MainSettingsMenu(
+internal fun MainSettingsMenu(
     isServerOnline: Boolean,
     isBridgeOnline: Boolean,
     useSshTerminal: Boolean,
@@ -1455,8 +308,6 @@ private fun MainSettingsMenu(
                     hints.chroot == true -> rememberX11Row(refreshes, onNavigate)
                     else -> null
                 },
-                // Utilities only shows once it has something in it (its old items are rows of their own now)
-                if (utilityRows(onNavigate).isNotEmpty()) row(SettingsSection.UTILITIES, Icons.Outlined.Handyman, c.accentTeal) else null
             ), cardBg)
         }
         item(key = "data") {
@@ -1485,7 +336,7 @@ private fun MainSettingsMenu(
 
 /** Antigravity's own page: its MCP servers, skills & plugins, and commands & permissions. */
 @Composable
-private fun AntigravitySettingsMenu(
+internal fun AntigravitySettingsMenu(
     mcpServers: List<ai.antigem.domain.model.McpServerState>,
     allSkills: List<ai.antigem.data.remote.dto.SkillDefinitionDto>,
     installedPlugins: List<ai.antigem.data.remote.dto.InstalledPluginDto>,
@@ -1537,7 +388,7 @@ private fun AntigravitySettingsMenu(
 
 /** Settings → Termux Support: the features that work with Termux companion apps (they share AntiGem's UID). */
 @Composable
-private fun TermuxSupportMenu(
+internal fun TermuxSupportMenu(
     cardBg: Color,
     onNavigate: (SettingsSection) -> Unit
 ) {
@@ -1581,17 +432,6 @@ private fun rememberX11Row(refreshes: HomeRefreshes, onNavigate: (SettingsSectio
         if (x11.running) L.common.running else null, if (x11.running) QuotaGreen else null) {
         onNavigate(SettingsSection.X11_DESKTOP)
     }
-}
-
-/** What Settings → Utilities lists. Empty for now: when it is, the Utilities row is hidden. Add future handy tools here. */
-private fun utilityRows(onNavigate: (SettingsSection) -> Unit): List<SettingsRowItem> = emptyList()
-
-@Composable
-private fun UtilitiesSubScreen(
-    cardBg: Color,
-    onNavigate: (SettingsSection) -> Unit
-) {
-    SettingsRowList(cardBg = cardBg, groups = listOf(utilityRows(onNavigate)))
 }
 
 /** The GitHub row of the main settings page, with the sign-in state. */
@@ -1722,7 +562,7 @@ private fun rememberDeviceToolRows(refreshes: HomeRefreshes, onNavigate: (Settin
  * handlers or by the external Termux:API companion app (it shares AntiGem's UID).
  */
 @Composable
-private fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
+internal fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
     val env = ai.antigem.data.local.LocalEnvironmentManager
     val scope = rememberCoroutineScope()
@@ -1929,7 +769,7 @@ private fun TermuxApiStatusRow(title: String, detail: String, installed: Boolean
 // SUB-SCREEN: THEMES (light / dark mode, theme gallery)
 // ==========================================
 @Composable
-private fun ThemesSubScreen(
+internal fun ThemesSubScreen(
     themeMode: String,
     cardBg: Color,
     onSetThemeMode: (String) -> Unit
@@ -2008,7 +848,7 @@ private fun ThemesSubScreen(
 // ==========================================
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppearanceSubScreen(
+internal fun AppearanceSubScreen(
     chatFontScale: Float,
     cardBg: Color,
     cardBorder: BorderStroke,
@@ -2917,7 +1757,7 @@ internal fun McpPresetTile(
 // SUB-SCREEN 1b: APPEARANCE › NAVIGATION PILLS
 // ==========================================
 @Composable
-private fun FloatingPillsSubScreen(
+internal fun FloatingPillsSubScreen(
     floatingSwitcherOrientation: String,
     floatingSwitcherItems: List<String>,
     floatingSwitcherAutoCollapseSec: Int,
@@ -3928,7 +2768,7 @@ private fun ChatHeaderIconsCard(
 }
 
 @Composable
-private fun McpSubScreen(
+internal fun McpSubScreen(
     mcpServers: List<ai.antigem.domain.model.McpServerState>,
     isLoading: Boolean,
     isRefreshing: Boolean = false,
@@ -5379,14 +4219,12 @@ private fun AddEditMcpServerDialog(
 // SUB-SCREEN 4: TERMINAL & SHELL SETTINGS
 // ==========================================
 @Composable
-private fun TerminalSubScreen(
+internal fun TerminalSubScreen(
     useSshTerminal: Boolean,
     sshHost: String,
     sshPort: Int,
     sshUser: String,
     sshPass: String,
-    isLocalToolsEnabled: Boolean,
-    isLocalToolsInstalled: Boolean,
     terminalFontSize: Int,
     terminalCursorStyle: String,
     terminalBufferSize: Int,
@@ -5395,9 +4233,6 @@ private fun TerminalSubScreen(
     cardBorder: BorderStroke,
     onToggleUseSshTerminal: (Boolean) -> Unit,
     onSaveSshSettings: (String, Int, String, String) -> Unit,
-    onToggleLocalTools: (Boolean) -> Unit,
-    onInstallLocalTools: () -> Unit,
-    onResetLocalTools: () -> Unit,
     onSaveTerminalPreferences: (Int, String, Int, String) -> Unit,
     onOpenLocalTerminal: () -> Unit,
     /** Where agents run (the phone's runtime: install, switch, delete). */
@@ -6294,7 +5129,7 @@ private const val KEY_ENV_BACKUP_DIR = "env_backup_dir"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BackupsSubScreen(
+internal fun BackupsSubScreen(
     isServerOnline: Boolean,
     isBridgeOnline: Boolean,
     cardBg: Color,
@@ -8149,7 +6984,7 @@ private fun CommandExecutionDialog(
 // SUB-SCREEN: DATA LOSS PROTECTION
 // ==========================================
 @Composable
-private fun DataProtectionSubScreen(
+internal fun DataProtectionSubScreen(
     cardBg: Color,
     cardBorder: BorderStroke
 ) {
@@ -8484,8 +7319,7 @@ private fun DataProtectionSubScreen(
 // SUB-SCREEN 5: COMMANDS & PERMISSIONS
 // ==========================================
 @Composable
-private fun CommandsSubScreen(
-    commandAutoExecutionPolicy: String,
+internal fun CommandsSubScreen(
     commandSandboxEnabled: Boolean,
     requireApprovalForFileEdits: Boolean,
     defaultApprovalScope: String,
@@ -8504,8 +7338,6 @@ private fun CommandsSubScreen(
     onSetProjectInheritGlobal: (ai.antigem.data.remote.AgyHubClient.ProjectItem) -> Unit,
     onSetProjectPreset: (ai.antigem.data.remote.AgyHubClient.ProjectItem, autoExec: String, fileAccess: String) -> Unit,
     onRefreshSecurityAndProjects: () -> Unit,
-    onSetCommandAutoExecutionPolicy: (String) -> Unit,
-    onSetCommandSandboxEnabled: (Boolean) -> Unit,
     onSetRequireApprovalForFileEdits: (Boolean) -> Unit,
     onSetDefaultApprovalScope: (String) -> Unit,
     onAddPermissionRule: (action: String, pattern: String, decision: String) -> Unit,
@@ -9868,7 +8700,7 @@ private fun AddPermissionRuleDialog(
 // SUB-SCREEN 8: DIAGNOSTICS & PERFORMANCE
 // ==========================================
 @Composable
-private fun DiagnosticsSubScreen(
+internal fun DiagnosticsSubScreen(
     isFloatingDiagnosticsEnabled: Boolean,
     onToggleFloatingDiagnostics: (Boolean) -> Unit,
     isNetworkInspectorEnabled: Boolean,
@@ -10343,7 +9175,7 @@ private fun DiagnosticsSubScreen(
 }
 
 @Composable
-private fun AboutSubScreen(
+internal fun AboutSubScreen(
     cardBg: Color,
     cardBorder: BorderStroke,
     onOpenChangelog: () -> Unit = {}

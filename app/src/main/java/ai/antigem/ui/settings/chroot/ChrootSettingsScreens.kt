@@ -210,7 +210,9 @@ fun ChrootManageScreen(
     val scope = rememberCoroutineScope()
     val installs by ChrootManager.installs.collectAsState()
     val activePath by ChrootManager.activePath.collectAsState()
-    val install = installs.firstOrNull { it.path == (path ?: activePath) } ?: installs.firstOrNull()
+    // A named visit must never offer management actions for a different instance.
+    val install = if (path != null) installs.firstOrNull { it.path == path }
+        else installs.firstOrNull { it.path == activePath } ?: installs.firstOrNull()
     val status by ChrootManager.status.collectAsState()
     val task by ChrootManager.task.collectAsState()
     val probe by ChrootManager.probe.collectAsState()
@@ -225,7 +227,11 @@ fun ChrootManageScreen(
 
     if (install == null) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-            Text(L.settings.chrootSettingsScreens.noUbuntuChrootIsInstalled, color = AppColors.textSecondary)
+            Text(
+                if (installs.isEmpty()) L.settings.chrootSettingsScreens.noUbuntuChrootIsInstalled
+                else L.settings.dialog.pageUnavailable,
+                color = AppColors.textSecondary
+            )
         }
         return
     }

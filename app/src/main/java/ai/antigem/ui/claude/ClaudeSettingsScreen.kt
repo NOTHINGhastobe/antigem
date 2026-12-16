@@ -2,7 +2,6 @@ package ai.antigem.ui.claude
 
 import ai.antigem.ui.components.bouncyVerticalScroll
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.BorderStroke
@@ -196,17 +195,15 @@ fun ClaudeSettingsGroup(deps: ClaudeSettingsDeps, cardBg: Color, onOpen: (Claude
     )
 }
 
-/** One Claude settings page (the settings top bar shows its title); [onBack] returns to the main settings menu. */
+/** One Claude page. The Settings host owns the title and both Back paths, including search. */
 @Composable
 fun ClaudeSettingsScreen(
     deps: ClaudeSettingsDeps,
     page: ClaudeSettingsPage,
     onOpenRea: () -> Unit = {},
-    onOpenReaGroups: () -> Unit = {},
-    onBack: () -> Unit
+    onOpenReaGroups: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    BackHandler { onBack() }
     LaunchedEffect(Unit) {
         deps.config.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }

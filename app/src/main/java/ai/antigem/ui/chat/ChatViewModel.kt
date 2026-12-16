@@ -38,6 +38,7 @@ import android.util.Log
 import org.json.JSONObject
 import java.util.UUID
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.navigation.SettingsLaunch
 
 data class PendingToolApproval(
     val toolCall: ai.antigem.domain.model.ToolCall,
@@ -1305,16 +1306,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         requestedViewMode.value = null
     }
 
-    /** A settings page another screen wants shown (a SettingsSection name, e.g. the terminal drawer's gear); ChatScreen opens it. */
-    val requestedSettingsSection = MutableStateFlow<String?>(null)
+    /** String links and typed agent pages share a single pending delivery. */
+    private val pendingSettings = MutableStateFlow<SettingsLaunch?>(null)
+    internal val requestedSettingsSection = pendingSettings.asStateFlow()
 
-    fun requestSettingsSection(section: String) {
-        requestedSettingsSection.value = section
+    fun requestSettingsSection(section: String) = requestSettings(SettingsLaunch.named(section))
+
+    internal fun requestSettings(launch: SettingsLaunch) {
+        pendingSettings.value = launch
     }
 
-    fun consumeRequestedSettingsSection() {
-        requestedSettingsSection.value = null
-    }
+    internal fun consumeRequestedSettingsSection(request: SettingsLaunch): Boolean =
+        pendingSettings.compareAndSet(request, null)
 
     /** Antigravity's chat state (shared store); Claude Code keeps its own, see [messages]. */
     private val _messages = store.messages

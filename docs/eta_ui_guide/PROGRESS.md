@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next Settings work — [Phase 8.0 · Route inventory and baseline](08-settings/foundation.md#80--keep-the-route-contract).** Follow with [8.0A · Refactoring](08-settings/architecture.md) and [8.0B · Navigation and Back](08-settings/navigation.md) before the shell. Implementation has not started. Treat the existing Phase 6 fade as the comparison baseline for the requested opaque Eta motion. Earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Awaiting phone feedback on [Phase 8.0A · Settings launch and host](#2026-12-16--phase-80a--settings-launch-and-host).** The [8.0 route inventory](08-settings/inventory.md) is recorded. After feedback continue with [8.0B · Navigation and Back](08-settings/navigation.md) before the shell. The Phase 6 fade is still the comparison baseline. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | Planned · 8.0–8.12 | N/A for planning. Android work and device acceptance pending |
+| [8 · Settings redesign](08-settings.md) | 8.0 source inventory complete · 8.0A awaiting phone test | Uncompiled. 8.0B–8.12 pending |
 
 ## Phase log
 
@@ -617,6 +617,30 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 1. Choose Arabic in AntiGem. Select message text at the left, center and right of the chat. Check Copy, Play and Select all, including horizontal scrolling with large text.
 2. Select the first visible lines just below the header. Check that the menu moves below the selection when needed and stays clear of the fade with glass on and off. Try Select all and a selection near the composer.
 3. Open and drag the page switcher, expand it horizontally and vertically and try the separate overview pill and right-edge handle. Switch to English and confirm the saved position and selection menu still work.
+
+### 2026-12-16 · Phase 8.0 · Settings route inventory
+
+- **Work.** [Inventory](08-settings/inventory.md) and [coverage map](08-settings/acceptance.md#coverage-map) connect the section names, four agent enums and Jarvis pages to their current bodies, callers, parents, conditions, search anchors and feature owners. Recorded the server guard gap, conditional route differences, cross-links, setup, launcher, system returns and direct-entry expectations.
+- **Baseline.** The transition values are from `HistorySettingsTransition.kt` and the previous `SettingsDialog.kt`. Actual latency, frame cost, memory and the cold versus prepared comparison remain unknown. Preserve the fade until 8.1. No verification or device commands.
+- **Phone test N/A** for the source inventory itself. Continue to 8.0A. Record authorized timing runs separately before changing motion.
+
+### 2026-12-16 · Phase 8.0A · Settings launch and host
+
+- **Entry.** Replaced the old `SettingsDialog` call and competing launch flags in `ChatScreen.kt` with one `SettingsLaunch`. `ChatSettingsRequests.kt` handles incoming links, reconnect and font restart. `ChatViewModel.kt` still accepts section names. The request now carries the typed page from `DshChatUi.kt` without a process-wide DSH page variable. The VM and `JarvisController.kt` consume only the matching request. The shared request bridge is temporary until 8.0B can address a specific window and visit.
+- **Routing.** `SettingsSection.kt` retains the public package, names, titles, Jarvis mapping and runtime-dependent parent. `SettingsSearchData.kt` shares the cycle-checked parent walk. In `ui/settings/navigation/`, `SettingsRoute.kt` carries agent enums, language ID, pet or pack ID and Ubuntu path. `SettingsAvailability.kt` gates indexing and opening. Invalid links keep the current valid page or land on home with a localized notice in `en.json`. The chroot editor no longer substitutes another installation for a missing explicit path in `ChrootSettingsScreens.kt`.
+- **Host.** `SettingsScreen.kt`, `SettingsChrome.kt` and `SettingsNavigation.kt` own the existing header, search, local Back, dismissal and unsaved-server prompt, including incoming requests. Removed the extra Back handler from `ClaudeSettingsScreen.kt`. `SettingsSearchApi.kt`, `SettingsSearchScreen.kt` and `ThemeGallery.kt` use presentation-local targets and return focus state. Existing row tags, preferences, callbacks for actual writes, setup jobs and the Phase 6 transition remain. No Settings rows added.
+- **Temporary bindings.** `ChatSettingsContent.kt` binds existing pages to the selected route. Keep the home and pet list anchors here until 8.0B–8.3. Move app handoffs, Teams and terminal presentation to the window in 8.0B. Replace `SettingsChrome` with the 8.1 scaffold. Migrate home and search in 8.2, appearance and switcher bindings in 8.3–8.4, and device tools in 8.5. `LegacyRuntimeSettings.kt` supplies server and terminal drafts from loaded preferences until 8.6–8.7. `LegacyAgentSettings.kt` binds MCP, skills and permissions until 8.8–8.9. Security and project reads now start on Commands & Permissions. Jarvis, shared Teams settings, installer and inspector callbacks, data, diagnostics and support move with their [feature owners](08-settings/inventory.md) by 8.11. Removed unused model, quota, account, local tool and command callbacks. `SettingsDialog.kt` remains large because it holds the existing feature bodies and their dialogs until each moves. It no longer implements the host.
+- **Reference.** Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, on 2026-12-16. Under `ui/`, `app/AgentAppRoot.kt` keeps the pane when pushing Settings, `app/AgentAppShell.kt` leaves its header to the page and `screens/settings/SettingsScreen.kt` and `components/ScaffoldPage.kt` separate navigation callbacks and page content. AntiGem retains its current Material presentation and uses its own request, search and editor contracts.
+- **Evidence.** Added `SettingsNavigationTest.kt` for agent page resolution, stale targets, repeated delivery, server guards, entity returns, availability and breadcrumbs. No builds, compilation, tests, lint, installs, ADB, emulator or verification commands. All N01–N18 remain pending. In particular N04–N07 still need caller restoration, N08 still needs cross-link history and offscreen focus, N12 still needs exclusive nested Back ownership and N18 still needs focused-window, interruption and recreation evidence. The existing search focus delays and expiry remain until 8.2.
+
+**Phone checklist for AntiGem Dev**
+
+1. Scroll history, tap the gear immediately and try again after a pause. Open Appearance, use Back twice and check the same open history and scroll position. The existing slide and fade should remain.
+2. From Settings search for an enabled agent's MCP page. Open it, use system Back to return to the results, then Back to the original page. Repeat with the arrow. Try Claude Code if enabled.
+3. In Where agents run, change an editable field without saving. Select another page through search. Choose Keep editing, close search and check that the draft remains. Use Done and discard only the temporary edit.
+4. Open Terminal settings from its gear and check the saved terminal choices. Try an enabled agent shortcut and confirm the correct page opens. Avoid starting an install or changing credentials.
+
+**User result** — Awaiting feedback. Address failures before 8.0B. Keep the earlier Phase 6 and 7 retests open.
 
 ### Entry template
 

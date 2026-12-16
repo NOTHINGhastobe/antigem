@@ -11413,6 +11413,7 @@
     "homescreen.shortcutIcon.iconNumber": "Icon {number}",
     "homescreen.shortcutIcon.colorNumber": "Color {number}",
     "homescreen.shortcutIcon.noAppToPickAPicture": "No app to pick a picture with.",
+    "settings.dialog.pageUnavailable": "This settings page is unavailable. Check which features are enabled.",
     "settings.search.searchSettings": "Search settings",
     "settings.search.recentSearches": "Recent searches",
     "settings.search.recentlyOpened": "Recently opened",

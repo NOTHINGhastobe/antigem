@@ -222,6 +222,7 @@ fun SettingsSearchPill(onClick: () -> Unit) {
 internal fun SettingsSearchScreen(
     state: SettingsSearchState,
     index: SettingsSearchIndex?,
+    navigation: SettingsSearchNav,
     onOpen: (SettingsIndexEntry) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -258,7 +259,7 @@ internal fun SettingsSearchScreen(
     val talkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
     val view = LocalView.current
     // shown again by Back on a result's page (read once)
-    val backFromResult = remember { SettingsSearchNav.takeBackToResults() }
+    val backFromResult = remember(navigation) { navigation.takeBackToResults() }
     // TalkBack: when the control it was on goes away (the field's ✕, a recent search picked, Clear), it goes to the field
     // instead of being lost
     val talkBackToField: () -> Unit = {

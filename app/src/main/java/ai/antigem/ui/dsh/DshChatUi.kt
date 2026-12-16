@@ -93,6 +93,9 @@ import ai.antigem.domain.model.ChatMessage
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
 import ai.antigem.ui.components.DshAccent
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.navigation.SettingsLaunch
+import ai.antigem.ui.settings.navigation.SettingsRoute
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 
@@ -564,18 +567,10 @@ private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
 // breaks the app at runtime. So ChatScreen reaches DeepSeek Harness through these, which read the app's one
 // ChatViewModel (or app-wide state) and capture nothing.
 
-/** What ChatScreen asks of the settings dialog for dsh (the page to open on). */
-object DshScreen {
-    /** The DeepSeek Harness page Settings opens on next (null: its page list). */
-    var settingsPage by mutableStateOf<DshSettingsPage?>(null)
-}
-
-/** Opens Settings → DeepSeek Harness ([page]: one of its pages). */
+/** Keep the requested page in the same delivery as its section. */
 fun openDshSettings(page: DshSettingsPage? = null) {
-    DshScreen.settingsPage = page
-    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.requestSettingsSection(
-        (if (page != null) ai.antigem.ui.settings.SettingsSection.DSH_PAGE else ai.antigem.ui.settings.SettingsSection.DSH).name
-    )
+    val launch = if (page == null) SettingsLaunch(SettingsSection.DSH) else SettingsLaunch(SettingsRoute.Dsh(page))
+    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.requestSettings(launch)
 }
 
 /** The chat on screen is a DeepSeek Harness chat. */

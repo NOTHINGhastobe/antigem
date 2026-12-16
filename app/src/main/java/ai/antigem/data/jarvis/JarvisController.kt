@@ -346,7 +346,7 @@ object JarvisController {
         _settingsRequest.value = section
     }
 
-    fun consumeSettingsRequest() { _settingsRequest.value = null }
+    fun consumeSettingsRequest(section: String): Boolean = _settingsRequest.compareAndSet(section, null)
 
     /** 0..1 live level of whatever is making sound right now (microphone while listening, voice while speaking). */
     fun level(): Float = when {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,10 @@ import kotlinx.coroutines.delay
 /** The row a search result opened: [title] on [section] scrolls into view and flashes once it is shown. */
 internal class SearchTarget(val section: SettingsSection, val title: String, val token: Long)
 
-internal object SettingsSearchNav {
+/** Only the current Settings page receives its presentation's search target. */
+internal val LocalSettingsSearchNav = compositionLocalOf<SettingsSearchNav?> { null }
+
+internal class SettingsSearchNav {
     /** Snapshot state: rows read it while composing, and only the matching one reacts. */
     var target by mutableStateOf<SearchTarget?>(null)
 
@@ -58,8 +62,10 @@ internal object SettingsSearchNav {
     fun takeBackToResults(): Boolean = backToResults.also { backToResults = false }
 
     /** TalkBack names (see talkBackFocusMark): the row a result opened, and a page's title in the top bar. */
-    const val TARGET_MARK = "settings-search-target"
-    const val PAGE_TITLE_MARK = "settings-page-title"
+    companion object {
+        const val TARGET_MARK = "settings-search-target"
+        const val PAGE_TITLE_MARK = "settings-page-title"
+    }
 }
 
 /** This row in the search index (read at build time) and the target of its search result. */
@@ -89,10 +95,12 @@ fun SearchableSetting(
 }
 
 /** Scrolls to this row and flashes it when a search result points at [title] on [section] (nothing for the index). */
-fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier {
-    val t = SettingsSearchNav.target ?: return this
-    if (t.section != section || t.title != title) return this
-    return this.composed {
+fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier = composed {
+    val nav = LocalSettingsSearchNav.current
+    val t = nav?.target
+    if (nav == null || t == null || t.section != section || t.title != title) {
+        Modifier
+    } else {
         val requester = remember { BringIntoViewRequester() }
         val flash = remember { Animatable(0f) }
         // the row's height, from its last draw (a plain holder: drawing must not change state)
@@ -116,9 +124,9 @@ fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier {
                 flash.animateTo(1f, tween(220))
                 flash.animateTo(0f, tween(380))
             }
-            SettingsSearchNav.consume(t.token)
+            nav.consume(t.token)
         }
-        this
+        Modifier
             .bringIntoViewRequester(requester)
             .then(if (talkBackOn) Modifier.talkBackFocusMark(SettingsSearchNav.TARGET_MARK) else Modifier)
             .drawWithContent {

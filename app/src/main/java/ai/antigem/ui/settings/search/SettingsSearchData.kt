@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings.search
 
 import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.chain
 import ai.antigem.ui.settings.search.SettingsIndexEntry.Kind
 import android.content.Context
 
@@ -29,16 +30,7 @@ internal object SettingsSearchData {
     }
 
     /** The pages from the top down to [section] (the main page left out). */
-    fun chain(section: SettingsSection): List<SettingsSection> {
-        val out = ArrayList<SettingsSection>()
-        var s = section
-        var guard = 0
-        while (s != SettingsSection.MAIN && guard++ < 8) {
-            out.add(0, s)
-            s = s.parent
-        }
-        return out
-    }
+    fun chain(section: SettingsSection): List<SettingsSection> = section.chain()
 
     /** "Agents › Chat alerts": [section]'s place, its sub-page's title instead of the generic one. */
     fun path(section: SettingsSection, page: String?, includeSelf: Boolean = true): String {

@@ -6,7 +6,7 @@ import ai.antigem.theme.Palette
 import ai.antigem.theme.ThemeManager
 import ai.antigem.theme.label
 import ai.antigem.ui.settings.search.SearchableSetting
-import ai.antigem.ui.settings.search.SettingsSearchNav
+import ai.antigem.ui.settings.search.LocalSettingsSearchNav
 import ai.antigem.ui.settings.search.searchTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -30,7 +30,7 @@ internal fun ThemeGallery(cardBg: Color) {
     Surface(shape = RoundedCornerShape(14.dp), color = cardBg) {
         Column(Modifier.fillMaxWidth()) {
             // A search for a hidden choice leads to the switch that reveals it.
-            val target = SettingsSearchNav.target?.title
+            val target = LocalSettingsSearchNav.current?.target?.title
             val reveal = !state.monet && target != null && target in listOf(L.settings.eta.palette, L.settings.eta.accent, L.settings.eta.black)
             SearchableSetting(SettingsSection.APPEARANCE, L.settings.eta.monet, keywords = "dynamic colors material you") {
                 Box(if (reveal && target != null) Modifier.searchTarget(SettingsSection.APPEARANCE, target) else Modifier) {

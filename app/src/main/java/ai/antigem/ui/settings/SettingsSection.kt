@@ -1,0 +1,164 @@
+package ai.antigem.ui.settings
+
+import ai.antigem.i18n.L
+
+/**
+ * The Settings pages. A new entry is found by Settings search on its own (title and subtitle). A new ROW on any page is
+ * found only when tagged where it is written: `SearchableSetting(SettingsSection.X, L.a.b.title, hint = …) { Row(…) }` or
+ * `Modifier.searchableSetting(…)` (see ui/settings/search/SettingsSearchApi.kt and the top of AGENTS.md).
+ */
+enum class SettingsSection(private val titleText: () -> String, private val subtitleText: () -> String) {
+    MAIN({ L.settings.dialog.settingsPreferences }, { L.settings.dialog.configureYourAntigemExperience }),
+    THEMES({ L.common.themes }, { L.settings.dialog.lightAndDarkModeAndThe }),
+    LANGUAGE({ L.common.language }, { L.settings.dialog.theAppsLanguageYourOwnTranslations }),
+    /** The texts of one language (which one: language ID). */
+    LANGUAGE_TEXTS({ L.settings.dialog.languageTexts }, { L.settings.dialog.everyTextOfTheAppWith }),
+    APPEARANCE({ L.settings.dialog.appearance }, { L.settings.dialog.appearanceSubtitle }),
+    FLOATING_PILLS({ L.settings.dialog.navigationPills }, { L.settings.dialog.navigationPillsSubtitle }),
+    PETS({ L.pets.settings.title }, { L.pets.settings.subtitle }),
+    /** One pet's page (which one: pet or pack ID). */
+    PET_EDIT({ L.pets.settings.editTitle }, { L.pets.settings.editSubtitle }),
+    /** Settings → Pets → Pet Store: pets published on GitHub. */
+    PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
+    HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
+    FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
+    STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
+    SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
+    CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
+    WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
+    SLASH_COMMANDS({ L.settings.dialog.slashCommands }, { L.settings.dialog.yourOwnCommandsAndWhatThey }),
+    MCP({ L.settings.dialog.mcpServers }, { L.settings.dialog.modelContextProtocolToolsIntegrations }),
+    SKILLS_PLUGINS({ L.settings.dialog.skillsPlugins }, { L.settings.dialog.agentCapabilitiesGooglePluginsAnd }),
+    TERMINAL({ L.common.terminal }, { L.settings.dialog.fontCursorAndColorsAndSsh }),
+    UBUNTU_CHROOT({ L.common.ubuntuChroot }, { L.settings.dialog.statusMountsSharedFoldersStoragePackages }),
+    /** Not a page: shown in place of a Termux-only page while the Ubuntu chroot is the phone's runtime. */
+    TERMUX_ONLY({ L.settings.dialog.termuxOnly }, { L.settings.dialog.worksWithTheTermuxEnvironment }),
+    BACKUPS({ L.settings.dialog.backupsRestore }, { L.settings.dialog.backUpTheLinuxEnvironmentAgent }),
+    DATA_PROTECTION({ L.settings.dialog.dataLossProtection }, { L.settings.dialog.uninstallShieldAppInfoClearData }),
+    PROJECT_CHECKPOINTS({ L.settings.dialog.projectCheckpoints }, { L.settings.dialog.goBackToBeforeAnyChat }),
+    COMMANDS({ L.settings.dialog.commandsPermissions }, { L.settings.dialog.autoRunPolicySandboxModeAnd }),
+    ANTIGRAVITY({ L.common.antigravity }, { L.settings.dialog.accountCliMcpServersSkillsPlugins }),
+    AGY_CLI({ L.common.accountCli }, { L.settings.dialog.googleSignInAgyVersionAnd }),
+    AGY_CLOUD({ L.settings.dialog.cloudAgents }, { L.settings.dialog.antigravityChatsOnAGoogleCloud }),
+    AGY_VOICE({ L.settings.dialog.voiceCalls }, { L.settings.dialog.theVoiceCallTileAndShortcut }),
+    CLAUDE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
+    /** One Claude Code page (which one: the agent page enum); not a page of its own for Jarvis. */
+    CLAUDE_PAGE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
+    OPENCODE({ "OpenCode" }, { L.settings.dialog.cliProvidersCustomOpenaiCompatible }),
+    /** One OpenCode page (which one: the agent page enum). */
+    OPENCODE_PAGE({ "OpenCode" }, { L.settings.dialog.cliProvidersEndpointsMcpApprovals }),
+    CODEX({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
+    /** One Codex page (which one: the agent page enum). */
+    CODEX_PAGE({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
+    LOCAL({ L.common.onDevice }, { L.settings.dialog.modelsOnThisPhonesGpuChat }),
+    DSH({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
+    /** One DeepSeek Harness page (which one: the agent page enum). */
+    DSH_PAGE({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
+    AGENTS({ L.settings.dialog.agents }, { L.settings.dialog.runAntigravityClaudeCodeOpencodeCodex }),
+    GLOBAL_CONTEXT({ L.settings.dialog.globalContext }, { L.settings.dialog.whatEveryChatIsToldAbout }),
+    MESSAGE_QUEUE({ L.queue.title }, { L.queue.subtitle }),
+    AGENT_MEMORY({ L.settings.dialog.agentMemoryHistory }, { L.settings.dialog.memoriesEveryAgentKeepsAcrossChats }),
+    AGENT_HISTORY({ L.settings.dialog.savedChats }, { L.settings.dialog.theChatHistoryTheAgentsCan }),
+    EGM({ L.settings.dialog.egmElephantGoldfish }, { L.settings.dialog.planADesignAndHaveFresh }),
+    TEAMS({ L.common.teams }, { L.settings.dialog.aiMembersAndTeamsNotificationsQuiet }),
+    JARVIS({ L.common.jarvis }, { L.settings.dialog.handsFreeVoiceControlOfThe }),
+    JARVIS_AGENT({ L.settings.dialog.jarvisAgent }, { L.settings.dialog.whichAgentAndModelJarvisTalks }),
+    JARVIS_PERSONALITY({ L.settings.dialog.jarvisPersonalityYou }, { L.settings.dialog.howJarvisSpeaksAndWhatIt }),
+    JARVIS_SETUP({ L.settings.dialog.jarvisSetup }, { L.settings.dialog.theJarvisMcpServerPermissionsAnd }),
+    JARVIS_WAKE({ L.settings.dialog.jarvisWakingJarvis }, { L.settings.dialog.buttonWakePhraseHandsFreeMode }),
+    JARVIS_LISTEN({ L.settings.dialog.jarvisListeningSending }, { L.settings.dialog.whenYourWordsAreSentSend }),
+    JARVIS_VOICE({ L.settings.dialog.jarvisVoiceOutput }, { L.settings.dialog.jarvisVoiceSpeedPitchAndQuiet }),
+    JARVIS_TASKS({ L.settings.dialog.jarvisManagerTasks }, { L.settings.dialog.whatJarvisTellsYouAboutTasks }),
+    JARVIS_APPROVALS({ L.settings.dialog.jarvisApprovals }, { L.settings.dialog.approvalsByVoiceAndAppSetting }),
+    JARVIS_SCREEN({ L.settings.dialog.jarvisScreenLook }, { L.settings.dialog.screenOnTheOrbAndWhat }),
+    JARVIS_CHAT({ L.settings.dialog.jarvisJarvisChat }, { L.settings.dialog.liveContextFreshChatsAndJarvis }),
+    DIAGNOSTICS({ L.settings.dialog.diagnosticsPerformance }, { L.settings.dialog.liveNetworkConnectionsActiveStreams }),
+    UTILITIES({ L.settings.dialog.utilities }, { L.settings.dialog.handyDeviceTools }),
+    GITHUB({ "GitHub" }, { L.settings.dialog.signInWithTheGithubCli }),
+    ADB_CONNECT({ L.settings.dialog.adbConnect }, { L.settings.dialog.shellAccessToThisPhoneThrough }),
+    ANDROID_AUTOMATION({ L.settings.dialog.androidAutomation }, { L.settings.dialog.letAiAgentsSeeAndControl }),
+    NETWORK_INTERCEPTOR({ L.settings.dialog.networkInterceptor }, { L.settings.dialog.networkInterceptorSubtitle }),
+    REA({ L.settings.dialog.reaReverseEngineering }, { L.settings.dialog.letAgentsAnalyzeApksFlutterReact }),
+    REA_GROUPS({ L.settings.dialog.reaToolGroups }, { L.settings.dialog.whichReaToolsEachReaMcp }),
+    ANDROID_DEV({ L.settings.dialog.androidDevelopment }, { L.settings.dialog.buildKotlinComposeFlutterAndReact }),
+    TERMUX_SUPPORT({ L.settings.dialog.termuxSupport }, { L.settings.dialog.termuxApiAndTheX11Desktop }),
+    TERMUX_API({ "Termux:API" }, { L.settings.dialog.howTermuxApiCommandsAreHandled }),
+    X11_DESKTOP({ L.settings.dialog.x11Desktop }, { L.settings.dialog.linuxDesktopAppsWithTermuxX11 }),
+    UPDATES({ L.settings.dialog.updates }, { L.settings.dialog.betaUpdatesAndHowOftenAntigem }),
+    /** Unlocked by tapping the version in About 7 times (ai.antigem.data.debug.DeveloperOptions). */
+    DEVELOPER({ L.settings.developer.title }, { L.settings.developer.subtitle }),
+    DEV_LOGS({ L.settings.developer.logsTitle }, { L.settings.developer.logsSubtitle }),
+    DEV_RUNTIME({ L.settings.developer.runtimeTitle }, { L.settings.developer.runtimeSubtitle }),
+    TROUBLESHOOT({ L.settings.dialog.troubleshoot }, { L.settings.dialog.troubleshootSubtitle }),
+    DONATE({ L.settings.dialog.donate }, { L.settings.dialog.donateSubtitle }),
+    CHANGELOG({ L.settings.dialog.whatsNew }, { L.settings.dialog.everyAntigemVersionAndWhatChanged }),
+    ABOUT({ L.settings.dialog.aboutInfo }, { L.settings.dialog.appVersionPackageDetailsAndBridge });
+    val title: String get() = titleText()
+    val subtitle: String get() = subtitleText()
+
+    /** The Jarvis section this page shows (Settings → Jarvis → …), or null. */
+    val jarvisPage: ai.antigem.ui.jarvis.JarvisSettingsPage? get() = when (this) {
+        JARVIS_AGENT -> ai.antigem.ui.jarvis.JarvisSettingsPage.AGENT
+        JARVIS_PERSONALITY -> ai.antigem.ui.jarvis.JarvisSettingsPage.PERSONALITY
+        JARVIS_SETUP -> ai.antigem.ui.jarvis.JarvisSettingsPage.SETUP
+        JARVIS_WAKE -> ai.antigem.ui.jarvis.JarvisSettingsPage.WAKE
+        JARVIS_LISTEN -> ai.antigem.ui.jarvis.JarvisSettingsPage.LISTEN
+        JARVIS_VOICE -> ai.antigem.ui.jarvis.JarvisSettingsPage.VOICE
+        JARVIS_TASKS -> ai.antigem.ui.jarvis.JarvisSettingsPage.TASKS
+        JARVIS_APPROVALS -> ai.antigem.ui.jarvis.JarvisSettingsPage.APPROVALS
+        JARVIS_SCREEN -> ai.antigem.ui.jarvis.JarvisSettingsPage.SCREEN
+        JARVIS_CHAT -> ai.antigem.ui.jarvis.JarvisSettingsPage.CHAT
+        else -> null
+    }
+
+    /** Canonical parent for breadcrumbs and fallback. MAIN is the root. */
+    val parent: SettingsSection get() = when (this) {
+        AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
+        CLAUDE_PAGE -> CLAUDE
+        OPENCODE_PAGE -> OPENCODE
+        CODEX_PAGE -> CODEX
+        DSH_PAGE -> DSH
+        TERMUX_API -> TERMUX_SUPPORT
+        // with the Ubuntu chroot the X11 row is on the main page (Termux Support is Termux-only there)
+        X11_DESKTOP -> if (chrootRunsPhone()) MAIN else TERMUX_SUPPORT
+        REA_GROUPS -> REA
+        UBUNTU_CHROOT -> SERVERS
+        GLOBAL_CONTEXT, AGENT_MEMORY, MESSAGE_QUEUE, EGM -> AGENTS
+        AGENT_HISTORY -> AGENT_MEMORY
+        CHANGELOG -> ABOUT
+        LANGUAGE_TEXTS -> LANGUAGE
+        PET_EDIT, PET_STORE -> PETS
+        FLOATING_PILLS -> APPEARANCE
+        DIAGNOSTICS, DEV_LOGS, DEV_RUNTIME -> DEVELOPER
+        else -> if (jarvisPage != null) JARVIS else MAIN
+    }
+}
+
+/**
+ * Pages that run the Termux environment's own tools (Termux:API, backups, the GitHub CLI). REA, Android development
+ * and the X11 desktop work in the Ubuntu chroot too (they install into it), so they are not here.
+ */
+private val termuxOnlySections = setOf(
+    SettingsSection.TERMUX_SUPPORT, SettingsSection.TERMUX_API, SettingsSection.BACKUPS, SettingsSection.GITHUB
+)
+
+/** The Ubuntu chroot is this phone's runtime (not server mode): Termux-only pages show a notice instead. */
+private fun chrootRunsPhone(): Boolean =
+    !ai.antigem.data.preferences.AuthPreferences.currentRemoteMode && ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
+
+internal fun SettingsSection.requiresTermuxNotice(): Boolean = this in termuxOnlySections && chrootRunsPhone()
+
+/** One ancestry walk for search, page motion and the legacy Back fallback. Excludes MAIN. */
+internal fun SettingsSection.chain(): List<SettingsSection> {
+    val path = mutableListOf<SettingsSection>()
+    var next = this
+    while (next != SettingsSection.MAIN) {
+        check(next !in path) { "Cyclic Settings parent at $next" }
+        path.add(next)
+        next = next.parent
+    }
+    return path.asReversed()
+}
+
+internal fun SettingsSection.leadsBackTo(page: SettingsSection): Boolean =
+    page == SettingsSection.MAIN || page in chain()

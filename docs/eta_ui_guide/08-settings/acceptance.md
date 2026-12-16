@@ -6,6 +6,8 @@
 
 ## Coverage map
 
+The [8.0 source inventory](inventory.md) records the old callers, parents, conditional rows, search anchors, editor and task ownership, and pre-shell transition settings. See the [8.0A migration record](../PROGRESS.md#2026-12-16--phase-80a--settings-launch-and-host) for the current entry points.
+
 The left column uses existing `SettingsSection` identifiers. During each migration pass attach the actual new destination identity, relevant row keys, availability predicate, direct-entry and Back behavior to the implementation record. Keep compatibility aliases resolvable but out of duplicate results. The linked detailed plans cover the nested forms, lists and agent enums.
 
 | Existing destinations | New owner | Critical return case |
