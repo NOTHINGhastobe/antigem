@@ -90,7 +90,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
+import ai.antigem.ui.components.chatMenuWindowSize
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -2232,7 +2232,7 @@ internal fun ChatHeaderActionsMenu(
     deleteTarget?.let { target ->
         DeleteChatDialog(target, onDismiss = { deleteTarget = null }, onDelete = onDeleteConversation)
     }
-    val windowHeight = LocalWindowInfo.current.containerSize.height
+    val windowHeight = chatMenuWindowSize().height
     val halfWindow = with(LocalDensity.current) { windowHeight.toDp() / 2 }
     ChatDropdownMenu(
         anchor = anchor,

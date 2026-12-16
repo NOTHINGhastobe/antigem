@@ -2,6 +2,8 @@
 // 2026-12-15, GPL-3.0. The selection overlay stays in the clear part of the pane.
 package ai.antigem.ui.chat
 
+import android.os.Build
+import android.view.RoundedCorner
 import ai.antigem.ui.components.LocalChatPage
 import ai.antigem.ui.components.capturePage
 import androidx.compose.foundation.background
@@ -17,9 +19,36 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+// Eta's floating bottom allowance, including the 10 dp already inside ChatInputBar.
+// Read at measurement time so the IME, gesture bar and curved screen never stack.
+@Composable
+private fun composerInsets(): WindowInsets {
+    val view = LocalView.current
+    val safe = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+    return remember(view, safe) {
+        object : WindowInsets by safe {
+            override fun getBottom(density: Density): Int = with(density) {
+                val radius = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val root = view.rootWindowInsets
+                    maxOf(
+                        root?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0,
+                        root?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+                    )
+                } else 0
+                val lift = (radius * .42f).roundToInt().coerceIn(12.dp.roundToPx(), 26.dp.roundToPx())
+                maxOf(safe.getBottom(density), lift - 10.dp.roundToPx())
+            }
+        }
+    }
+}
 
 private class LastViewport(var height: Dp)
 
@@ -47,6 +76,7 @@ internal fun ChatFrame(
     listState: LazyListState,
     header: @Composable () -> Unit,
     footer: @Composable ColumnScope.() -> Unit,
+    suggestions: @Composable BoxScope.() -> Unit,
     body: @Composable BoxScope.(ChatViewport) -> Unit
 ) {
     val surface = MaterialTheme.colorScheme.surface
@@ -58,11 +88,12 @@ internal fun ChatFrame(
     }
     // safeDrawing takes the larger of the keyboard and navigation bar insets.
     val horizontal = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    var headerHeight by remember { mutableIntStateOf(0) }
     Scaffold(
-        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+        modifier = Modifier.windowInsetsPadding(composerInsets()),
         containerColor = surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = header,
+        topBar = { Box(Modifier.onSizeChanged { headerHeight = it.height }) { header() } },
         bottomBar = {
             Box(
                 Modifier.fillMaxWidth().background(fade)
@@ -70,11 +101,26 @@ internal fun ChatFrame(
                     .windowInsetsPadding(horizontal),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                Column(
-                    if (expanded) Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    else Modifier.widthIn(max = 820.dp).fillMaxWidth(),
-                    content = footer
-                )
+                // Reserve room for the last lines of the reply. On very short windows
+                // prioritize the one-line composer, then shrink the field before actions.
+                val bounds = if (expanded) Modifier.fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                else Modifier.layout { measurable, constraints ->
+                    val cap = (constraints.maxHeight - headerHeight - 56.dp.roundToPx())
+                        .coerceAtLeast(144.dp.roundToPx()).coerceAtMost(constraints.maxHeight)
+                    val child = measurable.measure(constraints.copy(maxHeight = cap))
+                    layout(child.width, child.height) { child.place(0, 0) }
+                }
+                Column(Modifier.widthIn(max = 820.dp).fillMaxWidth().then(bounds)) {
+                    if (expanded) {
+                        Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
+                            val cap = (constraints.maxHeight - 144.dp.roundToPx()).coerceIn(0, 160.dp.roundToPx())
+                            val child = measurable.measure(constraints.copy(maxHeight = cap))
+                            layout(child.width, child.height) { child.place(0, 0) }
+                        }, content = suggestions)
+                    }
+                    footer()
+                }
             }
         }
     ) { bars ->
@@ -109,6 +155,11 @@ internal fun ChatFrame(
                 }
             }
             body(viewport)
+        }
+        if (!expanded) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(horizontal).padding(bars), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.widthIn(max = 820.dp).fillMaxWidth(), content = suggestions)
+            }
         }
     }
 }

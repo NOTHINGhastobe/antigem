@@ -1122,24 +1122,30 @@ class ClaudeChatBackend(
 
     /** The folder the commands on show were read in; the latest request (an older answer arriving late is dropped). */
     @Volatile private var infoCwd: String? = null
+    @Volatile private var commandsLoaded = false
     private val infoRequests = java.util.concurrent.atomic.AtomicInteger()
 
     /** The "/" menu follows the open chat's project: reads its commands and skills when the project is another one. */
     fun refreshInfoForChat() {
-        if (slashCwd() != infoCwd) refreshInfo(force = false)
+        if (!commandsLoaded || slashCwd() != infoCwd) refreshInfo(force = false)
     }
 
     fun refreshInfo(force: Boolean = true) {
         val cwd = slashCwd()
         val request = infoRequests.incrementAndGet()
+        if (!commandsLoaded || cwd != infoCwd) {
+            commandsLoaded = false
+            _slashCommands.value = _slashCommands.value.filter { it.type == "app" }
+        }
         backendScope.launch {
             _isRefreshingModels.value = true
             client.info(refresh = force, cwd = cwd)
                 .onSuccess { resp ->
                     val info = resp.info
-                    if (request != infoRequests.get()) return@onSuccess
+                    if (request != infoRequests.get() || cwd != slashCwd()) return@onSuccess
                     if (resp.success && info != null) {
                         infoCwd = cwd
+                        commandsLoaded = true
                         applyInfo(info)
                         prefs.saveInfo(info)
                         _modelsError.value = null

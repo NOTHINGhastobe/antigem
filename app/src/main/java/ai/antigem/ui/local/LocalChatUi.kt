@@ -1,6 +1,11 @@
 package ai.antigem.ui.local
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.models.ModelPickerPanel
+import ai.antigem.ui.models.ModelResults
+import androidx.compose.foundation.lazy.items
+import ai.antigem.ui.models.NoModelMatches
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -367,9 +372,9 @@ fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, 
 fun localModelInputs(m: LocalLlmModel): String =
     if (m.images) L.local.chatUi.readsTextAndImagesValue((if (m.audio) L.local.chatUi.audioNotInTheAppYet else "")) else L.local.chatUi.textOnly
 
-/** The model picker of a Local chat: the downloaded models, what each reads, the one in memory (unload), more models. */
+/** The model picker of a Local chat: the downloaded models, what each reads, and which one is in memory. */
 @Composable
-fun LocalModelSheet(backend: LocalChatBackend, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+fun LocalModelPicker(backend: LocalChatBackend, onDismiss: () -> Unit) {
     val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
@@ -378,58 +383,48 @@ fun LocalModelSheet(backend: LocalChatBackend, onOpenSettings: () -> Unit, onDis
     val status by backend.status.collectAsState()
     val engine by LocalLlmEngine.state.collectAsState()
     LaunchedEffect(Unit) { backend.refreshModels() }
-    ClaudePickerSheet(L.local.chatUi.model, L.local.chatUi.modelsDownloadedToThisPhoneEach, onDismiss, agent = AgentKind.LOCAL) {
-        if (models.isEmpty()) {
-            Note(L.local.chatUi.noModelDownloadedYet)
-        }
-        models.forEach { m ->
-            val info = status?.models?.firstOrNull { it.id == m.id }
-            PickerOption(
-                title = m.displayName,
-                description = listOfNotNull(
-                    info?.let { localModelInputs(it) },
-                    info?.let { L.local.chatUi.contextShort(short(it.context)) },
-                    when (m.displayName) {
-                        engine.loading -> L.local.chatUi.loading
-                        engine.loadedModel -> L.local.chatUi.inMemory
-                        else -> null
+    val search = rememberTextFieldState()
+    val term = search.text.toString().trim()
+    val shown = models.filter { term.isEmpty() || it.displayName.contains(term, true) || it.id.contains(term, true) }
+    ModelPickerPanel(
+        agent = AgentKind.LOCAL, search = search,
+        detail = L.models.quotaGroupUi.countModels(models.size),
+        onRefresh = { backend.refreshModels() }
+    ) {
+        ModelResults(shown.indexOfFirst { it.id == selected }, term, "", null) {
+            if (models.isEmpty()) item { Note(L.local.chatUi.noModelDownloadedYet) }
+            else if (shown.isEmpty()) item { NoModelMatches() }
+            items(shown, key = { it.id }) { m ->
+                val info = status?.models?.firstOrNull { it.id == m.id }
+                PickerOption(
+                    title = m.displayName,
+                    description = listOfNotNull(
+                        info?.let { localModelInputs(it) },
+                        info?.let { L.local.chatUi.contextShort(short(it.context)) },
+                        when (m.displayName) {
+                            engine.loading -> L.local.chatUi.loading
+                            engine.loadedModel -> L.local.chatUi.inMemory
+                            else -> null
+                        }
+                    ).joinToString(" · "),
+                    color = LocalAccent,
+                    selected = m.id == selected,
+                    icon = Icons.Outlined.Memory,
+                    onClick = {
+                        if (isRunning) {
+                            android.widget.Toast.makeText(
+                                context,
+                                L.models.modelSelectorBottom.waitForReply,
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            backend.selectModel(m.id)
+                            confirmChoice()
+                            onDismiss()
+                        }
                     }
-                ).joinToString(" · "),
-                color = LocalAccent,
-                selected = m.id == selected,
-                icon = Icons.Outlined.Memory,
-                onClick = {
-                    if (isRunning) {
-                        android.widget.Toast.makeText(
-                            context,
-                            "Wait for the reply to finish or stop it to switch models",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        backend.selectModel(m.id)
-                        confirmChoice()
-                        onDismiss()
-                    }
-                }
-            )
-        }
-        // the model in memory takes a lot of RAM: it can be freed here (it loads again with the next message)
-        val busy = engine.loading ?: engine.loadedModel
-        if (busy != null) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (engine.loading != null) L.local.chatUi.loadingBusyIntoMemory(busy)
-                    else L.local.chatUi.busyIsInMemoryBackendIt(busy, engine.backend?.uppercase()),
-                    fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = { LocalLlmEngine.unload() }) { Text(if (engine.loading != null) L.local.chatUi.stop else L.local.chatUi.unload) }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { onDismiss(); onOpenSettings() }, shape = RoundedCornerShape(12.dp)) {
-            androidx.compose.material3.Icon(Icons.Outlined.Download, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.chatUi.downloadModels)
         }
     }
 }

@@ -2,8 +2,9 @@ package ai.antigem.ui.dsh
 
 import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import ai.antigem.ui.components.ChatPickerSheet
-import ai.antigem.ui.models.ModelSearch
+import ai.antigem.ui.models.ModelPickerPanel
+import ai.antigem.ui.models.ModelResults
+import ai.antigem.ui.models.selectedModelRow
 import ai.antigem.ui.models.NoModelMatches
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,11 +19,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -88,7 +87,6 @@ import ai.antigem.data.agent.opencode.str
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.ChatMessage
-import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.agents.ApprovalChoice
 import ai.antigem.ui.agents.ApprovalItem
 import ai.antigem.ui.components.DshAccent
@@ -234,7 +232,8 @@ fun DshControlsStrip(backend: DshChatBackend) {
         )
         if (efforts.isNotEmpty()) Choice(
             L.dsh.chatUi.reasoning, Icons.Outlined.Psychology, dshEffortLabel(effort), DshAccent,
-            options = listOf("") + efforts, selected = effort, label = ::dshEffortLabel, select = { backend.selectEffort(it) }
+            options = listOf("") + efforts, selected = effort, label = ::dshEffortLabel,
+            off = { it == "off" }, select = { backend.selectEffort(it) }
         )
         val used = context.tokens
         val window = context.window
@@ -455,7 +454,7 @@ fun DshBrowserDialog(backend: DshChatBackend, sessionId: String?, onDismiss: () 
 /** dsh's model picker: every model of every provider it has a key for, by provider. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+fun DshModelPicker(backend: DshChatBackend, onDismiss: () -> Unit) {
     val confirmChoice = ai.antigem.ui.components.rememberChatConfirmation()
     val models by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
@@ -471,78 +470,70 @@ fun DshModelSheet(backend: DshChatBackend, onOpenSettings: () -> Unit, onDismiss
     // the list comes from the running dsh: read it (starting dsh) when the picker opens without it
     LaunchedEffect(Unit) { if (live.isEmpty()) backend.refreshModels() }
 
-    ChatPickerSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-            AgentSheetHeader(
-                AgentKind.DSH,
-                title = L.dsh.chatUi.selectModel,
-                detail = if (models.isNotEmpty()) "${models.size} models" else null,
-                refreshing = refreshing,
-                onRefresh = { backend.refreshModels() }
-            )
-            val byProvider = remember(models) { models.groupBy { DshPreferences.providerOf(it.id) } }
-            val chips = if (byProvider.size < 2) emptyList() else {
-                listOf(ai.antigem.ui.models.ProviderChip("", L.models.providerFilter.all, models.size)) +
-                    byProvider.map { (id, list) -> ai.antigem.ui.models.ProviderChip(id, list.first().baseName.ifBlank { id }, list.size, list.any { it.id == selected }) }
+    ModelPickerPanel(
+        agent = AgentKind.DSH, search = search,
+        detail = if (models.isNotEmpty()) L.models.quotaGroupUi.countModels(models.size) else null,
+        refreshing = refreshing,
+        onRefresh = { backend.refreshModels() }
+    ) {
+        val byProvider = remember(models) { models.groupBy { DshPreferences.providerOf(it.id) } }
+        val chips = if (byProvider.size < 2) emptyList() else {
+            listOf(ai.antigem.ui.models.ProviderChip("", L.models.providerFilter.all, models.size)) +
+                byProvider.map { (id, list) -> ai.antigem.ui.models.ProviderChip(id, list.first().baseName.ifBlank { id }, list.size, list.any { it.id == selected }) }
+        }
+        val shownProvider = filter.takeIf { f -> chips.any { it.key == f } }.orEmpty()
+        val shown = remember(models, query, shownProvider) {
+            byProvider.filterKeys { shownProvider.isEmpty() || it == shownProvider }
+                .mapValues { (_, list) ->
+                    list.filter { m -> query.isBlank() || m.displayName.contains(query, true) || m.id.contains(query, true) || m.description.contains(query, true) }
+                }.filterValues { it.isNotEmpty() }
+        }
+        val filters: (@Composable () -> Unit)? = if (chips.isEmpty()) null else ({
+            ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, DshAccent) {
+                filter = it
+                backend.prefs.setPickerProvider(it)
             }
-            val shownProvider = filter.takeIf { f -> chips.any { it.key == f } }.orEmpty()
-            val shown = remember(models, query, shownProvider) {
-                byProvider.filterKeys { shownProvider.isEmpty() || it == shownProvider }
-                    .mapValues { (_, list) ->
-                        list.filter { m -> query.isBlank() || m.displayName.contains(query, true) || m.id.contains(query, true) || m.description.contains(query, true) }
-                    }.filterValues { it.isNotEmpty() }
+            Spacer(Modifier.height(8.dp))
+        })
+        val selectedRow = selectedModelRow(shown.values, headers = shown.size > 1 || chips.isEmpty()) { it.id == selected }
+        val notice = error != null || (live.isEmpty() && refreshing) || (models.isEmpty() && !refreshing)
+        ModelResults(
+            if (selectedRow >= 0 && notice) selectedRow + 1 else selectedRow,
+            query, shownProvider, filters
+        ) {
+            if (notice) item {
+                if (live.isEmpty() && refreshing) Text(L.dsh.chatUi.startingDeepseekHarnessToListIts, fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 4.dp))
+                error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) }
+                if (models.isEmpty() && !refreshing) Text(
+                    L.dsh.chatUi.noModelsYetAddAProviders,
+                    fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
+                )
             }
-            Spacer(Modifier.height(10.dp))
-            if (models.size > 1 || query.isNotEmpty()) {
-                ModelSearch(search)
-                Spacer(Modifier.height(4.dp))
-            }
-            if (chips.isNotEmpty()) {
-                ai.antigem.ui.models.ProviderFilterRow(chips, shownProvider, DshAccent) {
-                    filter = it
-                    backend.prefs.setPickerProvider(it)
+            if (query.isNotBlank() && shown.isEmpty()) item { NoModelMatches() }
+            shown.forEach { (provider, list) ->
+                if (shown.size > 1 || chips.isEmpty()) item(key = "provider:$provider") {
+                    Text(
+                        "${list.first().baseName.ifBlank { provider }} · ${list.size}",
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DshAccent,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
-            }
-            if (live.isEmpty() && refreshing) Text(L.dsh.chatUi.startingDeepseekHarnessToListIts, fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 4.dp))
-            error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp)) }
-            if (models.isEmpty() && !refreshing) Text(
-                L.dsh.chatUi.noModelsYetAddAProviders,
-                fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)
-            )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 520.dp)) {
-                if (query.isNotBlank() && shown.isEmpty()) item { NoModelMatches() }
-                shown.forEach { (provider, list) ->
-                    if (shown.size > 1 || chips.isEmpty()) item(key = "provider:$provider") {
-                        Text(
-                            "${list.first().baseName.ifBlank { provider }} · ${list.size}",
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DshAccent,
-                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp, start = 4.dp)
-                        )
-                    }
-                    items(list, key = { it.id }) { m ->
-                        DshModelRow(m, m.id == selected) {
-                            if (isRunning) {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    L.models.modelSelectorBottom.waitForReply,
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                backend.selectModel(m.id)
-                                confirmChoice()
-                                onDismiss()
-                            }
+                items(list, key = { it.id }) { m ->
+                    DshModelRow(m, m.id == selected) {
+                        if (isRunning) {
+                            android.widget.Toast.makeText(
+                                context,
+                                L.models.modelSelectorBottom.waitForReply,
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            backend.selectModel(m.id)
+                            confirmChoice()
+                            onDismiss()
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = { onDismiss(); onOpenSettings() }) {
-                Icon(Icons.Outlined.Settings, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(L.dsh.chatUi.providersAndKeys)
             }
         }
     }
@@ -565,10 +556,6 @@ private fun DshModelRow(m: AiModel, isOn: Boolean, onPick: () -> Unit) {
                 )
             }
             if (m.supportsImages == true) Icon(Icons.Outlined.Image, L.dsh.chatUi.readsImages, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
-            if (m.supportsThinking) {
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Outlined.Psychology, L.dsh.chatUi.reasoning, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
-            }
             if (isOn) {
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.Outlined.Check, null, tint = DshAccent, modifier = Modifier.size(20.dp))
@@ -621,14 +608,14 @@ fun DshControlsStripOnScreen() {
 
 /** dsh's model picker, for the chat screen. */
 @Composable
-fun DshModelSheetOnScreen(onDismiss: () -> Unit) {
+fun DshModelPickerOnScreen(onDismiss: () -> Unit) {
     val b = ai.antigem.ui.chat.ChatViewModelHolder.peek()?.dshBackend ?: return
-    DshModelSheet(b, onOpenSettings = { openDshSettings(DshSettingsPage.PROVIDERS) }, onDismiss = onDismiss)
+    DshModelPicker(b, onDismiss = onDismiss)
 }
 
 /**
  * A dsh "/" command of the app ("/model", "/settings", "/mcp", "/new") typed or picked in a dsh chat: done here.
- * [openModelPicker] shows the model sheet. False when [text] is not one (or the chat on screen is not dsh's).
+ * [openModelPicker] shows the model menu. False when [text] is not one (or the chat on screen is not dsh's).
  */
 fun runDshAppCommand(text: String, openModelPicker: () -> Unit): Boolean {
     if (!dshChatOnScreenNow()) return false

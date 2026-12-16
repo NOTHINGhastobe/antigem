@@ -1415,6 +1415,11 @@ class CodexChatBackend(
     }
 
     private var skillsJob: Job? = null
+    private var skillsDirectory: String? = null
+
+    private fun skillDirectory() =
+        store.currentConversation.value?.takeIf { it.agent == AgentKind.CODEX }?.let { workspacePath(it) }
+            ?: ai.antigem.data.daemon.IdeDaemonManager.activeProject.value?.path?.removePrefix("file://")?.takeIf { it.startsWith("/") }
 
     /**
      * Codex's skills (`skills/list`) for the "/" menu: the user's, the plugins' and the open chat's project ones (else the
@@ -1422,9 +1427,13 @@ class CodexChatBackend(
      */
     fun refreshSkills(force: Boolean = true) {
         skillsJob?.cancel()
+        val cwd = skillDirectory()
+        if (cwd != skillsDirectory) {
+            skillsDirectory = cwd
+            skillPaths = emptyMap()
+            _slashCommands.value = BUILTIN_COMMANDS
+        }
         skillsJob = backendScope.launch {
-            val cwd = store.currentConversation.value?.takeIf { it.agent == AgentKind.CODEX }?.let { workspacePath(it) }
-                ?: ai.antigem.data.daemon.IdeDaemonManager.activeProject.value?.path?.removePrefix("file://")?.takeIf { it.startsWith("/") }
             val res = client.rpc("skills/list", buildJsonObject {
                 cwd?.let { put("cwds", JsonArray(listOf(JsonPrimitive(it)))) }
                 if (force) put("forceReload", true)
@@ -1432,6 +1441,7 @@ class CodexChatBackend(
             val skills = res.obj().a("data").orEmpty().mapNotNull { it.obj() }.flatMap { e -> e.a("skills").orEmpty().mapNotNull { it.obj() } }
                 .filter { it.str("enabled") != "false" }
                 .distinctBy { it.str("name") }
+            if (!isActive || cwd != skillDirectory()) return@launch
             skillPaths = skills.mapNotNull { sk -> sk.str("name")?.let { n -> sk.str("path")?.let { n to it } } }.toMap()
             _slashCommands.value = BUILTIN_COMMANDS + skills.mapNotNull { sk ->
                 val n = sk.str("name") ?: return@mapNotNull null

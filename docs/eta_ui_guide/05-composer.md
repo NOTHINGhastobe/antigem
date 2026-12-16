@@ -40,13 +40,12 @@ Compare [AgentChatInputBar](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559
 | --- | --- | --- |
 | Compact new-chat agent picker | Centered dropdown anchored to the selected agent | Status, selection, hold and slide, Teams, Jarvis and the optional full badge row |
 | Plus | Anchored transform popup for short choices, sheet for a long list | Use the existing [attachment picker](../../app/src/main/java/ai/antigem/ui/components/AttachmentSelectorBottomSheet.kt), supported sources, permissions and workspace |
-| Model with up to eight simple options | Glass popup from the model label, maximum 300 dp wide and 380 dp tall | Checked choice, disabled reasons, provider identity, quota and variant selection |
-| More than eight models, or complex tiers and quotas | Searchable glass sheet, target 68% of window height before adjusting for the keyboard | [Model groups and search](../../app/src/main/java/ai/antigem/ui/models/ModelSelectorBottomSheet.kt), provider filters, usage, weekly labels and reset times |
+| Model, including short lists | One searchable glass dropdown from the composer label. Target 90% of the safe width and 75% of the available height, capped at 480 × 620 dp. | [Model groups and search](../../app/src/main/java/ai/antigem/ui/models/ModelSelectorBottomSheet.kt), provider filters, selected model, remaining usage, weekly labels and reset times |
 | Thinking with exactly Off and one other choice | Toggle directly with one light tick | Existing supported values and persistence |
 | More effort choices | Replace the sliders menu with the choice list and a Back arrow | Current selection, agent limits and disabled reasons |
 | Voice, dictation or call | Keep distinct actions with clear recording state | Only modes supported by the active agent, including text transcription |
 
-Count actual available model choices, not group titles. Keep richer selectors even for short lists when flattening them would drop functionality. Scroll the sheet to place the selected entry about two rows below the top. Use window bounds and the measured keyboard edge before opening the popup. Move the current unconditional keyboard hide out of the compact picker path. Restore the editor on dismissal if it was focused.
+**User update, 2026-12-16.** Open search and usage in one tap. Keep the search field pinned and preserve the open keyboard. Use shorter panels for small lists. Position the selected model near the top when possible. Keep provider and usage rows above results when space allows and let them scroll on short screens. Show only limits reported by the provider. Thinking, effort and quota preferences belong in sliders. Keep account and local model management in Settings. Restore a previously focused draft on dismissal.
 
 ## 5. Verify every action state
 

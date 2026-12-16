@@ -168,7 +168,8 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
             options = listOf(OpenCodePreferences.MODE_ASK, OpenCodePreferences.MODE_AUTO, OpenCodePreferences.MODE_DEFAULT),
             selected = mode, label = ::openCodeModeLabel, select = backend::setPermissionMode
         )
-        if (levels.isNotEmpty()) {
+        val binary = canTurnOff && levels.size == 1
+        if (levels.isNotEmpty() && !binary) {
             val level = variant?.takeIf { it != "none" }
             Choice(
                 L.claude.chatControls.effort, Icons.Outlined.Speed, ai.antigem.ui.claude.effortLabel(level), OpenCodeAccent,
@@ -178,7 +179,7 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
         }
         if (canTurnOff || thinkingOff) {
             Toggle(L.common.thinking, Icons.Outlined.Lightbulb, !thinkingOff) { enabled ->
-                backend.setVariant(if (enabled) null else "none")
+                backend.setVariant(if (!enabled) "none" else if (binary) levels.single() else null)
             }
         } else if (variants.isNotEmpty() || model?.supportsThinking == true) {
             // This model always reasons. Keep the existing explanation available.

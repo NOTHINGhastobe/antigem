@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Phase 4 phone retest.** Start with DeepSeek history loading at the end of the log, then check tool and inline code colors and resume the Phase 4 checklist. Wait for the user’s approval before starting Phase 5. Individual phone results for Phases 1 and 2 remain unreported. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Phase 5 model dropdown phone test.** Start with the checklist at the end of the log, then finish the rotation and composer retests. Phase 4 phone feedback is also outstanding. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
 | [4 · Message rendering](04-messages.md) | Awaiting retest | DeepSeek history fix and latest colors uncompiled |
-| [5 · Composer and footer](05-composer.md) | Controls and input surround trial | Pending, uncompiled |
+| [5 · Composer and footer](05-composer.md) | Awaiting phone test | Model dropdown and rotation fix uncompiled |
 | [6 · Sidebar](06-sidebar.md) | Not started | Pending |
 | [7 · Verification](07-verification.md) | Not started | Pending |
 
@@ -263,6 +263,60 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 1. Open a long DeepSeek Harness chat. Expect the newest messages first. Scroll up through several pages and check that the message you were reading stays in place.
 2. Switch to another app, return to the same chat and scroll to the top. Older messages should keep loading without switching chats. At the beginning of the conversation the spinner should disappear.
 3. If an older page fails, stay near the top. Expect one automatic retry after five seconds. If it fails again, reconnect and tap **Retry**. Switch chats during a load and check that the other chat keeps its own messages and position.
+
+### 2026-12-16 · Phase 5 composer and footer
+
+- **Frame and editor.** `ChatFrame.kt`, `ChatScreen.kt`, `ChatInputBar.kt` and `ComposerEditor.kt` keep the four-stop fade and page sampling separate. The 820 dp column uses one safe bottom inset with a 42% corner allowance, clamped to 12–26 dp including the fixed 10 dp. The corner lookup is for API 31 and newer. The 24 dp glass panel has a Regular shadow, thin material and a solid outlined fallback, including when the expanded editor has no visible page to sample. The native field keeps AntiGem’s state, focus requester and paste receiver. The 56 dp minimum editor region plus 48 dp controls and 16 dp vertical padding preserve the calculated 120 dp one-line baseline. The phone measurement is still pending. Line three reserves an expand slot and the collapsed field scrolls after six lines.
+- **Actions and queues.** `ComposerActions.kt`, `ChatInputBar.kt`, `AppQueueCard.kt` and `QueuedMessagesCard.kt` keep the model, agent sliders and attachment button accessible. Narrow layouts combine secondary voice actions or move the model onto its own row. The action glyph animates separately from the click target. A draft leaves Stop available beside Send or Queue. Recording uses two rows, a voice rim and cancel feedback. Cancelling live dictation restores the original text and selection. The notices and previews share a bounded scroll area above the editor. Both queues have ID-keyed rows with a 148 dp list cap. The frame reserves 56 dp for the reply when the available height permits. In very short windows the controls take priority and closing the keyboard may be needed to see all notices.
+- **Files and commands.** `ComposerAttachments.kt`, `AttachmentSelectorBottomSheet.kt`, `ChatViewModel.kt` and `ChatScreen.kt` keep image, audio and file previews, progress and removal. A failed bridge copy remains as a retryable chip with its original ID. Retry needs continued access to the local URI. Invalid paths block sending. Rejected Claude media leaves the text intact. Suggestions use the measured clear space, or a bounded area above the expanded editor. Back dismisses suggestions. `SlashCommandsCache.kt`, `ClaudeChatBackend.kt`, `CodexChatBackend.kt` and `OpenCodeChatBackend.kt` clear or filter stale workspace commands and discard late results.
+- **Pickers.** `ChatChoices.kt`, `AgentControlMenu.kt`, `AgyChatControls.kt`, `ModelPickerSheet.kt`, `ModelSelectorBottomSheet.kt`, `ClaudeChatControls.kt`, `CodexChatUi.kt`, `DshChatUi.kt`, `OpenCodeChatUi.kt`, `OpenCodeModelSheet.kt` and `LocalChatUi.kt` retain the earlier anchored agent picker and sliders menu. Simple model lists use up to eight distinct IDs, with provider names and a 300 × 380 dp popup cap. Tiers, quotas, restricted accounts, Claude’s per-model controls and local model management retain full sheets. Sheets target 68% of the window, open near the selected model and reset on filtering. The local picker now includes search. Supported binary Off choices use the existing one-tick switch. Full sheets restore a previously focused editor on return.
+- **Attribution.** Adapted 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3. Restored the missing ignored reference from the pinned source archive. Files under `app/src/main/kotlin/io/github/mangi/eta/ui/` are `layout/AdaptivePageLayout.kt`, `components/GlassBackdrop.kt`, `components/AgentModelPicker.kt`, `components/chat/AgentChatBody.kt`, `AgentChatInputBar.kt`, `AgentChatFileAttachments.kt` and `AgentChatQueueStrip.kt`. The Miuix Add, Send and Close1 symbols use the existing [Apache 2.0 notice](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt). No dependency changes.
+- **Verification pending.** Added source cases to `ModelPickerTest.kt` and `NewChatAgentPickerTest.kt` for popup eligibility, grouped selection positions, expansion, offline Send and Stop. No compile, build, tests, lint, install, emulator, phone run or verification commands. Layout, keyboard behavior, motion, accessibility and the changes to draft and command handling are unverified.
+
+**Phone checklist for AntiGem Dev**
+
+1. Scroll a long reply behind the input in light and dark modes. Toggle Appearance → Blur effects. Look for a continuous fade, sharp text and a one-line editor at least as tall as before. Older or unsupported devices should show a solid outlined panel.
+2. Type three, six and twenty lines. Select text, expand, rotate and collapse. Check the expand button, internal scrolling, selection, reading position and reachable actions. Try `/` and `@file`, Back and a project switch. Suggestions should dismiss first and stay in the right project.
+3. With the keyboard open, try **+**, sliders, the agent picker and a model change. Check the short popup, full sheet search, selected row, quotas, Back and draft focus. Repeat in a narrow window or with larger text and TalkBack.
+4. Paste an image, attach a file and open or remove previews. Check progress and a failed copy if available. Retry or remove it. Try Send offline. The reason should appear and the draft should remain.
+5. Try dictation, pause, resume and cancel with selected text. The original draft should return. On Antigravity also try recording, attaching and previewing a voice note. Check the separate live call control when available.
+6. Reconnect and queue several follow-ups during a reply. Scroll the queue, edit or remove one item and check the latest reply stays clear. Check separate Stop and Queue actions, cancel Stop once and try Send now on a disposable chat.
+
+**User result** — Awaiting Phase 5 phone feedback. Keep Phase 6 pending.
+
+### 2026-12-16 · Phase 5 menu position after rotation
+
+- **User report.** In landscape, More and other menus opened in the wrong direction. After returning to portrait, the agent switcher and permission menus moved toward the top until the app was restarted.
+- **Source diagnosis.** The chat activities handle rotation without recreation. AntiGem measured the buttons in window coordinates and sized the host using safe padding. Miuix separately intersected that host with Compose’s reported window size. A retained landscape height can clamp a portrait menu to the top, and a retained portrait width can pull More to the wrong side in landscape. The solid fallback also used a different rule for its animation pivot and its final position, and always placed compact menus at the bottom. The exact phone metrics during rotation have not been captured.
+- **Changes.** `ChatBackdrop.kt` records the laid-out Android window dimensions even with menus closed. `ChatMenuHost.kt` supplies those dimensions and the current system, cutout and keyboard insets to the full-window popup layer. Resizing replaces the cached glass coordinates while keeping the logical anchor, focus and pending selection. Solid menus align to the measured button and scale from its position in the final panel. `ChatChoices.kt`, `ChatHistoryDrawer.kt` and `ModelPickerSheet.kt` use the same dimensions to decide whether a popup fits and size More and the model sheet.
+- **Attribution.** Adapted the top-layer frame on 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/TopLayer.kt`, `AgentModelPicker.kt`, `chat/AgentChatFileAttachments.kt` and `ui/app/AgentAppShell.kt`. Compared against the compose-miuix-ui contributors’ Miuix 0.9.5-rc06 `GlassTransformPopup.kt` and `GlassPopupSurface.kt`, adapting placement for the solid panel under the existing [Apache 2.0 notice](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt).
+- **Verification pending.** Added `ChatMenuPositionTest.kt` and `ChatMenuResizeTest.kt` for cutouts, keyboard clearance, short windows, right-to-left placement, resizing and reopening with stale window metrics. No compilation, builds, tests, installs, device runs or verification commands.
+
+**Phone retest**
+
+1. In portrait, open the new-chat agent picker. Rotate to landscape with it open. Close and reopen it. The menu should stay centered on the agent pill with all options reachable by scrolling.
+2. In landscape, open the three dots, then sliders → Permissions. More should extend down from its button. The controls should open from the sliders and stay clear of the cutout and navigation bar. Try both landscape directions.
+3. Rotate back to portrait with Permissions open. Dismiss and reopen the agent picker, sliders, **+** and model picker without leaving the app. Each should follow its button. Repeat with the keyboard visible and Blur effects off. Check that Back and selection still work.
+
+**User result** — Awaiting the rotation retest and remaining Phase 5 feedback.
+
+### 2026-12-16 · Phase 5 searchable model dropdown and subscription usage
+
+- **User decision.** Replace the full chat model sheet with the same anchored experience as the other menus. Keep the picker focused on search, provider filters, models and remaining subscription usage. This supersedes the earlier two-step quick menu and 68% sheet design in [Phase 5](05-composer.md).
+- **Menu and keyboard.** `ChatMenuHost.kt`, `ChatChoices.kt`, `ComposerActions.kt`, `ComposerEditor.kt`, `ChatInputBar.kt` and `ChatScreen.kt` open the searchable picker directly, including from supported model commands. The panel expands from the model label, targeting 90% of the safe width and up to 75% of the visible height, capped at 480 × 620 dp and reduced for short lists. The fixed panel answers Miuix measurement requests before they reach lazy content. The full menu borrows an open keyboard for search and restores a previously focused draft. The solid fallback uses the same limits.
+- **Contents.** `ModelPickerDropdown.kt` replaces `ModelPickerSheet.kt`. `ModelSearch.kt`, `ProviderFilterRow.kt`, `QuotaGroupUi.kt`, `ModelSelectorBottomSheet.kt`, `ClaudeChatControls.kt`, `CodexChatUi.kt`, `OpenCodeModelSheet.kt`, `DshChatUi.kt` and `LocalChatUi.kt` use a pinned search field and scrolling results. Antigravity, Claude and Codex show available group or plan limits with remaining percentages, bars and reset countdowns. In small landscape windows the provider and usage rows can scroll with the results. Other providers get no invented limits. Existing account restrictions, disabled reasons, provider confirmations and group overrides still apply.
+- **Other controls.** Thinking, effort and variants remain in sliders. `AgyChatControls.kt` also offers family tiers from older hubs there. Sliders now holds the Antigravity and Claude quota grouping and chat display preferences. Account setup, provider management and on-device downloads and unloading remain in Settings. No changes to provider protocols or build dependencies.
+- **Attribution.** Adapted on 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/AgentModelPicker.kt`, `TopLayer.kt` and `chat/AgentChatFileAttachments.kt`. Combined the transform popup with the searchable list and provider filters for AntiGem. Miuix 0.9.5-rc06 `GlassTransformPopup.kt`, `GlassPopupSurface.kt` and `GlassPopupColumn.kt` were the positioning and sizing references, covered by the existing [Apache 2.0 notice](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt).
+- **Verification pending.** Added source cases in `ChatMenuPositionTest.kt`, `ModelPickerTest.kt` and `ModelPickerDropdownTest.kt` for sizing, quota display and filtering a 100-model list without changing a selected draft. No compilation, build, tests, lint, device run, install or verification commands.
+
+**Phone checklist**
+
+1. Select part of a draft with the keyboard open. Tap the model name. Expect the menu to grow from the label and the keyboard to stay up. Type in search, clear it and tap outside. Check that the draft, selection and keyboard return. Repeat with the keyboard closed.
+2. On a subscription, check the available 5h and 7d percentages left and reset countdowns. Refresh and switch provider filters. Plan limits should stay with the subscription and disappear for unrelated API providers. Check that search and the selected model remain easy to find.
+3. Pick one model and reopen the menu. Check the tick, provider confirmation if applicable and the running-agent restriction. No thinking or account settings should appear. Check effort and any supported quota preferences under sliders.
+4. Rotate with the picker open, then close and reopen in portrait. Check scrolling in a short window and the same placement with Blur effects disabled. Continue the previous rotation retest for More, permissions and the agent picker.
+
+**User result** — Awaiting phone feedback. Keep Phase 6 pending.
 
 ### Entry template
 

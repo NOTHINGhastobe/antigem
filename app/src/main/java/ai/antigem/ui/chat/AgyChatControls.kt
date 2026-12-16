@@ -1,6 +1,11 @@
 package ai.antigem.ui.chat
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.domain.model.AgyQuotaGroups
+import ai.antigem.domain.model.QuotaAgent
+import ai.antigem.ui.models.QuotaControls
+import ai.antigem.ui.models.QuotaModel
+import ai.antigem.ui.models.groupModelsByBaseName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -151,9 +156,21 @@ fun AgyControlsStrip(
     var browserDialog by remember { mutableStateOf(false) }
 
     val model = models.firstOrNull { it.id == selectedId }
-    val levels = remember(models, model?.groupKey) {
-        model?.groupKey?.takeIf { it.isNotBlank() }?.let { g -> models.filter { it.groupKey == g }.sortedBy(::levelRank) }.orEmpty()
+    // Older hubs can supply tiers without a groupKey. Keep those tiers in
+    // sliders too, using the same family and labels as the model picker.
+    val families = remember(models) { groupModelsByBaseName(models) }
+    val family = model?.let { active -> families.firstOrNull { it.baseId == AgyQuotaGroups.modelKey(active) } }
+    val levels = remember(models, family, model?.groupKey) {
+        model?.groupKey?.takeIf { it.isNotBlank() }?.let { group ->
+            models.filter { it.groupKey == group }.sortedBy(::levelRank)
+        }?.takeIf { it.size > 1 } ?: family?.variants.orEmpty().map { it.model }
     }
+    fun levelLabel(option: AiModel) = option.tier?.takeIf { it.isNotBlank() }
+        ?: option.levelKey.takeIf { it.isNotBlank() }
+        ?: family?.variants?.firstOrNull { it.model.id == option.id }?.tierLabel?.takeIf { it.isNotBlank() }
+        ?: option.displayName
+    val summary by viewModel.quotaSummary.collectAsState()
+    val groups = remember(summary) { AgyQuotaGroups.groups(summary) }
     val preset = if (isCloud) null else security?.let(::presetOf)
     val usage = context?.usage?.takeIf { it.max_context_tokens > 0 }
     // the chosen model's own limit: switching models changes it at once (the hub's reading follows with the next reply)
@@ -162,7 +179,7 @@ fun AgyControlsStrip(
     ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { viewModel.requestSettingsSection("AGY_CLI") }
     // Browser chip: agy's own web page for local chats (a cloud chat runs in Google's cloud)
     val browserChip = !isCloud
-    if (preset == null && (model == null || levels.size < 2) && usage == null && !browserChip && !PromptNav.available) return
+    if (preset == null && (model == null || levels.size < 2) && usage == null && groups.isEmpty() && !browserChip && !PromptNav.available) return
 
     AgentControlMenu(
         AgentKind.AGY,
@@ -181,10 +198,17 @@ fun AgyControlsStrip(
         }
         if (model != null && levels.size > 1) {
             Choice(
-                L.common.thinking, Icons.Outlined.Psychology, model.tier?.ifBlank { null } ?: model.levelKey, AgyAccent,
+                L.common.thinking, Icons.Outlined.Psychology, levelLabel(model), AgyAccent,
                 options = levels, selected = model, enabled = !isRunning,
-                label = { it.tier?.ifBlank { null } ?: it.levelKey }, select = { viewModel.selectModel(it.id) }
+                off = { it.levelKey.ifBlank { it.tier.orEmpty() }.lowercase() in setOf("off", "none") },
+                label = ::levelLabel, select = { viewModel.selectModel(it.id) }
             )
+        }
+        QuotaControls(QuotaAgent.AGY, groups, AgyAccent) {
+            families.map { group ->
+                val first = group.variants.first().model
+                QuotaModel(group.baseId, group.baseName, AgyQuotaGroups.autoGroup(first, groups))
+            }
         }
         usage?.let { u ->
             val fraction = u.estimated_tokens_used.toDouble() / maxTokens

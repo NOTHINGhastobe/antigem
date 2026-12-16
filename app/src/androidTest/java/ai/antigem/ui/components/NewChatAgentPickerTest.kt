@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.ui.text.TextRange
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lightbulb
@@ -68,6 +70,44 @@ class NewChatAgentPickerTest {
         }
         compose.runOnIdle { assertEquals(listOf(AgentKind.CLAUDE), switches) }
         compose.onNodeWithText(AgentKind.CODEX.label()).assertDoesNotExist()
+    }
+
+    @Test
+    fun expandedDraftRetainsSelectionAndSeparateStopWhileOffline() {
+        val text = (1..20).joinToString("\n") { "Line $it" }
+        val selection = TextRange(3, 14)
+        val draft = TextFieldState(text, selection)
+        var expanded by mutableStateOf(false)
+        var online by mutableStateOf(false)
+        var stops = 0
+        val sent = mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                ChatWindow(visible = true, pageVisible = false, conversation = "test", agent = AgentKind.CODEX) {
+                    ChatInputBar(
+                        selectedModel = AiModel("test", "Test"), agent = AgentKind.CODEX,
+                        quota = null, thinkingPreference = ThinkingPreference(), textFieldState = draft,
+                        onOpenModelSelector = {}, onOpenThinkingSelector = {},
+                        isStreaming = true, isOnline = online,
+                        onSendMessage = { sent.add(it) }, onStopStreaming = { stops++ },
+                        expanded = expanded, onExpandedChange = { expanded = it }
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription(L.components.chatInputBar.expandTheTextBox).performClick()
+        compose.onNodeWithContentDescription(L.common.stop).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(L.common.send).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(L.components.chatInputBar.shrinkTheTextBox).performClick()
+        compose.runOnIdle {
+            assertEquals(1, stops)
+            assertTrue(sent.isEmpty())
+            assertEquals(text, draft.text.toString())
+            assertEquals(selection, draft.selection)
+            online = true
+        }
+        compose.onNodeWithContentDescription(L.common.send).performClick()
+        compose.runOnIdle { assertEquals(listOf(text), sent) }
     }
 
     @Test

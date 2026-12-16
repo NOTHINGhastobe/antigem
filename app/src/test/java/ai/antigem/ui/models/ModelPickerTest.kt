@@ -1,6 +1,7 @@
 package ai.antigem.ui.models
 
 import ai.antigem.domain.model.AiModel
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,5 +41,19 @@ class ModelPickerTest {
         assertTrue(family.matchesSearch("quick"))
         assertFalse(family.matchesSearch("missing"))
         assertEquals(2, family.variants.size)
+    }
+
+    @Test fun compactListsLeaveRoomForUsageAndSearch() {
+        assertEquals(288.dp, modelPickerHeightCap(1))
+        assertEquals(416.dp, modelPickerHeightCap(3))
+        assertEquals(620.dp, modelPickerHeightCap(12))
+        assertEquals(620.dp, modelPickerHeightCap(0))
+    }
+
+    @Test fun selectedRowIncludesGroupHeadingsAndLeadingTools() {
+        val groups = listOf(listOf("A", "B"), listOf("C"))
+        assertEquals(6, selectedModelRow(groups, offset = 2) { it == "C" })
+        assertEquals(2, selectedModelRow(groups, headers = false) { it == "C" })
+        assertEquals(-1, selectedModelRow(groups) { it == "hidden" })
     }
 }

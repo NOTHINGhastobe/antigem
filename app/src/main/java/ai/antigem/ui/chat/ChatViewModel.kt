@@ -796,6 +796,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             return false
         }
         val attachments = delivery?.message?.attachments ?: _attachments.value
+        // A failed bridge copy stays in the draft until retried or removed. Never
+        // enqueue an empty path, even when a shortcut bypasses the composer.
+        if (attachments.any { it.reference && it.path.isBlank() }) {
+            delivery?.rejected()
+            ai.antigem.ui.components.AppToastHelper.showToast(
+                L.common.failed + " · " + L.common.retry, ai.antigem.ui.components.ChatToastType.ERROR
+            )
+            return false
+        }
         val destination = currentConversation.value?.let { queueKey(it.agent, it.id) }
         // An explicit cancellation must always reach the running turn.
         if (delivery == null && isCodexActive && content.trim().equals("/stop", true) && attachments.isEmpty()) {
@@ -1591,12 +1600,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Streams a picked file to [AttachedFiles.UPLOADS_DIR] on the bridge machine; its chip shows the progress. */
-    private fun DraftFiles.startCopy(uri: android.net.Uri, context: android.content.Context, fileName: String, fileSize: Long, mimeType: String) {
-        val id = newAttachmentId()
+    fun retryAttachment(id: String, context: android.content.Context) {
+        val file = _attachments.value.firstOrNull { it.id == id && it.reference && it.path.isBlank() } ?: return
+        val uri = file.localUri ?: return
+        if (uploadJobs.containsKey(id) || _attachmentProgress.value.containsKey(id)) return
+        activeFiles.startCopy(android.net.Uri.parse(uri), context.applicationContext, file.name, file.size,
+            file.mimeType ?: "application/octet-stream", id)
+    }
+
+    /** Retry with the same chip ID and draft position, but a fresh remote folder. */
+    private fun DraftFiles.startCopy(
+        uri: android.net.Uri, context: android.content.Context, fileName: String, fileSize: Long,
+        mimeType: String, retryId: String? = null
+    ) {
+        val id = retryId ?: newAttachmentId()
         val folder = "${ai.antigem.data.files.AttachedFiles.UPLOADS_DIR}/${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val safeName = fileName.replace('/', '_').replace('\u0000', '_').trim().ifBlank { "attachment" }.take(200)
-        items.value = items.value + ChatAttachment(
+        if (retryId == null) items.value = items.value + ChatAttachment(
             id = id,
             name = fileName,
             path = "",
@@ -1629,8 +1649,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 val size = if (fileSize > 0) fileSize else sentTotal
                 items.update { list -> list.map { if (it.id == id) it.copy(path = path, size = size) else it } }
             } else if (isActive) {
-                items.update { list -> list.filter { it.id != id } }
-                uploadFolders.remove(id)?.let { ai.antigem.data.files.FileExplorerApi.delete(listOf(it)) }
+                uploadFolders.remove(id)?.let { failedFolder ->
+                    viewModelScope.launch(Dispatchers.IO) {
+                        ai.antigem.data.files.FileExplorerApi.delete(listOf(failedFolder))
+                    }
+                }
                 ai.antigem.ui.components.AppToastHelper.showToast(
                     L.chat.viewModel.couldNotCopyFilenameToThe(fileName, result.error ?: L.chat.viewModel.unknownError),
                     ai.antigem.ui.components.ChatToastType.ERROR

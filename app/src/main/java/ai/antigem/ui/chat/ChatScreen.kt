@@ -124,7 +124,7 @@ import ai.antigem.ui.settings.LocalToolsInstallDialog
 import ai.antigem.data.local.LocalEnvironmentManager
 import ai.antigem.ui.onboarding.FirstSetup
 import ai.antigem.ui.drawer.ChatHistoryDrawer
-import ai.antigem.ui.models.ModelSelectorBottomSheet
+import ai.antigem.ui.models.AgyModelPicker
 import ai.antigem.ui.models.ThinkingSelectorBottomSheet
 import ai.antigem.ui.settings.SettingsDialog
 import ai.antigem.ui.components.MarkdownBlock
@@ -1214,7 +1214,9 @@ fun ChatScreen(
     val pluginActionStatusMessage by viewModel.pluginActionStatusMessage.collectAsState()
     val pluginActionErrorMessage by viewModel.pluginActionErrorMessage.collectAsState()
 
-    val allSlashCommands by ai.antigem.data.remote.SlashCommandsCache.commands.collectAsState()
+    val cachedCommands by ai.antigem.data.remote.SlashCommandsCache.commands.collectAsState()
+    val allSlashCommands = if (isAgyChat) ai.antigem.data.remote.SlashCommandsCache.forCurrentWorkspace(cachedCommands)
+        else emptyList()
     val codexSlashCommands by codexBackend.slashCommands.collectAsState()
     val openCodeSlashCommands by openCodeBackend.slashCommands.collectAsState()
     // each agent's own list (what it really loads: the user's, the plugins' and the project's skills, its commands)
@@ -1694,14 +1696,12 @@ fun ChatScreen(
             family = ai.antigem.domain.model.ModelFamily.OTHER
         )
     } else AiModel.findInList(enabledModels, selectedModelId, preferredModelName)
-    // Signed-out provider lists and model families need the full picker and its eligibility rules.
-    val pickerModels = if (isClaudeChat) claudeModelList else enabledModels
-    val quickModels = remember(pickerModels, apiModelsOnly, isClaudeChat, claudeState.needsSignIn) {
-        pickerModels.takeIf { choices ->
-            !apiModelsOnly && !(isClaudeChat && claudeState.needsSignIn) && choices.size in 1..6 &&
-                choices.all { it.groupKey.isBlank() && it.displayName.length <= 36 } &&
-                choices.distinctBy { it.displayName }.size == choices.size
-        }.orEmpty()
+    // The picker and its animated anchor both name the model without the effort tier.
+    val composerModel = remember(isAgyChat, currentModel, enabledModels) {
+        if (isAgyChat && currentModel.baseName.isNotBlank() &&
+            enabledModels.count { ai.antigem.domain.model.AgyQuotaGroups.modelKey(it) ==
+                ai.antigem.domain.model.AgyQuotaGroups.modelKey(currentModel) } > 1
+        ) currentModel.copy(displayName = currentModel.baseName) else currentModel
     }
     val currentQuota = quotas.find { it.modelId == selectedModelId }
 
@@ -2140,7 +2140,236 @@ fun ChatScreen(
     // Define this outside the window providers. Otherwise their generated DEX constructors
     // capture the entire feed and composer in addition to settings and all the overlays.
     // Keep the editor in a single composition and its captures separate from the feed.
-    val chatFooter: @Composable ColumnScope.() -> Unit = {
+    val chatSuggestions: @Composable BoxScope.() -> Unit = {
+        if (!isReadOnlyChat) {
+            // Floating Slash Commands & Skills Autocomplete Suggestions
+            val mentionProjectPath = when {
+                currentConv?.isCloud == true -> null
+                currentConv == null -> activeChatProject?.path
+                else -> ai.antigem.ui.components.LocalChatWorkspace.current?.takeIf { it.isNotBlank() }
+            }
+            val scopeKey = Triple(convKey, currentConv?.agent ?: newChatAgent, mentionProjectPath)
+            var slashDismissed by remember(scopeKey, slashTrigger) { mutableStateOf(false) }
+            var mentionDismissed by remember(scopeKey, mentionTrigger) { mutableStateOf(false) }
+            val slash = slashTrigger.takeUnless { slashDismissed }
+            val slashIndex = slash?.index ?: -1
+            val isSlashActive = slash != null
+            val slashQuery = slash?.query ?: ""
+
+            // opening the "/" menu reads the agent's skills again (at most every 10 s), so ones added meanwhile show
+            var lastSlashRefresh by remember(scopeKey) { mutableStateOf(0L) }
+            LaunchedEffect(scopeKey, isSlashActive) {
+                if (!isSlashActive) return@LaunchedEffect
+                val now = System.currentTimeMillis()
+                if (now - lastSlashRefresh < 10_000) return@LaunchedEffect
+                lastSlashRefresh = now
+                when {
+                    isClaudeChat -> viewModel.claudeBackend.refreshInfoForChat()
+                    isCodexChat -> viewModel.codexBackend.refreshSkills()
+                    isOpenCodeChat -> viewModel.openCodeBackend.refreshSlashCommands()
+                    ai.antigem.ui.dsh.dshChatOnScreenNow() -> viewModel.dshBackend.refreshSkills()
+                    systemConnectionState.isHubOnline -> ai.antigem.data.remote.SlashCommandsCache.refresh(agyHubUrl)
+                }
+            }
+
+            // `/plu:` browses custom AntiGem plugins and their skills; custom commands join the normal list
+            val customCommands = ai.antigem.data.remote.CustomSlashCommands.commands.toList()
+            val installedPlugins = ai.antigem.ui.browser.BrowserExtensionManager.instance.extensions.toList()
+            val slashSuggestions = remember(scopeKey, slashQuery, effectiveSlashCommands, isSlashActive, customCommands, installedPlugins) {
+                if (!isSlashActive) emptyList()
+                else if (slashQuery.startsWith("plu:", ignoreCase = true)) ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
+                else {
+                    (ai.antigem.data.remote.PromptExpansion.baseSlashItems() + effectiveSlashCommands).filter { item ->
+                        slashQuery.isBlank() ||
+                        item.name.contains(slashQuery, ignoreCase = true) ||
+                        item.command.removePrefix("/").contains(slashQuery, ignoreCase = true) ||
+                        item.description.contains(slashQuery, ignoreCase = true)
+                    }
+                }
+            }
+
+            // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
+            // Antigravity's /compact too (its other commands list no arguments, yet most take a task)
+            val slashRunsOnTap: (ai.antigem.data.remote.SlashCommandItem) -> Boolean = { item ->
+                (isClaudeChat || ((isCodexChat || ai.antigem.ui.dsh.dshChatOnScreenNow()) && item.type == "command") ||
+                    (isAgyChat && item.type == "command" && item.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true))) &&
+                    item.type != "app" && item.type != "plugin" && item.type != "custom" && item.argumentHint.isBlank() &&
+                    slash?.nothingBefore == true && !isActivelyRunning && attachments.isEmpty() &&
+                    !isUploadingAttachment && !isTranscribingAudio && !needsApiModel
+            }
+            BackHandler(enabled = slashSuggestions.isNotEmpty() && !drawerState.isOpen && !showArtifactsDrawer) {
+                slashDismissed = true
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = slashSuggestions.isNotEmpty(),
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                SlashCommandOverlay(
+                    items = slashSuggestions,
+                    query = slashQuery,
+                    runsOnTap = slashRunsOnTap,
+                    onPick = pick@{ item ->
+                        if (slashIndex < 0 || slash != slashTrigger || item !in slashSuggestions) return@pick
+                        val before = inputState.text.substring(0, slashIndex)
+                        val appCmd = if (isClaudeChat && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
+                        val codexCmd = if (isCodexChat && item.type == "app") viewModel.codexBackend.appCommand(item.command) else null
+                        val agyContext = isAgyChat && item.type == "app" && item.name == ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT
+                        when {
+                            appCmd == ai.antigem.data.agent.claude.ClaudeAppCommand.ModelPicker ||
+                                codexCmd == ai.antigem.data.agent.codex.CodexChatBackend.AppCommand.MODEL_PICKER ||
+                                (item.type == "app" && ai.antigem.ui.dsh.dshChatOnScreenNow() &&
+                                    viewModel.dshBackend.appCommand(item.command) == ai.antigem.data.agent.dsh.DshChatBackend.AppCommand.MODEL_PICKER) -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                openChatModelSelector()
+                            }
+                            item.type == "app" && ai.antigem.ui.dsh.dshChatOnScreenNow() -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector)
+                            }
+                            agyContext -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                showAgyContext = true
+                            }
+                            codexCmd != null -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                handleCodexCommand(codexCmd)
+                            }
+                            appCmd != null -> {
+                                inputState.setTextAndPlaceCursorAtEnd(before)
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                                handleClaudeCommand(appCmd)
+                            }
+                            slashRunsOnTap(item) -> {
+                                // e.g. /compact: Claude Code runs a command sent as a message
+                                if (!viewModel.sendMessage(item.command)) return@pick
+                                userSentMessageTrigger++
+                                viewModel.clearDraft(activeDraftKey)
+                                inputState.clearText()
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                            }
+                            else -> {
+                                // "/plu:" and "/plu:<plugin>:" keep the picker open for the next level
+                                val newText = if (item.command.endsWith(":")) "$before${item.command}" else "$before${item.command} "
+                                inputState.setTextAndPlaceCursorAtEnd(newText)
+                            }
+                        }
+                    }
+                )
+            }
+
+            // Floating File Autocomplete Suggestions when user types @
+            val mention = mentionTrigger.takeUnless { mentionDismissed }
+            val atIndex = mention?.index ?: -1
+            val atEnd = mention?.end ?: -1
+            val isAtMentioning = mention != null
+            val atQuery = mention?.query ?: ""
+
+            // Nothing is loaded before an @mention: the bridge searches the project's files and folders by name
+            // (by path when the text has a "/") once something is typed. A new keystroke (or removing the @,
+            // sending, leaving) cancels the running search.
+            var fileSuggestions by remember(scopeKey, mention) {
+                mutableStateOf<List<ai.antigem.data.files.ExplorerEntry>>(emptyList())
+            }
+            LaunchedEffect(scopeKey, mention) {
+                if (!isAtMentioning || atQuery.isBlank() || mentionProjectPath.isNullOrBlank()) {
+                    fileSuggestions = emptyList()
+                    return@LaunchedEffect
+                }
+                delay(250) // wait for a pause in typing
+                fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
+            }
+
+            BackHandler(enabled = fileSuggestions.isNotEmpty() && !drawerState.isOpen && !showArtifactsDrawer) {
+                mentionDismissed = true
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = fileSuggestions.isNotEmpty(),
+                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Surface(
+                    // TalkBack announces the list and how many it has (and again when that changes)
+                    modifier = Modifier.fillMaxWidth().semantics { paneTitle = "${L.common.files}, ${fileSuggestions.size}" },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    shadowElevation = 8.dp,
+                    tonalElevation = 6.dp
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .padding(vertical = 4.dp)
+                    ) {
+                        items(fileSuggestions, key = { file -> file.path }) { file ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp) // touch target size for accessibility
+                                    .clickable(role = Role.Button) {
+                                        if (mention != mentionTrigger || file !in fileSuggestions) return@clickable
+                                        // replaces only the "@query" at the cursor: text after it stays. The path
+                                        // is relative to the chat's project (the agent runs in it), not the whole
+                                        // absolute one; one outside it (shouldn't happen) stays absolute.
+                                        val root = mentionProjectPath?.trimEnd('/').orEmpty()
+                                        val shown = if (root.isNotEmpty() && file.path.startsWith("$root/")) file.path.removePrefix("$root/") else file.path
+                                        val inserted = "@$shown "
+                                        inputState.edit {
+                                            if (atIndex in 0..atEnd && atEnd <= length) {
+                                                replace(atIndex, atEnd, inserted)
+                                                placeCursorBeforeCharAt(atIndex + inserted.length)
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (file.isDir) Icons.Default.Folder else Icons.Default.Description,
+                                    contentDescription = if (file.isDir) L.files.fileKinds.folder else null,
+                                    tint = ClaudeTerracotta,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = file.name,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = file.path,
+                                    fontSize = 11.sp,
+                                    color = Color.Gray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val chatAccessories: @Composable ColumnScope.() -> Unit = {
         // Active Read Aloud Mini-Bar (Pause / Stop / Speed for both full replies and selected text)
         ai.antigem.ui.components.ChatReadAloudBar(visible = !inputExpanded)
 
@@ -2371,6 +2600,7 @@ fun ChatScreen(
             if (isClaudeChat && !isReadOnlyChat) {
                 ai.antigem.ui.claude.ClaudeControlsStrip(
                     viewModel.claudeBackend,
+                    account = viewModel.claudeAccount,
                     subagents = chatSubagents,
                     // like a conversation:// link: Back returns to this chat
                     onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
@@ -2446,8 +2676,15 @@ fun ChatScreen(
                 ai.antigem.ui.claude.ReadOnlySubagentNote(currentConv?.subagentTypeName, Modifier.weight(1f))
             }
         }
+    }
 
-        if (!isReadOnlyChat) ChatInputBar(
+    val chatFooter: @Composable ColumnScope.() -> Unit = {
+        if (isReadOnlyChat) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = chatAccessories)
+        } else ChatInputBar(
+            accessories = chatAccessories,
+            pickerVisible = showModelSelector || showAttachmentSelector,
+            restoreEditor = !showSettingsDialog && !showAttachFromFiles,
             agent = currentConv?.agent ?: newChatAgent,
             isOnline = if (ai.antigem.ui.local.isLocalChatOnScreen()) ai.antigem.ui.local.localStateOnScreen() == ai.antigem.data.agent.local.LocalState.READY
                 else if (ai.antigem.ui.dsh.isDshChatOnScreen()) !ai.antigem.ui.dsh.dshStateOnScreen().isBlocking
@@ -2480,16 +2717,12 @@ fun ChatScreen(
                 else -> L.chat.screen.theLocalServerIsOfflineStart
             } else if (agyNotInstalled) L.chat.screen.antigravityAgyIsNotInstalledInstall
             else L.chat.screen.serverIsOfflineStartTheServer,
-            // an Antigravity model the hub groups by thinking level: the pill names the model, its Thinking chip the level
-            selectedModel = if (isAgyChat && currentModel.groupKey.isNotBlank() && currentModel.baseName.isNotBlank() &&
-                enabledModels.count { it.groupKey == currentModel.groupKey } > 1
-            ) currentModel.copy(displayName = currentModel.baseName) else currentModel,
+            selectedModel = composerModel,
             quota = currentQuota,
             thinkingPreference = thinkingPref,
             textFieldState = inputState,
             onPasteUris = ::attachPastedUris,
             onOpenModelSelector = openChatModelSelector,
-            quickModelChoices = quickModels.isNotEmpty() && !isActivelyRunning,
             onOpenThinkingSelector = { showThinkingSelector = true },
             isStreaming = isActivelyRunning,
             isBackgroundActive = isBackgroundActive,
@@ -2532,7 +2765,6 @@ fun ChatScreen(
                         L.chat.screen.claudeCantReadAudioOrVideo,
                         ai.antigem.ui.components.ChatToastType.ERROR
                     )
-                    inputState.clearText()
                     return@ChatInputBar
                 }
                 if (appCmd != null) {
@@ -2550,6 +2782,7 @@ fun ChatScreen(
             isUploadingAttachment = isUploadingAttachment,
             attachmentProgress = attachmentProgress.filterKeys { id -> attachments.any { it.id == id } },
             onRemoveAttachment = { viewModel.removeAttachment(it) },
+            onRetryAttachment = { viewModel.retryAttachment(it, context) },
             onAddAttachment = { viewModel.addAttachment(it) },
             onAttachClick = { showAttachmentSelector = true },
             isTranscribingAudio = isTranscribingAudio,
@@ -2752,7 +2985,8 @@ fun ChatScreen(
             expanded = inputExpanded,
             listState = listState,
             header = header,
-            footer = chatFooter
+            footer = chatFooter,
+            suggestions = chatSuggestions
         ) { edges ->
             val sysStatus = systemConnectionState.status
             val isServerInitializing = sysStatus == ai.antigem.data.remote.SystemStatus.STARTING || sysStatus == ai.antigem.data.remote.SystemStatus.ACQUIRING_CSRF || (sysStatus == ai.antigem.data.remote.SystemStatus.OFFLINE && isInitialGracePeriod)
@@ -3347,206 +3581,6 @@ fun ChatScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)
             )
-
-            // Floating Slash Commands & Skills Autocomplete Suggestions
-            val slash = slashTrigger
-            val slashIndex = slash?.index ?: -1
-            val isSlashActive = slash != null
-            val slashQuery = slash?.query ?: ""
-
-            // opening the "/" menu reads the agent's skills again (at most every 10 s), so ones added meanwhile show
-            var lastSlashRefresh by remember { mutableStateOf(0L) }
-            LaunchedEffect(isSlashActive) {
-                if (!isSlashActive) return@LaunchedEffect
-                val now = System.currentTimeMillis()
-                if (now - lastSlashRefresh < 10_000) return@LaunchedEffect
-                lastSlashRefresh = now
-                when {
-                    isClaudeChat -> viewModel.claudeBackend.refreshInfoForChat()
-                    isCodexChat -> viewModel.codexBackend.refreshSkills()
-                    isOpenCodeChat -> viewModel.openCodeBackend.refreshSlashCommands()
-                    ai.antigem.ui.dsh.dshChatOnScreenNow() -> viewModel.dshBackend.refreshSkills()
-                    systemConnectionState.isHubOnline -> ai.antigem.data.remote.SlashCommandsCache.refresh(agyHubUrl)
-                }
-            }
-
-            // `/plu:` browses custom AntiGem plugins and their skills; custom commands join the normal list
-            val customCommands = ai.antigem.data.remote.CustomSlashCommands.commands.toList()
-            val installedPlugins = ai.antigem.ui.browser.BrowserExtensionManager.instance.extensions.toList()
-            val slashSuggestions = remember(slashQuery, effectiveSlashCommands, isSlashActive, customCommands, installedPlugins) {
-                if (!isSlashActive) emptyList()
-                else if (slashQuery.startsWith("plu:", ignoreCase = true)) ai.antigem.data.remote.PromptExpansion.pluginSuggestions(slashQuery.substring(4))
-                else {
-                    (ai.antigem.data.remote.PromptExpansion.baseSlashItems() + effectiveSlashCommands).filter { item ->
-                        slashQuery.isBlank() ||
-                        item.name.contains(slashQuery, ignoreCase = true) ||
-                        item.command.removePrefix("/").contains(slashQuery, ignoreCase = true) ||
-                        item.description.contains(slashQuery, ignoreCase = true)
-                    }
-                }
-            }
-
-            // a Claude command that needs no argument runs on tap (when nothing else is typed and no turn runs);
-            // Antigravity's /compact too (its other commands list no arguments, yet most take a task)
-            val slashRunsOnTap: (ai.antigem.data.remote.SlashCommandItem) -> Boolean = { item ->
-                (isClaudeChat || ((isCodexChat || ai.antigem.ui.dsh.dshChatOnScreenNow()) && item.type == "command") ||
-                    (isAgyChat && item.type == "command" && item.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true))) &&
-                    item.type != "app" && item.type != "plugin" && item.type != "custom" && item.argumentHint.isBlank() &&
-                    (slash == null || slash.nothingBefore) && !isActivelyRunning && attachments.isEmpty() && !needsApiModel
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = slashSuggestions.isNotEmpty(),
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                SlashCommandOverlay(
-                    items = slashSuggestions,
-                    query = slashQuery,
-                    runsOnTap = slashRunsOnTap,
-                    onPick = { item ->
-                        val before = inputState.text.substring(0, slashIndex)
-                        val appCmd = if (isClaudeChat && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
-                        val codexCmd = if (isCodexChat && item.type == "app") viewModel.codexBackend.appCommand(item.command) else null
-                        val agyContext = isAgyChat && item.type == "app" && item.name == ai.antigem.data.remote.SlashCommandsCache.APP_CONTEXT
-                        when {
-                            item.type == "app" && ai.antigem.ui.dsh.dshChatOnScreenNow() -> {
-                                inputState.setTextAndPlaceCursorAtEnd(before)
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector)
-                            }
-                            agyContext -> {
-                                inputState.setTextAndPlaceCursorAtEnd(before)
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                showAgyContext = true
-                            }
-                            codexCmd != null -> {
-                                inputState.setTextAndPlaceCursorAtEnd(before)
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                handleCodexCommand(codexCmd)
-                            }
-                            appCmd != null -> {
-                                inputState.setTextAndPlaceCursorAtEnd(before)
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                handleClaudeCommand(appCmd)
-                            }
-                            slashRunsOnTap(item) -> {
-                                // e.g. /compact: Claude Code runs a command sent as a message
-                                viewModel.sendMessage(item.command)
-                                userSentMessageTrigger++
-                                viewModel.clearDraft(activeDraftKey)
-                                inputState.clearText()
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                            }
-                            else -> {
-                                // "/plu:" and "/plu:<plugin>:" keep the picker open for the next level
-                                val newText = if (item.command.endsWith(":")) "$before${item.command}" else "$before${item.command} "
-                                inputState.setTextAndPlaceCursorAtEnd(newText)
-                            }
-                        }
-                    }
-                )
-            }
-
-            // Floating File Autocomplete Suggestions when user types @
-            val mention = mentionTrigger
-            val atIndex = mention?.index ?: -1
-            val atEnd = mention?.end ?: -1
-            val isAtMentioning = mention != null
-            val atQuery = mention?.query ?: ""
-
-            // Nothing is loaded before an @mention: the bridge searches the project's files and folders by name
-            // (by path when the text has a "/") once something is typed. A new keystroke (or removing the @,
-            // sending, leaving) cancels the running search.
-            val mentionProjectPath = activeChatProject?.path
-            var fileSuggestions by remember { mutableStateOf<List<ai.antigem.data.files.ExplorerEntry>>(emptyList()) }
-            LaunchedEffect(isAtMentioning, atQuery, mentionProjectPath) {
-                if (!isAtMentioning || atQuery.isBlank() || mentionProjectPath.isNullOrBlank()) {
-                    fileSuggestions = emptyList()
-                    return@LaunchedEffect
-                }
-                delay(250) // wait for a pause in typing
-                fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
-            }
-
-            androidx.compose.animation.AnimatedVisibility(
-                visible = fileSuggestions.isNotEmpty(),
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Surface(
-                    // TalkBack announces the list and how many it has (and again when that changes)
-                    modifier = Modifier.fillMaxWidth().semantics { paneTitle = "${L.common.files}, ${fileSuggestions.size}" },
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    shadowElevation = 8.dp,
-                    tonalElevation = 6.dp
-                ) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 220.dp)
-                            .padding(vertical = 4.dp)
-                    ) {
-                        items(fileSuggestions, key = { file -> file.path }) { file ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp) // touch target size for accessibility
-                                    .clickable(role = Role.Button) {
-                                        // replaces only the "@query" at the cursor: text after it stays. The path
-                                        // is relative to the chat's project (the agent runs in it), not the whole
-                                        // absolute one; one outside it (shouldn't happen) stays absolute.
-                                        val root = mentionProjectPath?.trimEnd('/').orEmpty()
-                                        val shown = if (root.isNotEmpty() && file.path.startsWith("$root/")) file.path.removePrefix("$root/") else file.path
-                                        val inserted = "@$shown "
-                                        inputState.edit {
-                                            if (atIndex in 0..atEnd && atEnd <= length) {
-                                                replace(atIndex, atEnd, inserted)
-                                                placeCursorBeforeCharAt(atIndex + inserted.length)
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (file.isDir) Icons.Default.Folder else Icons.Default.Description,
-                                    contentDescription = if (file.isDir) L.files.fileKinds.folder else null,
-                                    tint = ClaudeTerracotta,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = file.name,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = file.path,
-                                    fontSize = 11.sp,
-                                    color = Color.Gray,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -3646,40 +3680,47 @@ fun ChatScreen(
         }
     )
 
-    // Model Selector Bottom Sheet (Active Model at Top & Expandable Categories)
+    // The agent-specific content is mounted only while the anchored menu is visible.
     if (isClaudeChat) ai.antigem.ui.claude.ClaudeProviderSwitchDialog(viewModel.claudeBackend)
-    if (showModelSelector && isClaudeChat) {
-        ai.antigem.ui.claude.ClaudeModelSheet(viewModel.claudeBackend, viewModel.claudeAccount, apiModelsOnly = apiModelsOnly) { showModelSelector = false }
-    } else if (showModelSelector && isCodexChat) {
-        ai.antigem.ui.codex.CodexModelSheet(
-            viewModel.codexBackend,
-            apiModelsOnly = apiModelsOnly,
-            onOpenSettings = { openCodexSettings = true; showSettingsDialog = true }
-        ) { showModelSelector = false }
-    } else if (showModelSelector && ai.antigem.ui.dsh.isDshChatOnScreen()) {
-        ai.antigem.ui.dsh.DshModelSheetOnScreen { showModelSelector = false }
-    } else if (showModelSelector && ai.antigem.ui.local.isLocalChatOnScreen()) {
-        ai.antigem.ui.local.LocalModelSheet(
-            viewModel.localBackend,
-            onOpenSettings = { ai.antigem.ui.local.openLocalSettings() }
-        ) { showModelSelector = false }
-    } else if (showModelSelector && isOpenCodeChat) {
-        ai.antigem.ui.opencode.OpenCodeModelSheet(
-            viewModel.openCodeBackend,
-            onOpenSettings = { openCodeSettingsPage = ai.antigem.ui.opencode.OpenCodeSettingsPage.PROVIDERS; showSettingsDialog = true }
-        ) { showModelSelector = false }
-    } else if (showModelSelector) {
-        ModelSelectorBottomSheet(
-            selectedModelId = selectedModelId,
-            availableModels = enabledModels,
-            quotas = quotas,
-            quotaSummary = quotaSummary,
-            isRefreshing = isRefreshingModels,
-            isRunning = isActivelyRunning,
-            onRefresh = { viewModel.refreshQuotas(force = true, showToastFeedback = true) },
-            onSelectModel = { modelId -> viewModel.selectModel(modelId) },
-            onDismiss = { showModelSelector = false }
-        )
+    ai.antigem.ui.models.ModelPickerDropdown(
+        expanded = showModelSelector,
+        name = composerModel.displayName,
+        modelCount = enabledModels.size,
+        onDismiss = { showModelSelector = false }
+    ) { dismiss ->
+        if (isClaudeChat) {
+            ai.antigem.ui.claude.ClaudeModelPicker(viewModel.claudeBackend, viewModel.claudeAccount, apiModelsOnly = apiModelsOnly, onDismiss = dismiss)
+        } else if (isCodexChat) {
+            ai.antigem.ui.codex.CodexModelPicker(
+                viewModel.codexBackend,
+                apiModelsOnly = apiModelsOnly,
+                onDismiss = dismiss
+            )
+        } else if (ai.antigem.ui.dsh.isDshChatOnScreen()) {
+            ai.antigem.ui.dsh.DshModelPickerOnScreen(dismiss)
+        } else if (ai.antigem.ui.local.isLocalChatOnScreen()) {
+            ai.antigem.ui.local.LocalModelPicker(
+                viewModel.localBackend,
+                onDismiss = dismiss
+            )
+        } else if (isOpenCodeChat) {
+            ai.antigem.ui.opencode.OpenCodeModelPicker(
+                viewModel.openCodeBackend,
+                onDismiss = dismiss
+            )
+        } else {
+            AgyModelPicker(
+                selectedModelId = selectedModelId,
+                availableModels = enabledModels,
+                quotas = quotas,
+                quotaSummary = quotaSummary,
+                isRefreshing = isRefreshingModels,
+                isRunning = isActivelyRunning,
+                onRefresh = { viewModel.refreshQuotas(force = true, showToastFeedback = true) },
+                onSelectModel = { modelId -> viewModel.selectModel(modelId) },
+                onDismiss = dismiss
+            )
+        }
     }
 
     // Thinking Selector Bottom Sheet
@@ -4303,9 +4344,7 @@ fun ChatScreen(
         )
     }
 
-    ai.antigem.ui.components.ComposerMenus(
-        model = currentModel, models = quickModels, running = isActivelyRunning,
-        onSelect = { viewModel.selectModel(it) }, openModels = openChatModelSelector,
+    ai.antigem.ui.components.ComposerAttachmentMenu(
         onPickImage = { photoPickerLauncher.launch("image/*") },
         onTakePhoto = onTakePhotoClick,
         onPickFile = { filePickerLauncher.launch("*/*") },

@@ -50,7 +50,7 @@ internal data class ControlsButtonState(val agent: AgentKind, val indicator: Col
 
 @Composable
 private fun Sliders(state: ControlsButtonState, modifier: Modifier = Modifier) {
-    Box(modifier.size(22.dp)) {
+    Box(modifier.size(24.dp)) {
         Icon(
             rememberSymbolPainter(MiuixIcons.Symbol.Tune), null, Modifier.fillMaxSize(),
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .83f)
@@ -263,8 +263,14 @@ internal class AgentMenuScope(
     fun <T> Choice(
         title: String, icon: ImageVector, value: String, tint: Color,
         options: List<T>, selected: T, label: (T) -> String,
-        enabled: Boolean = true, select: (T) -> Unit
+        enabled: Boolean = true, off: ((T) -> Boolean)? = null, select: (T) -> Unit
     ) {
+        if (enabled && off != null && options.size == 2 && options.count(off) == 1 && selected in options) {
+            Toggle(title, icon, !off(selected)) { checked ->
+                select(options.first { off(it) != checked })
+            }
+            return
+        }
         val feedback = LocalHapticFeedback.current
         Section(title, icon, value, tint) {
             if (!enabled) {

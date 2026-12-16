@@ -1,32 +1,31 @@
 package ai.antigem.ui.components
 
-import ai.antigem.domain.model.AiModel
 import ai.antigem.i18n.L
 import ai.antigem.domain.model.AgentKind
-import ai.antigem.theme.ChatType
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /** Decide at the tap so changing the IME or rotating does not move an open picker to a new host. */
 @Composable
 private fun canFitChoices(): () -> Boolean {
     val density = LocalDensity.current
-    val window = LocalWindowInfo.current
+    val window = chatMenuWindowSize()
     val safe = WindowInsets.safeDrawing
     val direction = LocalLayoutDirection.current
     return {
         with(density) {
-            window.containerSize.height - safe.getTop(this) - safe.getBottom(this) >= 220.dp.roundToPx() &&
-                window.containerSize.width - safe.getLeft(this, direction) - safe.getRight(this, direction) >= 256.dp.roundToPx() &&
+            window.height - safe.getTop(this) - safe.getBottom(this) >= 220.dp.roundToPx() &&
+                window.width - safe.getLeft(this, direction) - safe.getRight(this, direction) >= 256.dp.roundToPx() &&
                 fontScale <= 1.45f
         }
     }
@@ -35,7 +34,6 @@ private fun canFitChoices(): () -> Boolean {
 internal class ComposerChoices(val model: ChatAnchor, val attach: ChatAnchor, val controls: ChatAnchor) {
     var controlsOpen by mutableStateOf(false)
     var controlsButton by mutableStateOf<ControlsButtonState?>(null)
-    var modelOpen by mutableStateOf(false)
     var attachOpen by mutableStateOf(false)
 }
 
@@ -58,27 +56,21 @@ internal fun AttachButton(size: androidx.compose.ui.unit.Dp, openSheet: () -> Un
         onClick = { if (choices != null && fits()) choices.attachOpen = true else openSheet() },
         modifier = Modifier.size(size).then(if (choices == null) Modifier else Modifier.chatAnchor(choices.attach, size / 2))
     ) {
-        Icon(Icons.Outlined.Add, L.components.chatInputBar.addAttachments, modifier = Modifier.size(21.dp).chatAnchorContent(choices?.attach))
+        Icon(rememberSymbolPainter(MiuixIcons.Symbol.Add), L.components.chatInputBar.addAttachments, modifier = Modifier.size(24.dp).chatAnchorContent(choices?.attach))
     }
 }
 
 @Composable
-internal fun ComposerMenus(
-    model: AiModel,
-    models: List<AiModel>,
-    running: Boolean,
-    onSelect: (String) -> Unit,
-    openModels: () -> Unit,
+internal fun ComposerAttachmentMenu(
     onPickImage: () -> Unit,
     onTakePhoto: () -> Unit,
     onPickFile: () -> Unit,
     onPickFromFiles: () -> Unit
 ) {
     val choices = LocalComposerChoices.current ?: return
-    val feedback = LocalHapticFeedback.current
     ChatDropdownMenu(
         choices.attach, choices.attachOpen, { choices.attachOpen = false },
-        visual = { Icon(Icons.Outlined.Add, null, Modifier.size(21.dp)) }
+        visual = { Icon(rememberSymbolPainter(MiuixIcons.Symbol.Add), null, Modifier.size(24.dp)) }
     ) {
         fun pick(action: () -> Unit) {
             choices.attachOpen = false
@@ -88,38 +80,6 @@ internal fun ComposerMenus(
         ChatMenuRow(L.components.attachmentSelectorBottom.photoImage, Icons.Outlined.Image) { pick(onPickImage) }
         ChatMenuRow(L.components.attachmentSelectorBottom.documentFile, Icons.Outlined.Description) { pick(onPickFile) }
         ChatMenuRow(L.components.attachmentSelectorBottom.fromFiles, Icons.Outlined.Folder) { pick(onPickFromFiles) }
-    }
-    ChatDropdownMenu(
-        choices.model, choices.modelOpen, { choices.modelOpen = false },
-        visual = { Text(model.displayName, style = ChatType.effort, maxLines = 1) }
-    ) {
-        if (running) {
-            Text(L.models.modelSelectorBottom.waitForReply, modifier = Modifier.padding(16.dp))
-        } else {
-            models.forEach { option ->
-                ChatMenuRow(option.displayName, active = option.id == model.id) {
-                    choices.modelOpen = false
-                    onSelect(option.id)
-                    feedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                }
-            }
-        }
-        ChatMenuDivider()
-        ChatMenuRow(L.common.selectModel, Icons.Default.MoreHoriz) {
-            choices.modelOpen = false
-            openModels()
-        }
-    }
-}
-
-@Composable
-internal fun modelClick(quickChoices: Boolean, openSheet: () -> Unit): () -> Unit {
-    val choices = LocalComposerChoices.current
-    val fits = canFitChoices()
-    val feedback = LocalHapticFeedback.current
-    return {
-        feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-        if (choices != null && quickChoices && fits()) choices.modelOpen = true else openSheet()
     }
 }
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.blur.*
@@ -138,7 +139,8 @@ internal fun ChatWindow(
     content: @Composable BoxScope.() -> Unit
 ) {
     val overlays = remember { ChatOverlays() }
-    val live = visible && ModernUi.effects && ModernUi.effectsAvailable(LocalView.current)
+    val view = LocalView.current
+    val live = visible && ModernUi.effects && ModernUi.effectsAvailable(view)
     val surface = MaterialTheme.colorScheme.surface
     LaunchedEffect(visible) { if (!visible) overlays.menu?.dismiss() }
     val page = if (live && pageVisible) key(conversation) { rememberPane(surface) } else null
@@ -167,7 +169,16 @@ internal fun ChatWindow(
         LocalChatPage provides page,
         LocalChatScene provides scene
     ) {
-        Box(Modifier.fillMaxSize().background(surface).onPreviewKeyEvent(overlays::onKey)) {
+        Box(
+            Modifier.fillMaxSize().background(surface).onPreviewKeyEvent(overlays::onKey)
+                .onGloballyPositioned { coordinates ->
+                    // The activities handle rotation in place. Read the laid-out window
+                    // before safe padding, even when there isn't a menu on screen.
+                    val decor = view.rootView
+                    overlays.windowSize = if (decor.width > 0 && decor.height > 0)
+                        IntSize(decor.width, decor.height) else coordinates.size
+                }
+        ) {
             Box(
                 Modifier.fillMaxSize().capturePage(scene).background(surface)
                     .hiddenWhileOffscreen(overlays.menu == null)

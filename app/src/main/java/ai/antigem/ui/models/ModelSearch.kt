@@ -14,10 +14,17 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -30,16 +37,25 @@ internal fun ModelSearch(
     state: TextFieldState,
     hint: String = L.models.modelSelectorBottom.search
 ) {
-    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val input = LocalInputModeManager.current
+    // Never type a filter into the hidden draft. Opening from a closed touch
+    // keyboard keeps it closed until the search field is tapped.
+    LaunchedEffect(requester) {
+        if (ime.getBottom(density) > 0 || input.inputMode == InputMode.Keyboard) requester.requestFocus()
+    }
     val scheme = MaterialTheme.colorScheme
     BasicTextField(
         state = state, lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = scheme.onSurface, fontSize = 13.sp),
         cursorBrush = SolidColor(scheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        onKeyboardAction = { focus.clearFocus() },
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-            .background(scheme.onSurface.copy(alpha = .065f), RoundedCornerShape(12.dp))
+        onKeyboardAction = { keyboard?.hide() },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).focusRequester(requester)
+            .background(scheme.onSurface.copy(alpha = .07f), RoundedCornerShape(16.dp))
             .semantics { contentDescription = hint },
         decorator = { field ->
             Row(

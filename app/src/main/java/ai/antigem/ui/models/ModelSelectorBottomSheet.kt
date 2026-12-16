@@ -1,31 +1,17 @@
 package ai.antigem.ui.models
 
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import ai.antigem.ui.components.ChatPickerSheet
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,9 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,31 +41,25 @@ import ai.antigem.domain.model.AiModel
 import ai.antigem.domain.model.ModelFamily
 import ai.antigem.domain.model.ModelGroupPrefs
 import ai.antigem.domain.model.ModelQuota
+import ai.antigem.domain.model.QuotaWindowUi
 import ai.antigem.domain.model.QuotaAgent
 import ai.antigem.domain.model.QuotaGroup
 import ai.antigem.domain.model.QuotaSummaryResponse
 import ai.antigem.theme.QuotaAmber
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
-import ai.antigem.ui.agents.AgentSheetHeader
 import ai.antigem.ui.components.AgyAccent
-import ai.antigem.ui.components.LocalTalkBackOn
-import ai.antigem.ui.components.a11yMinTouchTarget
 import ai.antigem.ui.components.ClaudeAccent
 import kotlin.math.roundToInt
 import ai.antigem.i18n.L
 
-/**
- * Antigravity's model picker, laid out like Claude Code's and OpenCode's: one section per quota group with its
- * 5h / 7d share left on top. A single thinking control follows the current model. The pencil turns on group
- * editing, where any model can be moved to another group (kept on this device, wins over the automatic match).
- */
+/** Group tiers under the base model name and carry the compatible tier on selection. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ModelSelectorBottomSheet(
+fun AgyModelPicker(
     selectedModelId: String,
     availableModels: List<AiModel>,
-    @Suppress("UNUSED_PARAMETER") quotas: List<ModelQuota>,
+    quotas: List<ModelQuota>,
     quotaSummary: QuotaSummaryResponse? = null,
     isRefreshing: Boolean = false,
     isRunning: Boolean = false,
@@ -93,17 +71,15 @@ fun ModelSelectorBottomSheet(
     val context = LocalContext.current
     remember { ModelGroupPrefs.init(context) }
     val overrides by ModelGroupPrefs.overrides(QuotaAgent.AGY).collectAsState()
-    val pillWindow by ModelGroupPrefs.pillWindow(QuotaAgent.AGY).collectAsState()
-    var editing by remember { mutableStateOf(false) }
     val search = rememberTextFieldState()
     val query = search.text.toString()
-    val pick: (String, Boolean) -> Unit = { id, dismiss ->
+    val pick: (String) -> Unit = { id ->
         if (isRunning) {
             android.widget.Toast.makeText(context, L.models.modelSelectorBottom.waitForReply, android.widget.Toast.LENGTH_SHORT).show()
         } else {
             onSelectModel(id)
             confirmChoice()
-            if (dismiss) onDismiss()
+            onDismiss()
         }
     }
 
@@ -131,97 +107,44 @@ fun ModelSelectorBottomSheet(
             if (matches.isEmpty()) null else section.copy(families = matches)
         }
     }
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    ChatPickerSheet(
-        onDismissRequest = onDismiss,
-        // The default top inset grows as the sheet's edge enters the status bar, which makes the sheet taller and so
-        // moves its resting point: a fast fling then bounced it up and down without end. Instead the sheet's height
-        // never depends on its position: no top inset, and at most the height that ends right below the status bar.
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
+    val quotaById = remember(quotas) { quotas.associateBy { it.modelId } }
+    val currentGroup = sections.firstOrNull { current != null && current in it.families }?.group
+    val summary = currentGroup?.takeIf { it.headerWindows.isNotEmpty() }?.let { ModelUsage(it.title, it.headerWindows) }
+        ?: quotaById[selectedModelId]?.let { ModelUsage(current?.baseName ?: L.claude.chatControls.usage, it.pickerWindows()) }
+    ModelPickerPanel(
+        agent = AgentKind.AGY, search = search,
+        detail = if (availableModels.isNotEmpty()) L.models.quotaGroupUi.countModels(families.size) else L.models.modelSelectorBottom.noModelsLoaded,
+        refreshing = isRefreshing,
+        onRefresh = onRefresh
     ) {
-      BoxWithConstraints(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth()
-                .heightIn(max = (maxHeight - statusBarTop).coerceAtLeast(0.dp))
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
-                .navigationBarsPadding()
-        ) {
-            AgentSheetHeader(
-                AgentKind.AGY,
-                title = L.common.selectModel,
-                detail = if (availableModels.isNotEmpty()) L.models.quotaGroupUi.countModels(families.size) else L.models.modelSelectorBottom.noModelsLoaded,
-                refreshing = isRefreshing,
-                onRefresh = onRefresh,
-                actions = if (groups.size > 1) ({ EditGroupsAction(editing, AgyAccent) { editing = !editing } }) else null
-            )
-            if (families.size > 1 || query.isNotEmpty()) {
-                ModelSearch(search)
-            }
-            if (availableModels.isEmpty()) {
-                NoModelsCard()
-            } else {
-                // the list takes the room left under the header, so the sheet only grows to its cap and then scrolls
-                LazyColumn(
-                    Modifier.fillMaxWidth().weight(1f, fill = false),
-                    contentPadding = PaddingValues(bottom = 8.dp)
-                ) {
-                    // Keep the tools scrollable with the list on short screens and above the IME.
-                    if (editing) {
-                        item("edit") { EditGroupsBanner(AgyAccent) { editing = false } }
-                    } else {
-                        if (current != null && current.variants.size > 1) {
-                            item("levels") {
-                                ThinkingLevels(current.variants, selectedModelId) { pick(it, false) }
-                            }
-                        }
-                        if (groups.any { it.fiveHour != null }) {
-                            item("window") {
-                                PillWindowRow(pillWindow, AgyAccent) { ModelGroupPrefs.setPillWindow(QuotaAgent.AGY, it) }
-                            }
-                        }
-                    }
-                    if (shown.isEmpty()) item("empty") { NoModelMatches() }
-                    shown.forEach { section ->
-                        val accent = section.group?.let(::agyGroupColor) ?: AgyAccent
-                        item(key = "h_${section.group?.id ?: "_none"}") {
-                            QuotaGroupHeader(
-                                title = section.group?.title ?: L.common.models,
-                                accent = accent,
-                                count = section.families.size,
-                                windows = section.group?.headerWindows.orEmpty(),
-                                modifier = Modifier.animateItem()
-                            )
-                        }
-                        items(section.families, key = { "m_${it.baseId}" }) { family ->
-                            val key = AgyQuotaGroups.modelKey(family.variants.first().model)
-                            AgyModelCard(
-                                family = family,
-                                selectedModelId = selectedModelId,
-                                currentLevel = currentLevel,
-                                accent = accent,
-                                editing = editing,
-                                groupControl = if (editing) {
-                                    {
-                                        GroupMoveButton(
-                                            current = section.group,
-                                            automatic = AgyQuotaGroups.autoGroup(family.variants.first().model, groups),
-                                            isMoved = overrides[key] != null && groups.any { it.id == overrides[key] },
-                                            groups = groups,
-                                            accent = accent,
-                                            onPick = { ModelGroupPrefs.setGroup(QuotaAgent.AGY, key, it) }
-                                        )
-                                    }
-                                } else null,
-                                onSelect = { pick(it, true) },
-                                modifier = Modifier.padding(vertical = 1.dp).animateItem()
-                            )
-                        }
-                    }
+        val selectedRow = selectedModelRow(shown.map { it.families }) { it.baseId == current?.baseId }
+        ModelResults(selectedRow, query, "", null, summary) {
+            if (availableModels.isEmpty()) item("no_models") { NoModelsCard() }
+            if (availableModels.isNotEmpty() && shown.isEmpty()) item("empty") { NoModelMatches() }
+            shown.forEach { section ->
+                val accent = section.group?.let(::agyGroupColor) ?: AgyAccent
+                item(key = "h_${section.group?.id ?: "_none"}") {
+                    QuotaGroupHeader(
+                        title = section.group?.title ?: L.common.models,
+                        accent = accent,
+                        count = section.families.size,
+                        windows = section.group?.takeUnless { it.id == currentGroup?.id }?.headerWindows.orEmpty(),
+                        modifier = Modifier.animateItem()
+                    )
+                }
+                items(section.families, key = { "m_${it.baseId}" }) { family ->
+                    AgyModelCard(
+                        family = family,
+                        selectedModelId = selectedModelId,
+                        currentLevel = currentLevel,
+                        quotas = if (section.group == null && family != current) quotaById else emptyMap(),
+                        accent = accent,
+                        onSelect = pick,
+                        modifier = Modifier.padding(vertical = 1.dp).animateItem()
+                    )
                 }
             }
         }
-      }
     }
 }
 
@@ -254,59 +177,25 @@ private fun NoModelsCard() {
     }
 }
 
-@Composable
-private fun ThinkingLevels(variants: List<ModelVariant>, selectedId: String, onPick: (String) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(L.common.thinking, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(12.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .055f))
-                .padding(3.dp).selectableGroup()
-        ) {
-            variants.forEach { variant ->
-                val chosen = selectedId == variant.model.id
-                val color = MaterialTheme.colorScheme.primary
-                Box(
-                    Modifier.clip(RoundedCornerShape(9.dp))
-                        .background(if (chosen) color.copy(alpha = .16f) else Color.Transparent)
-                        .selectable(selected = chosen, role = Role.RadioButton) {
-                            if (!chosen) onPick(variant.model.id)
-                        }
-                        .a11yMinTouchTarget(LocalTalkBackOn.current)
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        levelName(variant).ifBlank { variant.model.displayName }, fontSize = 12.sp,
-                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
+private fun ModelQuota.pickerWindows(): List<QuotaWindowUi> = listOfNotNull(
+    remainingFraction?.let { QuotaWindowUi("5h", it, resetTime, resetCountdown, pillOneDecimal) },
+    weeklyRemainingFraction?.let { QuotaWindowUi("7d", it, countdown = weeklyResetCountdown, oneDecimal = pillOneDecimal) }
+)
 
 @Composable
 private fun AgyModelCard(
     family: SubGroupedModel,
     selectedModelId: String,
     currentLevel: String,
+    quotas: Map<String, ModelQuota>,
     accent: Color,
-    editing: Boolean,
-    groupControl: (@Composable () -> Unit)?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isActive = family.variants.any { it.model.id == selectedModelId }
     val target = family.pickVariant(selectedModelId, currentLevel)
-    val fallback = !isActive && family.variants.size > 1 && variantWithLevel(family.variants, currentLevel) == null
     Surface(
         onClick = { onSelect(target.model.id) },
-        enabled = !editing,
         shape = RoundedCornerShape(14.dp),
         color = if (isActive) accent.copy(alpha = .11f) else Color.Transparent,
         border = if (isActive) BorderStroke(1.dp, accent.copy(alpha = .32f)) else null,
@@ -335,20 +224,13 @@ private fun AgyModelCard(
                         )
                     }
                 }
-                if (isActive && !editing) {
+                if (isActive) {
                     Spacer(Modifier.width(8.dp))
                     ActiveModelBadge(accent)
                 }
             }
-            if (fallback && !editing) {
-                Text(
-                    L.chat.agyChatControls.thinkingLevel(levelName(target).ifBlank { target.model.displayName }),
-                    fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (groupControl != null) {
-                Spacer(Modifier.height(10.dp))
-                groupControl()
+            quotas[target.model.id]?.pickerWindows()?.forEach { window ->
+                QuotaMeter(window, Modifier.padding(top = 5.dp))
             }
         }
     }
@@ -362,15 +244,6 @@ private fun tierRank(label: String): Int = when (label.lowercase()) {
     "xhigh", "extra high" -> 4
     "max" -> 5
     else -> 6
-}
-
-/** A level's name as shown: the hub's own ("Extra High"), else the translated Low / Medium / High. */
-private fun levelName(v: ModelVariant): String = when {
-    v.model.levelKey.isNotBlank() -> v.tierLabel.ifBlank { v.model.levelKey }
-    tierRank(v.tierLabel) == 1 -> L.models.modelSelectorBottom.low
-    tierRank(v.tierLabel) == 2 -> L.models.modelSelectorBottom.medium
-    tierRank(v.tierLabel) == 3 -> L.models.modelSelectorBottom.high
-    else -> v.tierLabel.ifBlank { v.model.displayName }
 }
 
 /** The variant with the chat's current thinking [level] (its id, "high", or its name), if the model has it. */

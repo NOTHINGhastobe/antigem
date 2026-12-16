@@ -279,6 +279,11 @@ class OpenCodeChatBackend(
     @Volatile private var commandNames: Set<String> = emptySet()
     @Volatile private var skillIds: Set<String> = emptySet()
     private var slashJob: Job? = null
+    private var slashDirectory: String? = null
+
+    private fun commandDirectory() =
+        store.currentConversation.value?.takeIf { it.agent == AgentKind.OPENCODE }?.let { workspacePath(it) }
+            ?: defaultWorkspaceUri().removePrefix("file://").takeIf { it.startsWith("/") }
 
     /**
      * Reads OpenCode's commands and skills for the open chat's folder (else the active project). OpenCode builds its skill
@@ -286,10 +291,15 @@ class OpenCodeChatBackend(
      */
     fun refreshSlashCommands() {
         slashJob?.cancel()
+        val dir = commandDirectory()
+        if (dir != slashDirectory) {
+            slashDirectory = dir
+            commandNames = emptySet()
+            skillIds = emptySet()
+            _slashCommands.value = emptyList()
+        }
         slashJob = backendScope.launch {
             delay(300) // a burst of skill.updated / command.updated events makes one read
-            val dir = store.currentConversation.value?.takeIf { it.agent == AgentKind.OPENCODE }?.let { workspacePath(it) }
-                ?: defaultWorkspaceUri().removePrefix("file://").takeIf { it.startsWith("/") }
             val q = dir?.let { "?directory=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
             for (attempt in 0 until 4) {
                 val commands = client.get("/command$q").getOrNull()?.obj()?.a("data").orEmpty().mapNotNull { it.obj() }
@@ -311,6 +321,7 @@ class OpenCodeChatBackend(
                         type = "skill", argumentHint = L.agent.openCodeChatBackend.whatToDo
                     )
                 }
+                if (!isActive || dir != commandDirectory()) return@launch
                 commandNames = cmdItems.map { it.name }.toSet()
                 skillIds = skillItems.map { it.name }.toSet()
                 _slashCommands.value = cmdItems + skillItems.sortedBy { it.name.lowercase() }

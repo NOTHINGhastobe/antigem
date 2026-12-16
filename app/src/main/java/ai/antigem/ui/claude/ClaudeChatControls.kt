@@ -2,7 +2,13 @@ package ai.antigem.ui.claude
 
 import ai.antigem.ui.components.AgentControlMenu
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import ai.antigem.ui.components.ChatPickerSheet
+import ai.antigem.ui.models.ModelPickerPanel
+import ai.antigem.ui.models.ModelResults
+import ai.antigem.ui.models.ModelUsage
+import ai.antigem.ui.models.QuotaControls
+import ai.antigem.ui.models.QuotaModel
+import ai.antigem.ui.models.selectedModelRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.border
@@ -76,8 +82,6 @@ import ai.antigem.theme.QuotaRed
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.ModelGroupPrefs
 import ai.antigem.domain.model.QuotaAgent
-import ai.antigem.ui.agents.AgentSheetHeader
-import ai.antigem.ui.agents.SegmentedSelector
 import ai.antigem.ui.agents.SheetSectionLabel
 import ai.antigem.ui.components.ClaudeAccent
 import kotlinx.coroutines.delay
@@ -87,11 +91,11 @@ import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
-/** Provider chips of the Claude model sheet besides "@provider": every model, and the Claude plan's own. */
+/** Provider chips of the Claude model menu besides "@provider": every model, and the Claude plan's own. */
 private const val FILTER_ALL = "all"
 private const val FILTER_PLAN = "claude"
 
-/** Accent of the model sheet's n-th plan group: Claude's own for "All models", then one hue per model limit. */
+/** Accent of the model menu's n-th plan group: Claude's own for "All models", then one hue per model limit. */
 private fun claudeGroupColor(index: Int): Color = when (index) {
     0 -> ClaudeAccent
     1 -> Color(0xFF8E6CEF)
@@ -112,6 +116,7 @@ private fun compactTokens(n: Long): String = when {
 @Composable
 fun ClaudeControlsStrip(
     backend: ClaudeChatBackend,
+    account: ClaudeAccountManager,
     /** Subagents this chat started (and theirs), newest first: the agents chip, shown once there is one. */
     subagents: List<ai.antigem.domain.model.Conversation> = emptyList(),
     /** Opens a subagent's chat (Back returns here). */
@@ -206,6 +211,15 @@ fun ClaudeControlsStrip(
                 showContext = true
             }
         }
+        val planUsage by account.usage.collectAsState()
+        val groups = remember(planUsage, limits) { ClaudeQuotaGroups.groups(planUsage, limits) }
+        if (!custom) QuotaControls(QuotaAgent.CLAUDE, groups, ClaudeAccent) {
+            val options = modelInfos.map { it.value to it.displayName.ifBlank { it.value } }.ifEmpty {
+                backend.availableModels.value.filter { ClaudeChatBackend.providerOf(it.id).isEmpty() }
+                    .map { it.id to it.displayName }
+            }
+            options.map { (id, name) -> QuotaModel(id, name, ClaudeQuotaGroups.autoGroup(id, name, groups)) }
+        }
         limits["five_hour"]?.takeIf { !custom }?.let { w ->
             Action(L.claude.chatControls.usage, Icons.Outlined.Bolt, "5h · ${(w.utilization * 100).toInt()}%", usageColor(w.utilization))
         }
@@ -235,10 +249,10 @@ fun ClaudeControlsStrip(
     }
 }
 
-/** Model picker for Claude chats: CLI models, effort per model, thinking, fast mode, plan usage. */
+/** Claude plan usage and models, alongside configured API providers. */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ClaudeModelSheet(
+fun ClaudeModelPicker(
     backend: ClaudeChatBackend,
     account: ClaudeAccountManager,
     apiModelsOnly: Boolean,
@@ -249,10 +263,6 @@ fun ClaudeModelSheet(
     val fallback by backend.availableModels.collectAsState()
     val selected by backend.selectedModelId.collectAsState()
     val isRunning by backend.isCurrentChatActivelyRunning.collectAsState()
-    val active by backend.activeModel.collectAsState()
-    val effort by backend.effort.collectAsState()
-    val thinking by backend.thinkingEnabled.collectAsState()
-    val fast by backend.fastModeState.collectAsState()
     val refreshingModels by backend.isRefreshingModels.collectAsState()
     val refreshingUsage by account.isRefreshingUsage.collectAsState()
     val refreshing = refreshingModels
@@ -265,8 +275,6 @@ fun ClaudeModelSheet(
     val context = androidx.compose.ui.platform.LocalContext.current
     remember { ModelGroupPrefs.init(context) }
     val groupOverrides by ModelGroupPrefs.overrides(QuotaAgent.CLAUDE).collectAsState()
-    val pillWindow by ModelGroupPrefs.pillWindow(QuotaAgent.CLAUDE).collectAsState()
-    var editingGroups by remember { mutableStateOf(false) }
     val search = rememberTextFieldState()
     val query = search.text.toString()
     // the provider chip last picked; null until one is picked (the Claude plan is shown then)
@@ -281,281 +289,201 @@ fun ClaudeModelSheet(
         backend.refreshProviders()
     }
 
-    ChatPickerSheet(
-        onDismissRequest = onDismiss,
-        // full height while TalkBack is on (half height as before otherwise)
-        sheetState = ai.antigem.ui.components.rememberSheetStateFullUnderTalkBack()
+    // Claude's own models need the Claude login; the providers' models only their key
+    val signedOut = accountState == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT
+    val allRows = when {
+        signedOut || apiModelsOnly -> emptyList()
+        models.isNotEmpty() -> models.map { Triple(it.value, it.displayName.ifBlank { it.value }, it.description) }
+        else -> fallback.filter { ClaudeChatBackend.providerOf(it.id).isEmpty() }.map { Triple(it.id, it.displayName, it.description) }
+    }
+    val customSections = providers.filter { it.models.isNotEmpty() }
+    val customCount = customSections.sumOf { it.models.size }
+
+    // provider chips once a custom provider has models: All, the Claude plan, then each provider. The last one
+    // picked comes back; one that is gone falls back to the Claude plan (All while signed out of Claude)
+    val chips = if (customSections.isEmpty()) emptyList() else buildList {
+        add(ai.antigem.ui.models.ProviderChip(FILTER_ALL, L.models.providerFilter.all, allRows.size + customCount))
+        if (!apiModelsOnly) add(ai.antigem.ui.models.ProviderChip(FILTER_PLAN, L.common.claude, allRows.size, ClaudeChatBackend.providerOf(selected).isEmpty()))
+        customSections.forEach { p ->
+            add(ai.antigem.ui.models.ProviderChip("@${p.id}", p.name, p.models.size, ClaudeChatBackend.providerOf(selected) == p.id))
+        }
+    }
+    val shownFilter = when {
+        chips.isEmpty() -> FILTER_ALL
+        chips.any { it.key == providerFilter } -> providerFilter!!
+        signedOut || apiModelsOnly -> FILTER_ALL
+        else -> FILTER_PLAN
+    }
+    // the Claude plan's models and its usage (5h / 7d, groups) show under All and Claude only
+    val showPlan = !apiModelsOnly && (shownFilter == FILTER_ALL || shownFilter == FILTER_PLAN)
+    val shownCustom = when (shownFilter) {
+        FILTER_ALL -> customSections
+        FILTER_PLAN -> emptyList()
+        else -> customSections.filter { "@${it.id}" == shownFilter }
+    }
+
+    ModelPickerPanel(
+        agent = AgentKind.CLAUDE, search = search,
+        detail = when {
+            allRows.size + customCount > 0 -> L.models.quotaGroupUi.countModels(allRows.size + customCount)
+            refreshing -> L.claude.chatControls.loadingModels
+            else -> L.claude.chatControls.noModelsLoaded
+        },
+        refreshing = refreshingModels || refreshingUsage,
+        onRefresh = {
+            // models and the plan limits shown above them (5h / 7d), then the sign-in: Claude lists its models
+            // signed out too, so without it an expired login still showed them as usable
+            backend.refreshInfo(force = true)
+            account.refreshUsage(force = true, recheckSignIn = true)
+        }
     ) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 22.dp).navigationBarsPadding()
+        val term = query.trim()
+        val rows = allRows.filter { (id, name, desc) ->
+            term.isEmpty() || id.contains(term, true) || name.contains(term, true) || desc.contains(term, true)
+        }
+        val matches = shownCustom.mapNotNull { provider ->
+            val found = provider.models.filter { m ->
+                term.isEmpty() || provider.name.contains(term, true) || m.id.contains(term, true) || m.name?.contains(term, true) == true
+            }
+            if (found.isEmpty()) null else provider to found
+        }
+        val filters: (@Composable () -> Unit)? = if (chips.isEmpty()) null else ({
+            ai.antigem.ui.models.ProviderFilterRow(chips, shownFilter, ClaudeAccent, Modifier.padding(bottom = 8.dp)) {
+                providerFilter = it
+                backend.setPickerProvider(it)
+            }
+        })
+        val planGroups = quotaGroups.takeIf { rows.isNotEmpty() }.orEmpty()
+        val includePlan = showPlan && (term.isEmpty() || rows.isNotEmpty())
+        val byGroup = rows.groupBy { (value, name, _) ->
+            ClaudeQuotaGroups.groupOf(value, name, planGroups, groupOverrides)?.id
+        }
+        val planSections = if (!includePlan) emptyList() else if (planGroups.isEmpty()) {
+            listOf(null to rows)
+        } else {
+            planGroups.mapNotNull { group ->
+                byGroup[group.id]?.let { group to it }
+            } + listOfNotNull(byGroup[null]?.let { null to it })
+        }
+        val planIds = planSections.map { (_, list) -> list.map { it.first } }
+        val customIds = matches.map { (provider, list) -> list.map { "@${provider.id}/${it.id}" } }
+        val selectedRow = selectedModelRow(planIds + customIds) { it == selected }
+        val plan = quotaGroups.firstOrNull { it.id == ClaudeQuotaGroups.ALL }
+        val usageSummary = plan?.takeIf { showPlan && !signedOut }?.let {
+            ModelUsage(L.common.claude + " · " + it.title, it.headerWindows)
+        }
+
+        @Composable
+        fun ModelRow(
+            value: String,
+            name: String,
+            desc: String,
+            warnDesc: Boolean = false,
+            accent: Color = ClaudeAccent
         ) {
-            // Claude's own models need the Claude login; the providers' models only their key
-            val signedOut = accountState == ai.antigem.data.agent.claude.ClaudeStatus.SIGNED_OUT
-            val allRows = when {
-                signedOut || apiModelsOnly -> emptyList()
-                models.isNotEmpty() -> models.map { Triple(it.value, it.displayName.ifBlank { it.value }, it.description) }
-                else -> fallback.filter { ClaudeChatBackend.providerOf(it.id).isEmpty() }.map { Triple(it.id, it.displayName, it.description) }
-            }
-            val customSections = providers.filter { it.models.isNotEmpty() }
-            val customCount = customSections.sumOf { it.models.size }
-
-            // provider chips once a custom provider has models: All, the Claude plan, then each provider. The last one
-            // picked comes back; one that is gone falls back to the Claude plan (All while signed out of Claude)
-            val chips = if (customSections.isEmpty()) emptyList() else buildList {
-                add(ai.antigem.ui.models.ProviderChip(FILTER_ALL, L.models.providerFilter.all, allRows.size + customCount))
-                if (!apiModelsOnly) add(ai.antigem.ui.models.ProviderChip(FILTER_PLAN, L.common.claude, allRows.size, ClaudeChatBackend.providerOf(selected).isEmpty()))
-                customSections.forEach { p ->
-                    add(ai.antigem.ui.models.ProviderChip("@${p.id}", p.name, p.models.size, ClaudeChatBackend.providerOf(selected) == p.id))
-                }
-            }
-            val shownFilter = when {
-                chips.isEmpty() -> FILTER_ALL
-                chips.any { it.key == providerFilter } -> providerFilter!!
-                signedOut || apiModelsOnly -> FILTER_ALL
-                else -> FILTER_PLAN
-            }
-            // the Claude plan's models and its usage (5h / 7d, groups) show under All and Claude only
-            val showPlan = !apiModelsOnly && (shownFilter == FILTER_ALL || shownFilter == FILTER_PLAN)
-            val shownCustom = when (shownFilter) {
-                FILTER_ALL -> customSections
-                FILTER_PLAN -> emptyList()
-                else -> customSections.filter { "@${it.id}" == shownFilter }
-            }
-
-            AgentSheetHeader(
-                AgentKind.CLAUDE,
-                L.common.selectModel,
-                when {
-                    allRows.size + customCount > 0 -> "${allRows.size + customCount} models"
-                    refreshing -> L.claude.chatControls.loadingModels
-                    else -> L.claude.chatControls.noModelsLoaded
+            val isSel = value == selected
+            Surface(
+                onClick = {
+                    if (isRunning) {
+                        android.widget.Toast.makeText(
+                            context,
+                            L.models.modelSelectorBottom.waitForReply,
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        backend.selectModel(value)
+                        confirmChoice()
+                        onDismiss()
+                    }
                 },
-                refreshing = refreshingModels || refreshingUsage,
-                onRefresh = {
-                    // models and the plan limits shown above them (5h / 7d), then the sign-in: Claude lists its models
-                    // signed out too, so without it an expired login still showed them as usable
-                    backend.refreshInfo(force = true)
-                    account.refreshUsage(force = true, recheckSignIn = true)
-                },
-                actions = if (quotaGroups.size > 1 && allRows.isNotEmpty() && showPlan) {
-                    { ai.antigem.ui.models.EditGroupsAction(editingGroups, ClaudeAccent) { editingGroups = !editingGroups } }
-                } else null
-            )
-            if (allRows.size + customCount > 1 || query.isNotEmpty()) {
-                ai.antigem.ui.models.ModelSearch(search)
-            }
-            val term = query.trim()
-            val rows = allRows.filter { (id, name, desc) ->
-                term.isEmpty() || id.contains(term, true) || name.contains(term, true) || desc.contains(term, true)
-            }
-            val matches = shownCustom.mapNotNull { provider ->
-                val found = provider.models.filter { m ->
-                    term.isEmpty() || provider.name.contains(term, true) || m.id.contains(term, true) || m.name?.contains(term, true) == true
-                }
-                if (found.isEmpty()) null else provider to found
-            }
-            if (term.isNotEmpty() && (!showPlan || rows.isEmpty()) && matches.isEmpty()) {
-                ai.antigem.ui.models.NoModelMatches()
-            }
-            active?.let {
-                Text(
-                    L.claude.chatControls.thisChatIsRunningValue(it),
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(start = 48.dp)
-                )
-            }
-
-            if (chips.isNotEmpty()) {
-                ai.antigem.ui.models.ProviderFilterRow(chips, shownFilter, ClaudeAccent, Modifier.padding(top = 10.dp)) {
-                    providerFilter = it
-                    backend.setPickerProvider(it)
-                    if (it != FILTER_ALL && it != FILTER_PLAN) editingGroups = false
-                }
-            }
-
-            // plan limits sit on each group's header below; here: which one the chat's model pill shows
-            val planGroups = quotaGroups.takeIf { rows.isNotEmpty() }.orEmpty()
-            if (showPlan) when {
-                editingGroups -> ai.antigem.ui.models.EditGroupsBanner(ClaudeAccent) { editingGroups = false }
-                planGroups.any { it.fiveHour != null } ->
-                    ai.antigem.ui.models.PillWindowRow(pillWindow, ClaudeAccent) { ModelGroupPrefs.setPillWindow(QuotaAgent.CLAUDE, it) }
-            }
-
-            @Composable
-            fun ModelRow(
-                value: String,
-                name: String,
-                desc: String,
-                warnDesc: Boolean = false,
-                accent: Color = ClaudeAccent,
-                groupControl: (@Composable () -> Unit)? = null
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSel) accent.copy(alpha = .11f) else Color.Transparent,
+                border = if (isSel) BorderStroke(1.dp, accent.copy(alpha = .32f)) else null,
+                // TalkBack: "Selected" / "Not selected"
+                modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)
+                    .semantics { this.selected = isSel }
             ) {
-                val isSel = value == selected
-                Surface(
-                    onClick = {
-                        if (isRunning) {
-                            android.widget.Toast.makeText(
-                                context,
-                                L.models.modelSelectorBottom.waitForReply,
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            backend.selectModel(value)
-                            confirmChoice()
-                            onDismiss()
-                        }
-                    },
-                    enabled = groupControl == null,
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSel) accent.copy(alpha = .11f) else Color.Transparent,
-                    border = if (isSel) BorderStroke(1.dp, accent.copy(alpha = .32f)) else null,
-                    // TalkBack: "Selected" / "Not selected"
-                    modifier = Modifier.fillMaxWidth().semantics { this.selected = isSel }
-                ) {
-                    Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(name, fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp)
-                                if (desc.isNotBlank()) {
-                                    Text(
-                                        desc, fontSize = 12.sp, lineHeight = 16.sp,
-                                        color = if (warnDesc) ai.antigem.theme.QuotaAmber else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                    )
-                                }
-                            }
-                            if (isSel && groupControl == null) {
-                                Spacer(Modifier.width(8.dp))
-                                ai.antigem.ui.models.ActiveModelBadge(accent)
-                            }
-                        }
-                        if (groupControl != null) {
-                            Spacer(Modifier.height(10.dp))
-                            groupControl()
-                        }
-                    }
-                }
-            }
-
-            if (showPlan && (term.isEmpty() || rows.isNotEmpty())) {
-                if (planGroups.isEmpty() || signedOut) {
-                    SheetSectionLabel(if (customSections.isEmpty()) L.claude.chatControls.model else L.common.claude, trailing = if (customSections.isEmpty()) null else L.claude.chatControls.yourClaudePlan)
-                }
-                if (signedOut) {
-                    Text(
-                        L.claude.chatControls.signInToClaudeCodeSettings,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                } else if (rows.isEmpty()) {
-                    Surface(shape = RoundedCornerShape(14.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (refreshing) {
-                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = ClaudeAccent)
-                                Spacer(Modifier.height(10.dp))
-                                Text(L.claude.chatControls.loadingClaudesModels, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(L.claude.chatControls.claudeCodeIsStartingToList, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                            } else {
-                                Text(L.claude.chatControls.noModelsLoaded2, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp)
+                            if (desc.isNotBlank()) {
                                 Text(
-                                    modelsError ?: L.claude.chatControls.claudeCodeHasNotListedIts,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    desc, fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = if (warnDesc) ai.antigem.theme.QuotaAmber else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                 )
-                                Spacer(Modifier.height(10.dp))
-                                TextButton(onClick = { backend.refreshInfo(force = true) }) { Text(L.common.tryAgain, color = ClaudeAccent) }
                             }
                         }
-                    }
-                }
-                if (planGroups.isEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        rows.forEach { (value, name, desc) -> ModelRow(value, name, desc) }
-                    }
-                } else {
-                    // one section per plan limit: its 5h / 7d share left on top, then the models that count against it
-                    val byGroup = rows.groupBy { (value, name, _) -> ClaudeQuotaGroups.groupOf(value, name, planGroups, groupOverrides)?.id }
-                    planGroups.forEachIndexed { i, g ->
-                        val groupRows = byGroup[g.id].orEmpty()
-                        if (groupRows.isEmpty()) return@forEachIndexed
-                        val accent = claudeGroupColor(i)
-                        ai.antigem.ui.models.QuotaGroupHeader(g.title, accent, groupRows.size, g.headerWindows)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            groupRows.forEach { (value, name, desc) ->
-                                ModelRow(
-                                    value, name, desc,
-                                    accent = accent,
-                                    groupControl = if (editingGroups) {
-                                        {
-                                            ai.antigem.ui.models.GroupMoveButton(
-                                                current = g,
-                                                automatic = ClaudeQuotaGroups.autoGroup(value, name, planGroups),
-                                                isMoved = groupOverrides[value]?.let { id -> planGroups.any { it.id == id } } == true,
-                                                groups = planGroups,
-                                                accent = accent,
-                                                onPick = { ModelGroupPrefs.setGroup(QuotaAgent.CLAUDE, value, it) }
-                                            )
-                                        }
-                                    } else null
-                                )
-                            }
+                        if (isSel) {
+                            Spacer(Modifier.width(8.dp))
+                            ai.antigem.ui.models.ActiveModelBadge(accent)
                         }
                     }
                 }
             }
+        }
 
-            // one section per custom provider (Settings → Claude Code → Custom providers), or the picked one
-            matches.forEach { (p, found) ->
-                SheetSectionLabel(p.name, trailing = L.claude.chatControls.customProvider)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    found.forEach { m ->
-                        val ctxLabel = m.contextLabel(p)
-                        ModelRow(
-                            "@${p.id}/${m.id}",
-                            m.name?.takeIf { it.isNotBlank() } ?: m.id,
-                            listOfNotNull(m.id.takeIf { !m.name.isNullOrBlank() }, ctxLabel ?: L.claude.chatControls.contextUnknown, m.thinkingLabel(p)).joinToString(" · "),
-                            warnDesc = ctxLabel == null
+        ModelResults(selectedRow, query, shownFilter, filters, usageSummary) {
+            if (term.isNotEmpty() && (!showPlan || rows.isEmpty()) && matches.isEmpty()) {
+                item { ai.antigem.ui.models.NoModelMatches() }
+            }
+            planSections.forEach { (group, groupRows) ->
+                val accent = if (group == null) ClaudeAccent else claudeGroupColor(planGroups.indexOf(group))
+                item {
+                    if (group != null) {
+                        // The plan's 5h and 7d allowance is already shown above search results.
+                        val extra = if (group.id == ClaudeQuotaGroups.ALL) emptyList() else group.weekly.take(1)
+                        ai.antigem.ui.models.QuotaGroupHeader(group.title, accent, groupRows.size, extra)
+                    } else {
+                        SheetSectionLabel(
+                            if (customSections.isEmpty()) L.claude.chatControls.model else L.common.claude,
+                            trailing = if (customSections.isEmpty()) null else L.claude.chatControls.yourClaudePlan
                         )
                     }
-                }
-            }
-
-            val info = models.find { it.value == selected }
-            val levels = info?.supportedEffortLevels.orEmpty()
-            if (levels.isNotEmpty()) {
-                SheetSectionLabel(L.claude.chatControls.effort, trailing = L.claude.chatControls.howHardClaudeWorksOnEach)
-                SegmentedSelector(
-                    options = (listOf<String?>(null) + levels).map { it to effortLabel(it).replace("Extra high", "X-high") },
-                    selected = effort,
-                    accent = ClaudeAccent,
-                    onSelect = { backend.setEffort(it) }
-                )
-            }
-
-            SheetSectionLabel(L.common.reasoning)
-            Surface(shape = RoundedCornerShape(14.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(thinking, { backend.setThinking(it) })) {
-                        Icon(Icons.Outlined.Lightbulb, null, tint = if (thinking) ClaudeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                            Text(L.common.thinking, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text(L.claude.chatControls.reasonBeforeAnsweringShownAsA, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                        }
-                        Switch(checked = thinking, onCheckedChange = { backend.setThinking(it) }, colors = SwitchDefaults.colors(checkedTrackColor = ClaudeAccent), modifier = Modifier.mergedIntoRow())
-                    }
-                    if (info?.supportsFastMode == true) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Bolt, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(L.claude.chatControls.fastModeValue(fast.replaceFirstChar { it.uppercase() }), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(L.claude.chatControls.sendFastInTheChatTo, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                    if (signedOut) {
+                        Text(
+                            L.claude.chatControls.signInToClaudeCodeSettings,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    } else if (rows.isEmpty()) {
+                        Surface(shape = RoundedCornerShape(14.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(18.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (refreshing) {
+                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = ClaudeAccent)
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(L.claude.chatControls.loadingClaudesModels, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(L.claude.chatControls.claudeCodeIsStartingToList, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                                } else {
+                                    Text(L.claude.chatControls.noModelsLoaded2, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(
+                                        modelsError ?: L.claude.chatControls.claudeCodeHasNotListedIts,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    TextButton(onClick = { backend.refreshInfo(force = true) }) { Text(L.common.tryAgain, color = ClaudeAccent) }
+                                }
                             }
                         }
                     }
+                }
+                items(groupRows, key = { "plan:${it.first}" }) { (value, name, desc) ->
+                    ModelRow(value, name, desc, accent = accent)
+                }
+            }
+            matches.forEach { (p, found) ->
+                item { SheetSectionLabel(p.name, trailing = L.claude.chatControls.customProvider) }
+                items(found, key = { "@${p.id}/${it.id}" }) { m ->
+                    val ctxLabel = m.contextLabel(p)
+                    ModelRow(
+                        "@${p.id}/${m.id}",
+                        m.name?.takeIf { it.isNotBlank() } ?: m.id,
+                        listOfNotNull(m.id.takeIf { !m.name.isNullOrBlank() },
+                            ctxLabel ?: L.claude.chatControls.contextUnknown).joinToString(" · "),
+                        warnDesc = ctxLabel == null
+                    )
                 }
             }
         }
