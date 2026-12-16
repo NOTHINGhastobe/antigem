@@ -143,6 +143,7 @@ class FloatingChatActivity : SafeComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FloatingChatWindow(
     viewModel: ChatViewModel,
@@ -165,9 +166,10 @@ fun FloatingChatWindow(
     }
 
     val density = LocalDensity.current
-    val imeInsets = WindowInsets.ime
+    // The outer card and the chat inside must resize in the same frame.
+    val imeInsets = if (currentViewMode == AppViewMode.CHAT) WindowInsets.imeAnimationTarget else WindowInsets.ime
     val navInsets = WindowInsets.navigationBars
-    val isKeyboardOpen by remember(imeInsets, density) {
+    val isKeyboardOpen by remember(imeInsets, navInsets, density) {
         derivedStateOf { imeInsets.getBottom(density) > navInsets.getBottom(density) }
     }
 
@@ -181,7 +183,7 @@ fun FloatingChatWindow(
                 onClick = { onMinimize() }
             )
             .statusBarsPadding()
-            .imePadding()
+            .windowInsetsPadding(imeInsets)
     ) {
         Column(
             modifier = Modifier

@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Phase 5 model dropdown phone test.** Start with the checklist at the end of the log, then finish the rotation and composer retests. Phase 4 phone feedback is also outstanding. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Phase 5 keyboard retest.** Start with the keyboard checks at the end of the log. The slash placement, prompt, context, model picker, rotation, composer and Phase 4 checks remain pending. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
 | [4 · Message rendering](04-messages.md) | Awaiting retest | DeepSeek history fix and latest colors uncompiled |
-| [5 · Composer and footer](05-composer.md) | Awaiting phone test | Model dropdown and rotation fix uncompiled |
+| [5 · Composer and footer](05-composer.md) | Awaiting retest | Instant keyboard resizing and slash placement uncompiled |
 | [6 · Sidebar](06-sidebar.md) | Not started | Pending |
 | [7 · Verification](07-verification.md) | Not started | Pending |
 
@@ -317,6 +317,46 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 4. Rotate with the picker open, then close and reopen in portrait. Check scrolling in a short window and the same placement with Blur effects disabled. Continue the previous rotation retest for More, permissions and the agent picker.
 
 **User result** — Awaiting phone feedback. Keep Phase 6 pending.
+
+### 2026-12-16 · Phase 5 prompts, context and slash commands
+
+- **Prompts.** `PromptNavigator.kt`, `ChatChoices.kt`, `ChatJumpButton.kt` and `AgentControlMenu.kt` open the jump list from sliders or the prompt counter. The prompt state belongs to the current chat window and agent. The list keeps numbered previews, times, current selection and the older-history note. Picking a prompt resolves its current row by key and pauses following the reply. Holding Prompts still shows the arrows.
+- **Context.** `ComposerDetailMenu.kt`, `ChatMenuHost.kt` and `ModelPickerDropdown.kt` share the menu host and sizing for fixed lists. Context details use natural height with internal scrolling. `AgyChatControls.kt`, `ClaudeChatControls.kt`, `DshChatUi.kt`, `LocalChatUi.kt` and `ChatScreen.kt` preserve the agent-specific token and cache breakdowns, limits, Claude refresh, local sizing and explicit compaction confirmations. Antigravity and Claude use the same menu for sliders and `/context`. Other agents without a context dialog have no new context control.
+- **Slash commands.** `ChatFrame.kt`, `ChatScreen.kt` and `SlashCommandOverlay.kt` place matching commands over the chat header, below the system inset and above the measured footer. The expanded editor reserves its action row and typing area. The list uses the popup material over the page with a solid fallback when there is no live source. The grouped results keep command hints, plugin icons, highlighted matches and localized Run and Open labels. Closing, Back or Escape leaves the typed command intact. File mentions retain their own smaller limit. No new libraries.
+- **Attribution.** Adapted on 2026-12-16 from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/AgentChatModelControls.kt`, `ChatStatsPopover.kt`, `AgentChatInputBar.kt`, `AgentChatFileAttachments.kt` and `ui/components/TopLayer.kt`. The full-height slash list and prompt navigation are AntiGem adaptations. Popup materials follow the compose-miuix-ui contributors’ Miuix 0.9.5-rc06 `GlassPopup.kt` and `GlassPanel.kt`, covered by the existing [Apache 2.0 notice](../../app/src/main/assets/licenses/miuix-Apache-2.0.txt).
+- **Verification pending.** Added source cases in `ComposerOverlayTest.kt` for header coverage and changing footer height, context refresh and prompt jumps after paging. Adjusted the shared picker sizing references in `ChatMenuPositionTest.kt`. No compilation, build, test, lint, install, verification commands or device runs.
+
+**Phone checklist**
+
+1. In a long chat with the keyboard open, tap sliders → Prompts. Check the current highlight, scroll and jump to an older prompt. Tap the counter to reopen. Try the arrows and holding Prompts. A streaming answer should leave the selected prompt in view.
+2. Open sliders → Context and scroll through the breakdown. Try Claude refresh, local context sizes or cancelling Compact where supported. On Claude or Antigravity, try `/context` and check that the same panel opens.
+3. Type `/` in a chat with content. The frosted panel should cover the chat header, leave the system icons and editor clear and resize with the keyboard. Filter commands, open a plugin, check Run versus Open and dismiss with Close or Back. The draft should stay intact.
+4. Rotate, expand and collapse the editor, and try a file mention. Reopen Prompts and the model picker. Check scrolling on a short screen and the themed solid fallback with Blur effects disabled.
+
+**User result** — Awaiting phone feedback. Phase 6 remains pending.
+
+### 2026-12-16 · Phase 5 slash commands in a new chat
+
+- The user reported that the command panel stopped above the agent picker. `ChatFrame.kt` used the full footer measurement, which includes the picker. `ChatInputBar.kt` now reports the input and its outer padding separately through `ChatMenuHost.kt`. The command panel extends over the picker to that edge. The covered rows stay measured but are hidden from touch and accessibility until dismissal. File mentions and feed padding continue to use the full footer.
+- Adapted the input-edge anchoring from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/AgentChatInputBar.kt` and `AgentChatFileAttachments.kt`. AntiGem uses the bottom-aligned input height within the already inset frame.
+- Added a placement and dismissal case to `ComposerOverlayTest.kt`. No builds, tests, installs, verification commands or device runs.
+- **Phone retest.** In a fresh chat, type `/`. Expect the panel to cover the picker and end just above the editor, as in an existing conversation. Dismiss it and check that the same selected agent returns and the draft remains. Repeat with the full badge row and with the keyboard open.
+
+**User result** — Awaiting retest.
+
+### 2026-12-16 · Phase 5 instant chat resizing with the keyboard
+
+- **User report.** Opening and closing the keyboard moved the input and chat gradually, which felt slow on less powerful phones. AntiGem’s pre-Eta `ChatScreen.kt` at `b57fddc7` used `WindowInsets.imeAnimationTarget`. The redesigned frame used `safeDrawing`, which includes the intermediate keyboard heights.
+- **Change.** `ChatFrame.kt` now combines the keyboard target with system bars and cutouts. `ChatHeader.kt` and `ChatScreen.kt` use the same insets for the header and slash panel. `FloatingChatActivity.kt` uses the target for both the outer card’s padding and its open state in chat. Other floating destinations keep their previous behavior. The existing corner allowance, tail following, prompt hold and scroll anchors are unchanged. Android still controls the keyboard’s own motion.
+- **Reference.** Intentional adaptation of Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/chat/AgentChatBody.kt` and `ui/layout/AdaptivePageLayout.kt`. AntiGem uses its original target inset in place of Eta’s animated keyboard padding.
+- **Verification pending.** Source comparison only. No builds, compilation, tests, installs, device runs or verification commands.
+
+**Phone retest**
+
+1. Open a long chat at the latest reply. Tap the editor and dismiss the keyboard with Back several times. The input and feed should jump together on open and close. The last message should remain visible above the input.
+2. Scroll up during a reply, then open and close the keyboard. Check that the same message stays in view. Repeat in a fresh chat and in floating chat, including landscape, and look for gaps or a second movement.
+
+**User result** — Awaiting phone feedback.
 
 ### Entry template
 

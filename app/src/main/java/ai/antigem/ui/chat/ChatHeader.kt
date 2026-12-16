@@ -112,7 +112,7 @@ internal fun ChatHeader(
         if (drawerOpen) MaterialTheme.colorScheme.primary else ink, tween(180), label = "Sidebar tint"
     )
     BoxWithConstraints(
-        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        Modifier.fillMaxWidth().windowInsetsPadding(chatDrawingInsets().only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 60.dp).pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
     ) {

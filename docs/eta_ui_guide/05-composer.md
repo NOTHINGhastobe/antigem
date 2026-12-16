@@ -30,7 +30,7 @@ Compare [AgentChatInputBar](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559
 
 1. Preserve the existing `TextFieldState`, focus requester, draft key and draft handoff. Keep a single editor mounted through blur and color changes. Typing and selection should not wait for the whole chat to recompose.
 2. Reserve the top-right expand slot as soon as the third line appears. Grow naturally through six lines, then scroll inside the field. Expanded mode uses the available height with the actions pinned. Preserve the cursor, selection, keyboard composition and the previous feed anchor on collapse.
-3. Keep rich paste, file drops, image keyboard input, multiline text, mentions, path suggestions and [slash commands](../../app/src/main/java/ai/antigem/ui/chat/SlashCommandOverlay.kt). Anchor suggestions to the measured composer top and current project. Close the topmost suggestion first on Back. Avoid mixing a command from one project into another.
+3. Keep rich paste, file drops, image keyboard input, multiline text, mentions, path suggestions and [slash commands](../../app/src/main/java/ai/antigem/ui/chat/SlashCommandOverlay.kt). Anchor suggestions to the measured composer top and current project. Slash commands use the full safe height above the input capsule, covering the chat header and new-chat agent picker. File suggestions retain the smaller clear area. Close the topmost suggestion first on Back. Avoid mixing a command from one project into another.
 4. Preserve removable thumbnails, file labels, upload percentages, progress, errors, retries and audio previews. Animate insertions with a non-bouncy spring. Give previews stable attachment keys. Keep the send guard active until required work completes.
 5. On narrow phones, remove decorative icons first. Ellipsize the visible model label with its full name in semantics. Let secondary controls use a compact overflow if necessary. Keep the editor, current mode, send and stop reachable with large text and TalkBack.
 
@@ -39,6 +39,7 @@ Compare [AgentChatInputBar](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559
 | Press | Presentation | AntiGem behavior to preserve |
 | --- | --- | --- |
 | Compact new-chat agent picker | Centered dropdown anchored to the selected agent | Status, selection, hold and slide, Teams, Jarvis and the optional full badge row |
+| Prompts and context | Anchored glass dropdown from sliders or the prompt counter | Current prompt, timestamps, previous and next navigation, token breakdowns, model limits, refresh and compaction confirmation |
 | Plus | Anchored transform popup for short choices, sheet for a long list | Use the existing [attachment picker](../../app/src/main/java/ai/antigem/ui/components/AttachmentSelectorBottomSheet.kt), supported sources, permissions and workspace |
 | Model, including short lists | One searchable glass dropdown from the composer label. Target 90% of the safe width and 75% of the available height, capped at 480 × 620 dp. | [Model groups and search](../../app/src/main/java/ai/antigem/ui/models/ModelSelectorBottomSheet.kt), provider filters, selected model, remaining usage, weekly labels and reset times |
 | Thinking with exactly Off and one other choice | Toggle directly with one light tick | Existing supported values and persistence |

@@ -1,6 +1,9 @@
 package ai.antigem.ui.dsh
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ContextDropdown
+import ai.antigem.ui.components.ContextMeter
+import ai.antigem.ui.components.ContextTokenRow
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import ai.antigem.ui.models.ModelPickerPanel
 import ai.antigem.ui.models.ModelResults
@@ -207,7 +210,7 @@ fun DshControlsStrip(backend: DshChatBackend) {
     val approvalMode by backend.approvalMode.collectAsState()
     val todos by backend.todos.collectAsState()
     val context by backend.contextInfo.collectAsState()
-    var contextSheet by remember { mutableStateOf(false) }
+    var contextOpen by remember(ai.antigem.ui.components.LocalChatKey.current) { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
     val modeName = if (plan) L.dsh.chatUi.plan else L.dsh.chatUi.code
     AgentControlMenu(
@@ -243,7 +246,7 @@ fun DshControlsStrip(backend: DshChatBackend) {
                 L.dsh.chatUi.context, Icons.Outlined.DataUsage,
                 if (share >= 0) "$share%" else tokens(used),
                 if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurfaceVariant
-            ) { contextSheet = true }
+            ) { contextOpen = true }
         }
         if (todos.isNotEmpty()) {
             val done = todos.count { it.second == "completed" }
@@ -263,9 +266,12 @@ fun DshControlsStrip(backend: DshChatBackend) {
         }
         Action(L.dsh.chatUi.browser, Icons.Outlined.Language) { browserDialog = true }
     }
-    if (contextSheet) {
+    ContextDropdown(contextOpen, { contextOpen = false }) {
         val streaming by backend.isStreaming.collectAsState()
-        DshContextDialog(context, canCompact = !streaming, onCompact = { backend.compact() }) { contextSheet = false }
+        DshContextDetails(context, canCompact = !streaming) {
+            contextOpen = false
+            backend.compact()
+        }
     }
     if (browserDialog) {
         DshBrowserDialog(backend, backend.currentConversation.value?.id) { browserDialog = false }
@@ -278,52 +284,41 @@ fun DshControlsStrip(backend: DshChatBackend) {
  * chat).
  */
 @Composable
-fun DshContextDialog(info: DshTranscript.ContextInfo, canCompact: Boolean, onCompact: () -> Unit, onDismiss: () -> Unit) {
+private fun DshContextDetails(info: DshTranscript.ContextInfo, canCompact: Boolean, onCompact: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
-            text = { Text(L.dsh.chatUi.compactConfirmText, fontSize = 13.sp) },
-            confirmButton = { TextButton(onClick = { onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compact) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.common.cancel) } }
-        )
-        return
-    }
-    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(L.claude.chatControls.contextWindow, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val used = info.tokens
-                if (used <= 0) {
-                    Text(if (info.compacted) L.dsh.chatUi.compactedSizeLater else L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
-                } else {
-                    if (info.window > 0) {
-                        val fraction = used.toDouble() / info.window
-                        Text(L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(tokens(used), tokens(info.window), (fraction * 100).toInt()), fontSize = 13.sp)
-                        ai.antigem.ui.claude.UsageBar(L.claude.chatControls.used, fraction, null)
-                    } else Text(L.dsh.chatUi.tokensTokens(tokens(used)), fontSize = 13.sp)
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    listOf(L.dsh.chatUi.newInput to info.input, L.dsh.chatUi.cacheRead to info.cacheRead,
-                        L.dsh.chatUi.cacheWrite to info.cacheWrite, L.dsh.chatUi.replyTokens to info.output)
-                        .filter { it.second > 0 }
-                        .forEach { (name, n) ->
-                            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(name, fontSize = 12.5.sp)
-                                Text(tokens(n), fontSize = 12.5.sp, color = muted)
-                            }
-                        }
-                    Text(L.dsh.chatUi.fromLastRequest, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                    Text(L.claude.chatControls.sendCompactToSummarizeTheConversation, fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.padding(top = 4.dp))
-                }
+    val used = info.tokens
+    if (used <= 0) {
+        Text(if (info.compacted) L.dsh.chatUi.compactedSizeLater else L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
+    } else {
+        if (info.window > 0) {
+            val fraction = used.toDouble() / info.window
+            ContextMeter(
+                L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(
+                    tokens(used), tokens(info.window), (fraction * 100).toInt()
+                ), fraction
+            )
+        } else Text(L.dsh.chatUi.tokensTokens(tokens(used)), fontSize = 13.sp)
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        listOf(
+            L.dsh.chatUi.newInput to info.input, L.dsh.chatUi.cacheRead to info.cacheRead,
+            L.dsh.chatUi.cacheWrite to info.cacheWrite, L.dsh.chatUi.replyTokens to info.output
+        ).filter { it.second > 0 }.forEach { (name, n) -> ContextTokenRow(name, tokens(n)) }
+        Text(L.dsh.chatUi.fromLastRequest, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(L.claude.chatControls.sendCompactToSummarizeTheConversation, fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (canCompact) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { confirm = true }) { Text(L.chat.agyChatControls.compactNow) }
             }
-        },
-        confirmButton = { if (canCompact && info.tokens > 0) TextButton(onClick = { confirm = true }) { Text(L.chat.agyChatControls.compactNow) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }
-    )
+            if (confirm) AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
+                text = { Text(L.dsh.chatUi.compactConfirmText, fontSize = 13.sp) },
+                confirmButton = { TextButton(onClick = { confirm = false; onCompact() }) { Text(L.chat.agyChatControls.compact) } },
+                dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.common.cancel) } }
+            )
+        }
+    }
 }
 
 /**

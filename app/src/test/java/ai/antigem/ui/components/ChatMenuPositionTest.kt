@@ -11,10 +11,10 @@ import org.junit.Test
 
 class ChatMenuPositionTest {
     @Test fun fullModelMenuFitsTheVisibleWindowAndTheAnchor() {
-        assertEquals(DpSize(360.dp, 600.dp), modelMenuSize(400.dp, 800.dp, 740.dp))
-        assertEquals(DpSize(360.dp, 270.dp), modelMenuSize(400.dp, 360.dp, 324.dp))
-        assertEquals(DpSize(480.dp, 225.dp), modelMenuSize(900.dp, 300.dp, 260.dp))
-        assertEquals(DpSize(480.dp, 164.dp), modelMenuSize(900.dp, 300.dp, 180.dp))
+        assertEquals(DpSize(360.dp, 600.dp), pickerMenuSize(400.dp, 800.dp, 740.dp))
+        assertEquals(DpSize(360.dp, 270.dp), pickerMenuSize(400.dp, 360.dp, 324.dp))
+        assertEquals(DpSize(480.dp, 225.dp), pickerMenuSize(900.dp, 300.dp, 260.dp))
+        assertEquals(DpSize(480.dp, 164.dp), pickerMenuSize(900.dp, 300.dp, 180.dp))
     }
 
     @Test fun moreOpensDownAndPermissionsOpenUpBesideALandscapeCutout() {

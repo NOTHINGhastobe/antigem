@@ -514,7 +514,7 @@ fun ChatScreen(
     // Antigravity: a /compact the user sent is running; the chat's context window reading (/context, its chip)
     val agyCompacting by viewModel.agyBackend.isCompacting.collectAsState()
     val agyContextUsage by viewModel.agyBackend.contextUsage.collectAsState()
-    var showAgyContext by remember { mutableStateOf(false) }
+    var showAgyContext by remember(currentConv?.id) { mutableStateOf(false) }
     val bridgeStatusMessage by viewModel.bridgeStatusMessage.collectAsState()
     val isServerOnline by viewModel.isServerOnline.collectAsState()
     val isReconnecting by viewModel.isReconnecting.collectAsState()
@@ -818,7 +818,7 @@ fun ChatScreen(
     val claudeModelsError by claudeBackend.modelsError.collectAsState()
     val claudeModelsRefreshing by claudeBackend.isRefreshingModels.collectAsState()
     var showClaudeUsage by remember { mutableStateOf(false) }
-    var showClaudeContext by remember { mutableStateOf(false) }
+    var showClaudeContext by remember(currentConv?.id) { mutableStateOf(false) }
     val claudeState by viewModel.claudeAccount.state.collectAsState()
     val claudeProviders by claudeBackend.providers.collectAsState()
     val claudeHasCustomModels = claudeProviders.any { it.models.isNotEmpty() }
@@ -1142,7 +1142,9 @@ fun ChatScreen(
             val text = inputState.text
             val index = text.lastIndexOf('/')
             val isCommand = index == 0 || (index > 0 && text[index - 1].isWhitespace())
-            if (isCommand && !text.subSequence(index, text.length).contains(' ')) {
+            if (isCommand && inputState.selection.collapsed && inputState.selection.end == text.length &&
+                text.subSequence(index, text.length).none { it.isWhitespace() }
+            ) {
                 SlashTrigger(index, text.subSequence(index + 1, text.length).toString(), text.subSequence(0, index).isBlank())
             } else null
         }
@@ -2140,7 +2142,7 @@ fun ChatScreen(
     // Define this outside the window providers. Otherwise their generated DEX constructors
     // capture the entire feed and composer in addition to settings and all the overlays.
     // Keep the editor in a single composition and its captures separate from the feed.
-    val chatSuggestions: @Composable BoxScope.() -> Unit = {
+    val chatSuggestions: @Composable BoxScope.(Modifier) -> Unit = { belowHeader ->
         if (!isReadOnlyChat) {
             // Floating Slash Commands & Skills Autocomplete Suggestions
             val mentionProjectPath = when {
@@ -2197,23 +2199,26 @@ fun ChatScreen(
                     slash?.nothingBefore == true && !isActivelyRunning && attachments.isEmpty() &&
                     !isUploadingAttachment && !isTranscribingAudio && !needsApiModel
             }
-            BackHandler(enabled = slashSuggestions.isNotEmpty() && !drawerState.isOpen && !showArtifactsDrawer) {
-                slashDismissed = true
-            }
+            val overlays = ai.antigem.ui.components.LocalChatOverlays.current
+            val slashVisible = slashSuggestions.isNotEmpty() && !drawerState.isOpen && !showArtifactsDrawer && !showSettingsDialog
+            BackHandler(enabled = slashVisible && overlays?.menu == null) { slashDismissed = true }
             androidx.compose.animation.AnimatedVisibility(
-                visible = slashSuggestions.isNotEmpty(),
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                visible = slashVisible,
+                enter = fadeIn(tween(130)) + scaleIn(tween(160), initialScale = .95f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)),
+                exit = fadeOut(tween(90)) + scaleOut(tween(110), targetScale = .95f,
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .windowInsetsPadding(chatDrawingInsets().only(WindowInsetsSides.Top))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 SlashCommandOverlay(
                     items = slashSuggestions,
                     query = slashQuery,
                     runsOnTap = slashRunsOnTap,
+                    onDismiss = { slashDismissed = true },
                     onPick = pick@{ item ->
-                        if (slashIndex < 0 || slash != slashTrigger || item !in slashSuggestions) return@pick
+                        if (!slashVisible || slashDismissed || overlays?.menu != null || slashIndex < 0 || slash != slashTrigger || item !in slashSuggestions) return@pick
                         val before = inputState.text.substring(0, slashIndex)
                         val appCmd = if (isClaudeChat && item.type == "app") viewModel.claudeBackend.appCommand(item.command) else null
                         val codexCmd = if (isCodexChat && item.type == "app") viewModel.codexBackend.appCommand(item.command) else null
@@ -2232,11 +2237,9 @@ fun ChatScreen(
                                 keyboardController?.hide()
                                 ai.antigem.ui.dsh.runDshAppCommand(item.command, openChatModelSelector)
                             }
-                            agyContext -> {
+                            agyContext || appCmd == ai.antigem.data.agent.claude.ClaudeAppCommand.Context -> {
                                 inputState.setTextAndPlaceCursorAtEnd(before)
-                                focusManager.clearFocus(force = true)
-                                keyboardController?.hide()
-                                showAgyContext = true
+                                if (agyContext) showAgyContext = true else showClaudeContext = true
                             }
                             codexCmd != null -> {
                                 inputState.setTextAndPlaceCursorAtEnd(before)
@@ -2300,6 +2303,7 @@ fun ChatScreen(
                 exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .then(belowHeader)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Surface(
@@ -2601,6 +2605,7 @@ fun ChatScreen(
                 ai.antigem.ui.claude.ClaudeControlsStrip(
                     viewModel.claudeBackend,
                     account = viewModel.claudeAccount,
+                    onOpenContext = { showClaudeContext = true },
                     subagents = chatSubagents,
                     // like a conversation:// link: Back returns to this chat
                     onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
@@ -2628,7 +2633,7 @@ fun ChatScreen(
                         requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
                         showSettingsDialog = true
                     },
-                    onCompact = agyCompact
+                    onOpenContext = { showAgyContext = true }
                 )
             }
         }
@@ -3937,11 +3942,10 @@ fun ChatScreen(
     if (showClaudeUsage) {
         ai.antigem.ui.claude.ClaudeUsageDialog(viewModel.claudeAccount, viewModel.claudeBackend) { showClaudeUsage = false }
     }
-    if (showAgyContext) {
-        AgyContextDialog(agyContextUsage?.usage, currentModel.contextLimit, agyCompact) { showAgyContext = false }
-    }
-    if (showClaudeContext) {
-        ai.antigem.ui.claude.ClaudeContextDialog(viewModel.claudeBackend) { showClaudeContext = false }
+    if (isAgyChat) {
+        AgyContextDropdown(showAgyContext, agyContextUsage?.usage, currentModel.contextLimit, agyCompact) { showAgyContext = false }
+    } else if (isClaudeChat) {
+        ai.antigem.ui.claude.ClaudeContextDropdown(showClaudeContext, viewModel.claudeBackend) { showClaudeContext = false }
     }
 
     if (showAccountsDialog) {

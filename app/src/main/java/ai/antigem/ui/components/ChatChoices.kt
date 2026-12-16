@@ -32,6 +32,7 @@ private fun canFitChoices(): () -> Boolean {
 }
 
 internal class ComposerChoices(val model: ChatAnchor, val attach: ChatAnchor, val controls: ChatAnchor) {
+    val prompts = ai.antigem.ui.chat.PromptNav()
     var controlsOpen by mutableStateOf(false)
     var controlsButton by mutableStateOf<ControlsButtonState?>(null)
     var attachOpen by mutableStateOf(false)

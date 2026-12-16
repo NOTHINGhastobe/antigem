@@ -59,7 +59,7 @@ internal fun BoxScope.ChatJumpButton(
     // With the jump hidden this zero-height box sits at the composer's top.
     val shown = transition.currentState || transition.targetState
     val side = if (config.position == JumpButtonPosition.CENTER) 0.dp else config.sideOffsetDp.dp
-    val gap = if (PromptNav.arrowsOn) 60.dp else config.bottomOffsetDp.dp
+    val gap = if (ai.antigem.ui.components.LocalComposerChoices.current?.prompts?.arrowsOn == true) 60.dp else config.bottomOffsetDp.dp
     Box(
         Modifier.align(alignment)
             .onGloballyPositioned { if (!expanded) onBottomAreaTopChanged(it.localToRoot(Offset.Zero).y) }

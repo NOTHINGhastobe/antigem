@@ -4,7 +4,6 @@ package ai.antigem.ui.components
 
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
-import ai.antigem.ui.chat.PromptNav
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -49,7 +48,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 internal data class ControlsButtonState(val agent: AgentKind, val indicator: Color?, val status: String?)
 
 @Composable
-private fun Sliders(state: ControlsButtonState, modifier: Modifier = Modifier) {
+internal fun Sliders(state: ControlsButtonState, modifier: Modifier = Modifier) {
     Box(modifier.size(24.dp)) {
         Icon(
             rememberSymbolPainter(MiuixIcons.Symbol.Tune), null, Modifier.fillMaxSize(),
@@ -154,15 +153,15 @@ internal fun AgentControlMenu(
         }
         ChatMenuDivider()
         menu.content()
-        if (page == null && PromptNav.available) {
+        if (page == null && choices.prompts.available) {
             ChatMenuDivider()
             menu.Action(
                 L.chat.promptNav.prompts, Icons.Filled.FormatListNumbered,
                 onLongClickLabel = L.chat.promptNav.showArrows,
                 onLongClick = {
-                    PromptNav.arrowsOn = true
+                    choices.prompts.arrowsOn = true
                 }
-            ) { PromptNav.listOpen = true }
+            ) { choices.prompts.openList(fromCounter = false) }
         }
     }
 }

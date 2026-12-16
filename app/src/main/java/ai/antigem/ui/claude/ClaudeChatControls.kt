@@ -1,6 +1,9 @@
 package ai.antigem.ui.claude
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ContextDropdown
+import ai.antigem.ui.components.ContextMeter
+import ai.antigem.ui.components.ContextTokenRow
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import ai.antigem.ui.models.ModelPickerPanel
 import ai.antigem.ui.models.ModelResults
@@ -117,6 +120,7 @@ private fun compactTokens(n: Long): String = when {
 fun ClaudeControlsStrip(
     backend: ClaudeChatBackend,
     account: ClaudeAccountManager,
+    onOpenContext: () -> Unit,
     /** Subagents this chat started (and theirs), newest first: the agents chip, shown once there is one. */
     subagents: List<ai.antigem.domain.model.Conversation> = emptyList(),
     /** Opens a subagent's chat (Back returns here). */
@@ -140,7 +144,6 @@ fun ClaudeControlsStrip(
     // a custom provider's model has none of Claude's model options
     val custom = ClaudeChatBackend.providerOf(selectedModel).isNotEmpty()
     val info = if (custom) null else modelInfos.find { it.value == selectedModel } ?: modelInfos.firstOrNull()
-    var showContext by remember { mutableStateOf(false) }
     var showCache by remember { mutableStateOf(false) }
 
     // re-evaluate the cache timer every 30 s
@@ -208,7 +211,7 @@ fun ClaudeControlsStrip(
         context?.let { ctx ->
             val pct = ctx.percentage
             Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${pct.toInt()}%", usageColor(pct / 100.0)) {
-                showContext = true
+                onOpenContext()
             }
         }
         val planUsage by account.usage.collectAsState()
@@ -225,7 +228,6 @@ fun ClaudeControlsStrip(
         }
     }
 
-    if (showContext) ClaudeContextDialog(backend) { showContext = false }
 
     if (showCache) {
         val c = cache
@@ -492,39 +494,27 @@ fun ClaudeModelPicker(
 
 /** Context window usage of the open chat (the `/context` command). */
 @Composable
-fun ClaudeContextDialog(backend: ClaudeChatBackend, onDismiss: () -> Unit) {
-    val ctx by backend.contextUsage.collectAsState()
-    LaunchedEffect(Unit) { backend.refreshContextUsage() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(L.claude.chatControls.contextWindow, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val c = ctx
-                if (c == null) {
-                    Text(L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
-                } else {
-                    Text(L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(compactTokens(c.totalTokens), compactTokens(c.maxTokens), c.percentage.toInt()), fontSize = 13.sp)
-                    UsageBar(L.claude.chatControls.used, c.percentage / 100.0, null)
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    c.categories.forEach { cat ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(cat.name, fontSize = 12.5.sp)
-                            Text(compactTokens(cat.tokens), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        }
-                    }
-                    Text(
-                        L.claude.chatControls.sendCompactToSummarizeTheConversation,
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
+fun ClaudeContextDropdown(expanded: Boolean, backend: ClaudeChatBackend, onDismiss: () -> Unit) {
+    ContextDropdown(expanded, onDismiss, onRefresh = { backend.refreshContextUsage() }) {
+        val ctx by backend.contextUsage.collectAsState()
+        LaunchedEffect(backend) { backend.refreshContextUsage() }
+        val c = ctx
+        if (c == null) {
+            Text(L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
+        } else {
+            ContextMeter(
+                L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(
+                    compactTokens(c.totalTokens), compactTokens(c.maxTokens), c.percentage.toInt()
+                ), c.percentage / 100.0
+            )
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            c.categories.forEach { category ->
+                ContextTokenRow(category.name, compactTokens(category.tokens))
             }
-        },
-        confirmButton = { TextButton(onClick = { backend.refreshContextUsage() }) { Text(L.common.refresh) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }
-    )
+            Text(L.claude.chatControls.sendCompactToSummarizeTheConversation, fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
 }
 
 /** Plan limits and this chat's cost (the `/usage` command). */

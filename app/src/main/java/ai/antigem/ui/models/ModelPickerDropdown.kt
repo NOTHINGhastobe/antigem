@@ -7,6 +7,7 @@ import ai.antigem.i18n.L
 import ai.antigem.theme.ChatType
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.ChatDropdownMenu
+import ai.antigem.ui.components.ChatMenuKind
 import ai.antigem.ui.components.LocalComposerChoices
 import ai.antigem.ui.components.LocalMenuEntry
 import ai.antigem.ui.components.LocalTalkBackOn
@@ -51,7 +52,7 @@ internal fun ModelPickerDropdown(
         anchor = choices.model,
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modelPicker = true,
+        kind = ChatMenuKind.Models,
         maxHeight = modelPickerHeightCap(modelCount),
         horizontalAlignment = Alignment.CenterHorizontally,
         visual = {

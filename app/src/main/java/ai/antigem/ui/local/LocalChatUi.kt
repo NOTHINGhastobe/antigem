@@ -1,6 +1,8 @@
 package ai.antigem.ui.local
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ContextDropdown
+import ai.antigem.ui.components.ContextMeter
 import ai.antigem.ui.models.ModelPickerPanel
 import ai.antigem.ui.models.ModelResults
 import androidx.compose.foundation.lazy.items
@@ -107,7 +109,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     val messages by backend.messages.collectAsState()
     val model = status?.models?.firstOrNull { it.id == selected && it.installed }
     val ctx = model?.context ?: 0
-    var contextSheet by remember { mutableStateOf(false) }
+    var contextOpen by remember(ai.antigem.ui.components.LocalChatKey.current) { mutableStateOf(false) }
     var settingsSheet by remember { mutableStateOf(false) }
     var confirmCompact by remember { mutableStateOf(false) }
 
@@ -128,7 +130,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
                 L.local.chatUi.context, Icons.Outlined.DataUsage,
                 "${short(used)} / ${short(ctx)} · ${(fraction * 100).toInt()}%",
                 levelColor(fraction, settings.compactAtPercent / 100f)
-            ) { contextSheet = true }
+            ) { contextOpen = true }
         }
         if (messages.size > 1) {
             Action(L.local.chatUi.compact, Icons.Outlined.Compress, enabled = !streaming) { confirmCompact = true }
@@ -136,34 +138,24 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
         Action(L.local.chatUi.settings, Icons.Outlined.Tune) { settingsSheet = true }
     }
 
-    if (contextSheet) {
-        ClaudePickerSheet(L.local.chatUi.context, L.local.chatUi.howMuchOfTheModelsMemory, { contextSheet = false }, agent = AgentKind.LOCAL) {
-            val f = if (ctx > 0) (used.toFloat() / ctx).coerceIn(0f, 1f) else 0f
-            Text(
-                L.local.chatUi.thisChatHoldsAboutValueOf("%,d".format(used), "%,d".format(ctx), (f * 100).toInt()),
-                fontSize = 13.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().height(6.dp), color = levelColor(f, settings.compactAtPercent / 100f))
-            Spacer(Modifier.height(8.dp))
-            Note(
-                if (settings.autoCompact) L.local.chatUi.whenItReachesCompactatpercentOlder(settings.compactAtPercent)
-                else L.local.chatUi.autoCompactIsOffWhenThe
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = { contextSheet = false; confirmCompact = true },
-                enabled = !streaming && messages.size > 1,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LocalAccent)
-            ) {
-                androidx.compose.material3.Icon(Icons.Outlined.Compress, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(L.local.chatUi.compactNow)
-            }
-            if (model != null) {
-                Spacer(Modifier.height(14.dp))
-                ContextSizePicker(model) { backend.setContextSize(it) }
-            }
+    ContextDropdown(contextOpen, { contextOpen = false }) {
+        ContextMeter(
+            L.local.chatUi.thisChatHoldsAboutValueOf("%,d".format(used), "%,d".format(ctx), (fraction * 100).toInt()),
+            fraction.toDouble()
+        )
+        Note(
+            if (settings.autoCompact) L.local.chatUi.whenItReachesCompactatpercentOlder(settings.compactAtPercent)
+            else L.local.chatUi.autoCompactIsOffWhenThe
+        )
+        if (model != null) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            ContextSizePicker(model) { backend.setContextSize(it) }
         }
+        TextButton(
+            onClick = { contextOpen = false; confirmCompact = true },
+            enabled = !streaming && messages.size > 1,
+            modifier = Modifier.align(Alignment.End)
+        ) { Text(L.local.chatUi.compactNow) }
     }
     if (settingsSheet) {
         ClaudePickerSheet(L.local.chatUi.chatSettings, L.local.chatUi.howTheOnDeviceModelAnswers, { settingsSheet = false }, agent = AgentKind.LOCAL) {

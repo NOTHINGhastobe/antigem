@@ -45,6 +45,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -677,6 +679,10 @@ fun ChatInputBar(
     }
     LaunchedEffect(isRecordingAudio) { if (isRecordingAudio && expanded) onExpandedChange(false) }
 
+    val overlays = LocalChatOverlays.current
+    DisposableEffect(overlays) {
+        onDispose { overlays?.inputHeightPx = 0 }
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // Share one bounded area for notices, pending decisions, files and both kinds
         // of queue. The field and its action row never scroll away with this column.
@@ -684,7 +690,20 @@ fun ChatInputBar(
         val accessoryLimit = minOf(maxHeight * .60f, (maxHeight - editorReserve).coerceAtLeast(0.dp))
         val accessoryScroll = key(cascadeId) { rememberScrollState() }
         Column(Modifier.fillMaxWidth().then(if (expanded) Modifier.fillMaxHeight() else Modifier)) {
-            Column(Modifier.fillMaxWidth().heightIn(max = accessoryLimit).verticalScroll(accessoryScroll)) {
+            // Keep the footer measured so opening / never moves the feed or the
+            // editor. Covered controls (including the agent picker) cannot be tapped.
+            val accessoriesVisible = overlays?.dismissSlash == null
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = accessoryLimit)
+                    .hiddenWhileOffscreen(accessoriesVisible)
+                    .layout { measurable, constraints ->
+                        val child = measurable.measure(constraints)
+                        layout(child.width, child.height) {
+                            if (accessoriesVisible) child.place(0, 0)
+                        }
+                    }
+                    .verticalScroll(accessoryScroll)
+            ) {
                 accessories()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                     if (isTranscribingAudio) {
@@ -724,6 +743,7 @@ fun ChatInputBar(
             val gap = if (appQueue != null || queuedMessages.isNotEmpty() || attachments.isNotEmpty()) 8.dp else 14.dp
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = expanded)
+                    .onSizeChanged { overlays?.inputHeightPx = it.height }
                     .padding(start = 14.dp, end = 14.dp, top = gap, bottom = 10.dp)
                     .composerPanel(voice, cancelling)
                     .padding(horizontal = 10.dp, vertical = 8.dp)

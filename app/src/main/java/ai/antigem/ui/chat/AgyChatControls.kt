@@ -1,22 +1,16 @@
 package ai.antigem.ui.chat
 
 import ai.antigem.ui.components.AgentControlMenu
+import ai.antigem.ui.components.ContextDropdown
+import ai.antigem.ui.components.ContextMeter
+import ai.antigem.ui.components.ContextTokenRow
+import ai.antigem.ui.components.LocalComposerChoices
 import ai.antigem.domain.model.AgyQuotaGroups
 import ai.antigem.domain.model.QuotaAgent
 import ai.antigem.ui.models.QuotaControls
 import ai.antigem.ui.models.QuotaModel
 import ai.antigem.ui.models.groupModelsByBaseName
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.DataUsage
@@ -28,7 +22,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +45,6 @@ import ai.antigem.domain.model.AiModel
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.QuotaGreen
-import ai.antigem.ui.claude.UsageBar
 import ai.antigem.ui.claude.usageColor
 import ai.antigem.ui.components.AgyAccent
 import exa.language_server_pb.ContextWindowUsage
@@ -127,7 +118,7 @@ private fun tokens(n: Int): String = when {
  *
  * [isCloud]: a cloud chat runs in Google's cloud, where the hub's command presets don't apply (no preset chip).
  * [hubOnline]: the hub answers; the presets are read once it does.
- * [onCompact]: sends `/compact` (null when the hub has no such command or the chat is busy).
+ * [onOpenContext] opens the same breakdown as the chat’s /context command.
  */
 @Composable
 fun AgyControlsStrip(
@@ -135,7 +126,7 @@ fun AgyControlsStrip(
     isCloud: Boolean,
     hubOnline: Boolean,
     onOpenPermissionSettings: () -> Unit,
-    onCompact: (() -> Unit)?
+    onOpenContext: () -> Unit
 ) {
     val security by viewModel.globalSecuritySettings.collectAsState()
     val models by viewModel.enabledModels.collectAsState()
@@ -152,7 +143,6 @@ fun AgyControlsStrip(
             kotlinx.coroutines.delay(10_000)
         }
     }
-    var contextDialog by remember { mutableStateOf(false) }
     var browserDialog by remember { mutableStateOf(false) }
 
     val model = models.firstOrNull { it.id == selectedId }
@@ -179,7 +169,7 @@ fun AgyControlsStrip(
     ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { viewModel.requestSettingsSection("AGY_CLI") }
     // Browser chip: agy's own web page for local chats (a cloud chat runs in Google's cloud)
     val browserChip = !isCloud
-    if (preset == null && (model == null || levels.size < 2) && usage == null && groups.isEmpty() && !browserChip && !PromptNav.available) return
+    if (preset == null && (model == null || levels.size < 2) && usage == null && groups.isEmpty() && !browserChip && LocalComposerChoices.current?.prompts?.available != true) return
 
     AgentControlMenu(
         AgentKind.AGY,
@@ -213,13 +203,12 @@ fun AgyControlsStrip(
         usage?.let { u ->
             val fraction = u.estimated_tokens_used.toDouble() / maxTokens
             Action(L.local.chatUi.context, Icons.Outlined.DataUsage, "${(fraction * 100).toInt()}%", usageColor(fraction)) {
-                contextDialog = true
+                onOpenContext()
             }
         }
         if (browserChip) Action(L.chat.agyChatControls.browser, Icons.Outlined.Language) { browserDialog = true }
     }
 
-    if (contextDialog) AgyContextDialog(usage, maxTokens, onCompact) { contextDialog = false }
 
     if (browserDialog) {
         // a chat the hub knows (one with messages) opens at /c/<id>; a new one at the web page's home
@@ -235,75 +224,52 @@ fun AgyControlsStrip(
  * (an accidental tap would summarize the chat).
  */
 @Composable
-fun AgyContextDialog(usage: ContextWindowUsage?, modelLimit: Int, onCompact: (() -> Unit)?, onDismiss: () -> Unit) {
-    var confirmCompact by remember { mutableStateOf(false) }
-    if (confirmCompact && onCompact != null) {
-        AlertDialog(
-            onDismissRequest = { confirmCompact = false },
-            title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
-            text = { Text(L.chat.agyChatControls.antigravitySummarizesTheConversationSo, fontSize = 13.sp) },
-            confirmButton = { TextButton(onClick = { onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compact) } },
-            dismissButton = { TextButton(onClick = { confirmCompact = false }) { Text(L.common.cancel) } }
-        )
-        return
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(L.claude.chatControls.contextWindow, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (usage == null || usage.max_context_tokens <= 0) {
-                    Text(L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
-                } else {
-                    val max = modelLimit.takeIf { it > 0 } ?: usage.max_context_tokens
-                    val fraction = usage.estimated_tokens_used.toDouble() / max
-                    Text(
-                        L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(tokens(usage.estimated_tokens_used), tokens(max), (fraction * 100).toInt()),
-                        fontSize = 13.sp
-                    )
-                    UsageBar(L.claude.chatControls.used, fraction, null)
-                    if (usage.estimated_after_compaction) {
-                        Text(
-                            L.chat.agyChatControls.estimatedAfterTheLastCompactionExact,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                        )
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    usage.token_groups.filter { it.num_tokens > 0 }.sortedByDescending { it.num_tokens }.forEach { g ->
-                        TokenRow(g.name, g.num_tokens, nested = false)
-                        g.children.filter { it.num_tokens > 0 }.sortedByDescending { it.num_tokens }.forEach { c ->
-                            TokenRow(c.name, c.num_tokens, nested = true)
-                        }
-                    }
-                    if (onCompact != null) {
-                        Text(
-                            L.claude.chatControls.sendCompactToSummarizeTheConversation,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
+fun AgyContextDropdown(
+    expanded: Boolean,
+    usage: ContextWindowUsage?,
+    modelLimit: Int,
+    onCompact: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    ContextDropdown(expanded, onDismiss) {
+        var confirm by remember { mutableStateOf(false) }
+        val limit = modelLimit.takeIf { it > 0 } ?: usage?.max_context_tokens ?: 0
+        if (usage == null || limit <= 0) {
+            Text(L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
+        } else {
+            val fraction = usage.estimated_tokens_used.toDouble() / limit
+            ContextMeter(
+                L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(
+                    tokens(usage.estimated_tokens_used), tokens(limit), (fraction * 100).toInt()
+                ), fraction
+            )
+            if (usage.estimated_after_compaction) {
+                Text(L.chat.agyChatControls.estimatedAfterTheLastCompactionExact,
+                    fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            usage.token_groups.filter { it.num_tokens > 0 }.sortedByDescending { it.num_tokens }.forEach { group ->
+                ContextTokenRow(group.name, tokens(group.num_tokens))
+                group.children.filter { it.num_tokens > 0 }.sortedByDescending { it.num_tokens }.forEach { child ->
+                    ContextTokenRow(child.name, tokens(child.num_tokens), nested = true)
                 }
             }
-        },
-        confirmButton = {
-            if (onCompact != null && usage != null) {
-                TextButton(onClick = { confirmCompact = true }) { Text(L.chat.agyChatControls.compactNow) }
+            if (onCompact != null) {
+                Text(L.claude.chatControls.sendCompactToSummarizeTheConversation,
+                    fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { confirm = true }, modifier = Modifier.align(Alignment.End)) {
+                    Text(L.chat.agyChatControls.compactNow)
+                }
+                if (expanded && confirm) AlertDialog(
+                    onDismissRequest = { confirm = false },
+                    title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
+                    text = { Text(L.chat.agyChatControls.antigravitySummarizesTheConversationSo, fontSize = 13.sp) },
+                    confirmButton = {
+                        TextButton(onClick = { confirm = false; onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compact) }
+                    },
+                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.common.cancel) } }
+                )
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }
-    )
-}
-
-/** One part of the context and its tokens; TalkBack reads the row as one item. */
-@Composable
-private fun TokenRow(name: String, count: Int, nested: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = if (nested) 12.dp else 0.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(name, fontSize = if (nested) 12.sp else 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (nested) 0.75f else 1f))
-        Text(tokens(count), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        }
     }
 }
