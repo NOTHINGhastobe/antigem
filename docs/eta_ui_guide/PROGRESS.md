@@ -16,6 +16,8 @@
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented | 8.2 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 
+[Alpha onboarding](#2026-12-16--alpha-onboarding) is a separate change while Settings is paused before 8.3. Source changes only, awaiting authorized verification.
+
 ## Phase log
 
 Append a dated entry for each phase and retest. Keep earlier results. Update the table and next action whenever work pauses or the status changes.
@@ -817,6 +819,42 @@ Source change only. No verification commands. On a future authorized phone run, 
 At the user’s request, `SettingsHome.kt` opts out of the tinted icon backgrounds for its four groups. `SettingsRows.kt` and `SettingsCards.kt` keep the 32 dp slot and 20 dp colored symbol. Compared the unboxed marks in Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt) with its grouped Settings cards. Nested lists retain the tinted tiles.
 
 No verification commands. Phone comparison pending in light and dark modes.
+
+### 2026-12-16 · Alpha onboarding
+
+The user paused Settings before 8.3 to refresh first launch. Welcome, the five numbered steps, the optional server or PC branch and the final summary keep the existing setup state, callbacks and completion rules. No Settings destination or preference was added.
+
+- **Visuals.** `OnboardingHost.kt`, `SetupFrame.kt` and `SetupKit.kt` add a themed background, a compact progress row, glass controls and a floating action area. Only the scrolling body supplies the action backdrop. Use the existing effects and window capability gates, a solid fallback, and inline actions on short screens. Shared Linux and safety components also appear in their standalone flows.
+- **First launch.** `SetupArtwork.kt` and `OnboardingSteps.kt` use the launcher prism, agent marks and two miniature chat illustrations. The resolved system mode stays active until a card is tapped. Light and Dark use the existing mode setter. The final summary shows the resolved mode. Advanced theme controls stay in Settings. Gemmy and the standalone Terminal icon remain independent choices.
+- **Other pages.** Updated `LanguagePicker.kt`, `LinuxSetup.kt`, `SecurityReviewDialog.kt` and English strings in `en.json`. Reused the existing rows in `AppPermissionsDialog.kt` and `AgentsSetupUi.kt` with optional panel styling. The quiz retains its shuffled questions, pass requirement and explicit skip confirmation.
+- **Reference.** Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3, in `app/AgentAppShell.kt`, `components/TopBarBackdrop.kt`, `components/AgentModelPicker.kt`, `components/GlassBackdrop.kt`, `components/chat/AgentChatBody.kt`, `components/chat/AgentChatInputBar.kt` and `screens/settings/AppearanceSettingsScreen.kt`. Adapted Eta’s separate page capture, thin glass material, paired radio cards, 26 dp outer corners, 6 dp inset and 180 ms selection tint. AntiGem draws its own sky, conversation, composer and selection check.
+- **Status.** No verification commands, build, tests, emulator or phone run. Awaiting user feedback.
+
+**Phone checklist when authorized**
+
+1. Open first launch in both modes. Try the language sheet and keyboard, large text, RTL and landscape. Check that the final item clears the actions with effects on and off.
+2. Return from Android permission prompts, try local, skip and remote setup, and change agent selections. Check Back and resume after closing partway through.
+3. Leave System untouched, then separately choose Light and Dark. Check the preview, final summary, restart and Settings. Toggle Gemmy and Terminal independently.
+4. Check the quiz, retake, confirmed skip and final launch. Verify remote choices still lead to the appropriate Settings page. Compare standalone Linux and security review screens.
+
+**Next action.** Keep 8.3 paused. The earlier 8.2 checks remain open.
+
+### 2026-12-16 · Alpha onboarding · Language controls
+
+The user reported that the Welcome language control and bottom sheet lacked visible glass. The original button had no page source, and an opaque sheet covered the scene behind the list.
+
+- `SetupFrame.kt` and `OnboardingSteps.kt` place the globe, current language and chevron over the scrolling Welcome body. `OnboardingHost.kt` records the finished page while the language overlay is showing, including the exit animation. The scrim and sheet stay outside that source.
+- `LanguageGlass.kt` uses AntiGem’s thin glass material for the button and floating sheet, with a directional highlight, a solid fallback, a draggable header and Close. `LanguagePicker.kt` keeps one search field in the list and shows native names first, with language codes, selected state, translation progress and download actions. The English download hint is in `en.json`.
+- Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components), GPLv3, in `AgentModelPicker.kt`, `GlassBackdrop.kt` and `chat/MessageSourcesSheet.kt`. Adapted its distinct page and overlay samples and grouped rows for AntiGem’s in-window picker.
+- Source changes only. No verification commands. When authorized, scroll behind the button, compare both modes and effects off, then try search with the keyboard open, download, retry, RTL, Back, Close and drag dismissal. Check that the selected language updates and the Welcome scroll position survives. Awaiting feedback. Settings 8.3 remains paused.
+
+### 2026-12-16 · Alpha onboarding · Glass actions and original logo
+
+At the user’s request, restored the single 104 dp AntiGem launcher icon, its gentle 6 dp float and breathing glow in `SetupArtwork.kt`. Removed the orbit, surrounding agent marks and step-count caption from Welcome in `OnboardingSteps.kt` and `en.json`. The numbered progress indicator remains on the actual steps.
+
+- `SetupFrame.kt` and `SetupKit.kt` give each floating action its own glass backing over the shared scroll capture. Primary actions have a stronger tint. Inline controls draw the tint, rim and highlight without sampling their own layer. The solid fallback keeps the same geometry. Applied the shared styling to language, permission, installer, Terminal shortcut and safety actions. The optional Allow button slot in `AppPermissionsDialog.kt` keeps the standalone permission prompt independent.
+- Compared the capsule, press interaction and glass icon controls in Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components), GPLv3, in `AgentModelPicker.kt`, `TopBarButtons.kt` and `chat/AgentChatInputBar.kt`. The tinted actions and launcher animation are AntiGem adaptations.
+- Source only. No verification commands. When authorized, compare the logo, Get Started, paired installer actions and disabled quiz controls in both themes, with effects off and on. Check long labels, reduced motion and the inline layout in landscape. Awaiting user feedback. Settings 8.3 remains paused.
 
 ### Entry template
 

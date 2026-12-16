@@ -127,7 +127,13 @@ private fun unavailable(agent: AgentKind): Unavailable? {
  * agents run) can't run yet is greyed out: tapping it says why (one already on can still be turned off).
  */
 @Composable
-fun AgentSelector(selected: Set<AgentKind>, onSelect: (Set<AgentKind>) -> Unit, modifier: Modifier = Modifier, allowEmpty: Boolean = false) {
+fun AgentSelector(
+    selected: Set<AgentKind>,
+    onSelect: (Set<AgentKind>) -> Unit,
+    modifier: Modifier = Modifier,
+    allowEmpty: Boolean = false,
+    panel: (@Composable () -> Modifier)? = null
+) {
     var explain by remember { mutableStateOf<Pair<String, Unavailable>?>(null) }
     explain?.let { (title, why) ->
         AlertDialog(
@@ -158,10 +164,18 @@ fun AgentSelector(selected: Set<AgentKind>, onSelect: (Set<AgentKind>) -> Unit, 
                         if (allowEmpty || next.isNotEmpty()) onSelect(next)
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
-                color = if (isOn) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
-                border = BorderStroke(if (isOn) 1.5.dp else 1.dp, if (isOn) accent.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                modifier = target.fillMaxWidth().semantics {
+                shape = RoundedCornerShape(if (panel == null) 16.dp else 22.dp),
+                color = when {
+                    isOn -> accent.copy(alpha = .08f)
+                    panel != null -> Color.Transparent
+                    else -> MaterialTheme.colorScheme.surface
+                },
+                border = when {
+                    isOn -> BorderStroke(1.5.dp, accent.copy(alpha = .8f))
+                    panel != null -> null
+                    else -> BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .12f))
+                },
+                modifier = target.fillMaxWidth().then(panel?.invoke() ?: Modifier).semantics {
                     this.role = Role.Checkbox
                     toggleableState = ToggleableState(isOn)
                 }
