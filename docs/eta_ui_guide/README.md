@@ -1,6 +1,6 @@
-# Bringing Eta’s design to AntiGem chat
+# Bringing Eta’s design to AntiGem chat and Settings
 
-**Implementation plan · Android · first pass**
+**Implementation plan · Android · [Chat and history](#work-in-this-order) · [Settings redesign](08-settings.md)**
 
 Open the same conversation on the same phone in both apps. At default text size, the answer should wrap at the same words. As you scroll, the same amount of text should soften behind the header. Tap a control and the choices should grow out of it. You should still be able to pick an AntiGem project, review a diff and stop an agent without relearning the app.
 
@@ -21,7 +21,7 @@ AntiGem baseline `b57fddc7`. The [previous design guide](../ui_design.md) descri
 
 **Theme decision.** Deprecate the entire old theme system. Eta is the only long-term appearance system. During development, keep the two existing defaults as private fallbacks for screens still using the old APIs. Keep Settings and its theme links operational throughout the [handoff](01-appearance.md). Retire the fallbacks once the last consumer has migrated. Wallpaper is out of the new design.
 
-**Boundary.** Only the appearance controls and compatibility work required here are in scope. Defer redesigning Settings, the browser, file manager, editor, terminal and other destinations. Preserve links to them. Keep AntiGem’s agents, storage, permissions and rendering engines. Apply chat styling to shared components in their chat context without changing unrelated callers.
+**Boundary.** Phases 0–7 cover chat, history and their appearance controls. [Phase 8](08-settings.md) extends the design to Settings, its nested pages, editors, setup flows and dialogs. [8.0A](08-settings/architecture.md) requires refactoring throughout that migration. [8.0B](08-settings/navigation.md) covers navigation in both windows, including standalone pages and their Back handlers. Keep AntiGem’s agents, storage, permissions and rendering engines. Scope shared styling changes to the intended callers.
 
 **Release boundary.** These phases are internal milestones. Finishing the chat pass does not trigger a public release. Wait for the remaining app surfaces and final theme cleanup.
 
@@ -60,6 +60,7 @@ Each phase ends with a check. Keep the previous rendering path available during 
 | [5 · Composer and footer](05-composer.md) | Taller glass input, conditional controls and pickers | Drafts, uploads, queue and stop work at every editor height |
 | [6 · Sidebar](06-sidebar.md) | Sliding history, search, filters and row actions | Every session and shortcut remains reachable |
 | [7 · Verification](07-verification.md) | Side-by-side review and performance checks | Visual, behavioral and fallback cases pass on physical devices |
+| [8 · Settings redesign](08-settings.md) | Feature refactoring, caller history, shared glass header, reorganized tasks, search, live previews and guided setup | Legacy code is accounted for, destinations remain reachable and the navigation, accessibility and performance cases have device evidence |
 
 ## Phase 0 — Capture the baseline
 

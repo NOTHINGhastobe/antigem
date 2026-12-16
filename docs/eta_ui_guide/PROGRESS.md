@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Retest the restored Settings fade and synchronized sidebar motion.** See the last checklist and [earlier physical results](07-verification.md#results--2026-12-16). The neutral Play check and Phase 7 remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next Settings work — [Phase 8.0 · Route inventory and baseline](08-settings/foundation.md#80--keep-the-route-contract).** Follow with [8.0A · Refactoring](08-settings/architecture.md) and [8.0B · Navigation and Back](08-settings/navigation.md) before the shell. Implementation has not started. Treat the existing Phase 6 fade as the comparison baseline for the requested opaque Eta motion. Earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,6 +14,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
+| [8 · Settings redesign](08-settings.md) | Planned · 8.0–8.12 | N/A for planning. Android work and device acceptance pending |
 
 ## Phase log
 
@@ -586,6 +587,23 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 2. Press Back during entry, then try Done from a subpage. The drawer should return smoothly with the same filters and scroll position. Check that Settings search still works.
 
 **User result** — Awaiting feedback.
+
+### 2026-12-16 · Phase 8 Settings redesign plan
+
+- **Request.** Reorganize Settings throughout, match Eta’s collapsing glass header and page pushes, open search from a trailing icon, show immediate rows, unify components and make installation progress, output and recovery clear. This supersedes the earlier staged row concept. The Phase 6 fade remains in the app until the new shell is implemented.
+- **Plan.** [Overview and order](08-settings.md), [8.0–8.2 shell, search and navigation](08-settings/foundation.md), [8.3–8.4 personal settings](08-settings/personal.md), [8.5 guided setup and device tools](08-settings/setup.md), [8.6–8.7 runtime and terminal](08-settings/runtime.md), [8.8–8.9 agents and extensions](08-settings/agents.md), [8.10 Jarvis and Teams](08-settings/assistants.md), [8.11 data and support](08-settings/system.md) and [8.12 coverage and acceptance](08-settings/acceptance.md). Updated the guide index and Phase 7 navigation.
+- **Source.** Compared the pinned local checkout of Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, especially `ui/screens/settings/SettingsScreen.kt`, `ui/components/ScaffoldPage.kt`, `AdaptiveTopAppBar.kt`, `TopBarButtons.kt`, `GlassBackdrop.kt`, `TopBarBackdrop.kt`, `pane/ConversationPaneChrome.kt`, `ui/layout/AdaptivePageLayout.kt` and `ui/app/AgentAppRoot.kt`. Adaptations include the Search action, AntiGem’s effects fallback and solid history, individually lazy rows, existing deep links and searchable controls, and the setup terminal presentation. No upstream code copied into the app.
+- **Findings.** Home currently composes whole groups lazily. Some child pages build large scrolling columns. Current search relies on a mounted row for focus. REA already has a live PTY for installation and removal. The redesign keeps it and distinguishes other manager logs. The cause and scale of any Settings frame stalls remain unmeasured.
+- **Checks and phone test.** Source study and documentation only. Phone test N/A for planning. No Android changes, builds, tests, installs, emulator, ADB or verification commands. No runtime outcome claimed.
+- **Next action.** Start 8.0 when implementing Settings. Preserve the open Phase 6 and 7 results. Record each 8.x slice and its phone feedback here.
+
+### 2026-12-16 · Phase 8 architecture and navigation requirements
+
+- **Planning change.** Added [8.0A](08-settings/architecture.md) for the feature-by-feature split of `SettingsDialog.kt`, host dependencies, shared components, state ownership and removal of migrated code. Apply the completion rule to every 8.x slice. The suggested 150–400 lines per file is a guideline.
+- **Back order.** Added [8.0B](08-settings/navigation.md) with per-window visit history, a Settings host above retained panes, direct-entry boundaries, visible-only Back handling and restoration of suspended callers. This updates the original Settings-only scope for navigation. Keep the visual redesign scoped to Settings.
+- **Reports.** Consolidated the supplied 2.0.9-beta.7 (168), `a8045999` examples and references to #326–328. The hidden-handler report appeared twice. [N01–N18](08-settings/navigation.md#return-cases) cover the supplied paths plus interruption and restoration. All cases are pending. Use the [sign-off record](08-settings/acceptance.md#refactoring-and-navigation-sign-off).
+- **Source and status.** Reviewed current AntiGem activity, Settings, Chat, Teams and nested handler sources. The current Settings handler checks presentation, which does not establish foreground pane ownership. The existing Phase 8 Eta attribution still applies. No Android changes, builds, tests, installs, ADB, emulator or verification commands. Phone test N/A for this documentation change. Runtime behavior remains unverified.
+- **Next action.** Record the 8.0 route inventory and baseline before implementing 8.0A and 8.0B. Keep the open Phase 6 and Phase 7 work recorded above.
 
 ### Entry template
 

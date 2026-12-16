@@ -1,6 +1,6 @@
 # Phase 7 · Verify the chat pass
 
-[Plan](README.md) · [Previous · Sidebar](06-sidebar.md)
+[Plan](README.md) · [Previous · Sidebar](06-sidebar.md) · [Next · Settings redesign](08-settings.md)
 
 **Status · Awaiting retest.** The first physical run found selection loss on model search and overlapping header text with blur off. Both have source fixes pending a new build. See [results](#results--2026-12-16) and the [progress log](PROGRESS.md). Chat sign-off is an internal milestone. Public release waits for the rest of the application.
 
