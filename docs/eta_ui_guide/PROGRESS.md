@@ -605,6 +605,19 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 - **Source and status.** Reviewed current AntiGem activity, Settings, Chat, Teams and nested handler sources. The current Settings handler checks presentation, which does not establish foreground pane ownership. The existing Phase 8 Eta attribution still applies. No Android changes, builds, tests, installs, ADB, emulator or verification commands. Phone test N/A for this documentation change. Runtime behavior remains unverified.
 - **Next action.** Record the 8.0 route inventory and baseline before implementing 8.0A and 8.0B. Keep the open Phase 6 and Phase 7 work recorded above.
 
+### 2026-12-16 · Phases 3–4 · Arabic chat selection and floating page controls
+
+- **Report.** On an Arabic interface, the custom message selection bar extended beyond the screen and the floating page controls could disappear. The selection bar also overlapped the header fade near the top of chat.
+- **Change.** In `FeedSelectionLayer.kt` and `FloatingSwitcherWidget.kt` anchor the overlays at the physical top left before applying coordinates measured from that edge. Keep the actions in reading order, retain saved pill positions and keep the right-edge handle and collapse button at their physical anchors. In `ChatBackdrop.kt` share the band overhang with the selection bar. The chat frame already clears the measured header. Reserve the remaining blur or solid fade when choosing above, below or the first clear position. Android’s editable-field toolbar is unchanged.
+- **Reference.** Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/components/TopBarBackdrop.kt`, `ui/components/chat/AgentChatBody.kt` and `ChatMessageItem.kt`. AntiGem retains its custom cross-message selection and draggable page controls.
+- **Status.** Source changes only. No builds, tests, installs, emulator, ADB or verification commands. Awaiting phone feedback. Phase 8 remains at planning.
+
+**Phone retest**
+
+1. Choose Arabic in AntiGem. Select message text at the left, center and right of the chat. Check Copy, Play and Select all, including horizontal scrolling with large text.
+2. Select the first visible lines just below the header. Check that the menu moves below the selection when needed and stays clear of the fade with glass on and off. Try Select all and a selection near the composer.
+3. Open and drag the page switcher, expand it horizontally and vertically and try the separate overview pill and right-edge handle. Switch to English and confirm the saved position and selection menu still work.
+
 ### Entry template
 
 - **Date and phase** — …

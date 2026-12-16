@@ -212,11 +212,16 @@ internal fun ChatHeaderBand(content: @Composable (Backdrop?) -> Unit) {
 internal fun Modifier.capturePage(page: ChatBackdrop?): Modifier =
     if (page == null) this else clipToBounds().layerBackdrop(page.source)
 
+/** Part of the header fade drawn below the measured bar, over the chat viewport. */
+@Composable
+internal fun chatHeaderOverhang() =
+    if (LocalChatPage.current == null) GlassTopAppBarDefaults.BandOverhang else 20.dp
+
 @Composable
 private fun BoxScope.ChatBand(capture: Modifier) {
     val surface = MaterialTheme.colorScheme.surface
     val page = LocalChatPage.current
-    val overhang = if (page == null) GlassTopAppBarDefaults.BandOverhang else 20.dp
+    val overhang = chatHeaderOverhang()
     val paint = if (page == null) {
         // Without progressive blur, the feed would be legible through the project
         // and title. Keep the entire measured header opaque and fade only below it.

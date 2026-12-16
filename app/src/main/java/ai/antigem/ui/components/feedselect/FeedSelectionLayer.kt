@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -89,6 +90,7 @@ import ai.antigem.ui.components.ChatSurface
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 import ai.antigem.ui.components.chatGlass
+import ai.antigem.ui.components.chatHeaderOverhang
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -493,6 +495,9 @@ fun FeedSelectionLayer(
             val showMenu = state.menu && state.range != null && !state.dragging && !listState.isScrollInProgress
             if (showMenu) {
                 val marginPx = with(density) { 8.dp.roundToPx() }
+                // ChatFrame already excludes the header itself. Its blur/fade extends into this box.
+                val overhang = chatHeaderOverhang()
+                val overhangPx = with(density) { overhang.roundToPx() }
                 val aboveGapPx = with(density) { 10.dp.roundToPx() }
                 val belowGapPx = with(density) { 28.dp.roundToPx() }
                 // read here so the bar is placed again when they change
@@ -509,7 +514,8 @@ fun FeedSelectionLayer(
                         state.clear()
                     },
                     onSelectAll = { state.selectAll() },
-                    modifier = Modifier.layout { measurable, constraints ->
+                    // The list reports physical x coordinates, even when the actions read right to left.
+                    modifier = Modifier.align(AbsoluteAlignment.TopLeft).layout { measurable, constraints ->
                         // Keep both margins when localized labels or large text need a scrollable bar.
                         val placeable = measurable.measure(
                             constraints.copy(
@@ -525,6 +531,7 @@ fun FeedSelectionLayer(
                                 maxW = constraints.maxWidth,
                                 maxH = constraints.maxHeight,
                                 marginPx = marginPx,
+                                overhangPx = overhangPx,
                                 aboveGapPx = aboveGapPx,
                                 belowGapPx = belowGapPx,
                                 menuAt = menuAt,
@@ -621,13 +628,14 @@ private suspend fun AwaitPointerEventScope.consumeUntilUp(id: PointerId) {
     }
 }
 
-/** Where the Copy bar goes: above the selection, else below it, else at the top; at [menuAt] after a right-click. */
+/** Prefer above, then below, then the top of the clear viewport. A right-click anchors at [menuAt]. */
 private fun barPosition(
     barW: Int,
     barH: Int,
     maxW: Int,
     maxH: Int,
     marginPx: Int,
+    overhangPx: Int,
     aboveGapPx: Int,
     belowGapPx: Int,
     menuAt: Offset?,
@@ -635,23 +643,25 @@ private fun barPosition(
 ): Pair<Int, Int>? {
     if (maxW <= 0 || maxH <= 0) return null
     val maxX = (maxW - barW - marginPx).coerceAtLeast(marginPx)
-    val maxY = (maxH - barH - marginPx).coerceAtLeast(marginPx)
+    val spaceY = (maxH - barH).coerceAtLeast(0)
+    val minY = (overhangPx + marginPx).coerceAtMost(spaceY)
+    val maxY = (spaceY - marginPx).coerceAtLeast(minY)
     if (menuAt != null) {
         val x = (menuAt.x - barW / 2f).roundToInt().coerceIn(marginPx, maxX)
         val above = (menuAt.y - barH - aboveGapPx).roundToInt()
-        val y = if (above >= marginPx) above else (menuAt.y + aboveGapPx).roundToInt().coerceIn(marginPx, maxY)
-        return x to y
+        val y = if (above >= minY) above else (menuAt.y + aboveGapPx).roundToInt()
+        return x to y.coerceIn(minY, maxY)
     }
     val b = bounds ?: return null
     val x = ((b.left + b.right) / 2f - barW / 2f).roundToInt().coerceIn(marginPx, maxX)
     val above = (b.top - barH - aboveGapPx).roundToInt()
     val below = (b.bottom + belowGapPx).roundToInt()
     val y = when {
-        above >= marginPx -> above
+        above >= minY -> above
         below <= maxY -> below
-        else -> marginPx
+        else -> minY
     }
-    return x to y
+    return x to y.coerceIn(minY, maxY)
 }
 
 @Composable

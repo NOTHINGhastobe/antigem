@@ -11,6 +11,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +60,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.Role
@@ -69,6 +72,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import ai.antigem.AppViewMode
@@ -261,6 +265,8 @@ fun FloatingSwitcherWidget(
     val statusBarsTopPx = WindowInsets.statusBars.getTop(density).toFloat()
 
     BoxWithConstraints(
+        // Saved ratios and drag deltas measure from the physical left edge in every language.
+        contentAlignment = AbsoluteAlignment.TopLeft,
         modifier = modifier
             .fillMaxSize()
             .zIndex(999f)
@@ -626,16 +632,16 @@ fun FloatingSwitcherWidget(
                 if (edgeHandleStyle) {
                     // Mode 2(b): slim vertical tab tucked flush to the right screen edge.
                     val hs = edgeHandleScale.coerceIn(0.7f, 2f)
-                    val edgeShape = RoundedCornerShape(topStart = 12.dp * hs, bottomStart = 12.dp * hs, topEnd = 0.dp, bottomEnd = 0.dp)
+                    val edgeShape = AbsoluteRoundedCornerShape(topLeft = 12.dp * hs, bottomLeft = 12.dp * hs)
                     val edgeHandle: @Composable (Boolean, MutableInteractionSource, Modifier) -> Unit = { expanded, rippleSource, touchModifier ->
-                        // Touch box wraps the entire visual tab plus small left/top/bottom hit padding (end stays 0dp
+                        // Touch box wraps the entire visual tab plus small left/top/bottom hit padding (right stays 0dp
                         // so the visual tab stays flush on the screen edge), making any tap on or along it responsive.
                         Box(
                             modifier = Modifier
                                 .systemGestureExclusion()
                                 .then(touchModifier)
-                                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
-                            contentAlignment = Alignment.CenterEnd
+                                .absolutePadding(left = 8.dp, top = 6.dp, bottom = 6.dp),
+                            contentAlignment = AbsoluteAlignment.CenterRight
                         ) {
                             Surface(
                                 shape = edgeShape,
@@ -656,8 +662,8 @@ fun FloatingSwitcherWidget(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.CenterStart)
-                                            .padding(start = 2.dp * hs)
+                                            .align(AbsoluteAlignment.CenterLeft)
+                                            .absolutePadding(left = 2.dp * hs)
                                             .width(3.dp * hs)
                                             .height(18.dp * hs)
                                             .clip(CircleShape)
@@ -666,7 +672,7 @@ fun FloatingSwitcherWidget(
                                     Column(
                                         modifier = Modifier
                                             .align(Alignment.Center)
-                                            .padding(start = 3.dp * hs),
+                                            .absolutePadding(left = 3.dp * hs),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(2.dp * hs)
                                     ) {
@@ -712,7 +718,8 @@ fun FloatingSwitcherWidget(
                     } else CompositionLocalProvider(LocalViewConfiguration provides orientationHoldViewConfiguration) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            // Keep the tab on the physical right of the panel. Items inside still follow RTL.
+                            horizontalArrangement = Arrangement.Absolute.Left
                         ) {
                             Surface(
                                 modifier = Modifier.navigationPillGlass(pillShape, backdrop),
@@ -875,7 +882,8 @@ fun FloatingSwitcherWidget(
                                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
                                         )
                                     }
-                                    if (anchorRight) {
+                                    val collapseAtEnd = if (LocalLayoutDirection.current == LayoutDirection.Rtl) !anchorRight else anchorRight
+                                    if (collapseAtEnd) {
                                         switcherItems()
                                         divider()
                                         lockButton()
