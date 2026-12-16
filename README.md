@@ -204,7 +204,18 @@ git submodule update --init --depth 1 termux-am termux-terminal-emulator
 
 The APK is written to `app/build/outputs/apk/debug/`. The arm64 debug build is its own app, **AntiGem Dev** (`ai.antidev`), so it installs next to the release one. Debug builds include the Ubuntu chroot's bridge; a release build adds it with `-Pchroot=true`. `./scripts/build_all_apks.sh` builds and copies the APK to `output/` (`--release`, `--x86_64` and `--chroot` choose the build). The project layout and more: [Build from source](https://antigem.github.io/docs/developers/build-from-source/).
 
-**Your own package name, app name or icon:** the package name must be exactly 10 characters, the length of `com.termux`, or the Linux terminal and the agents break. What to change and why: [docs/change-package-name-and-icon.md](docs/change-package-name-and-icon.md).
+### Custom package ID and app name
+
+To install a separate debug app called **My Coder**, run either command from the project root. No source edits are needed.
+
+```bash
+./gradlew :app:assembleDebug -PappId=io.mycoder -PappName="My Coder"
+# Or copy the APK to output/ with the build script
+./scripts/build_all_apks.sh --app-id io.mycoder --app-name "My Coder"
+```
+
+Both flags are optional. Choose a unique package ID of **exactly 10 ASCII characters**, including dots, so AntiGem can rewrite Termux paths in place. The display name can contain spaces. See the [custom build guide](docs/change-package-name-and-icon.md) for defaults, GitHub Actions, icons and signing.
+
 
 ---
 
