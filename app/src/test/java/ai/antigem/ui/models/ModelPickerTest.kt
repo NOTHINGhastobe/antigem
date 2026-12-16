@@ -46,6 +46,10 @@ class ModelPickerTest {
     @Test fun compactListsLeaveRoomForUsageAndSearch() {
         assertEquals(288.dp, modelPickerHeightCap(1))
         assertEquals(416.dp, modelPickerHeightCap(3))
+        assertEquals(608.dp, modelPickerHeightCap(6))
+        assertEquals(620.dp, modelPickerHeightCap(7))
+        assertEquals(620.dp, modelPickerHeightCap(8))
+        assertEquals(620.dp, modelPickerHeightCap(9))
         assertEquals(620.dp, modelPickerHeightCap(12))
         assertEquals(620.dp, modelPickerHeightCap(0))
     }

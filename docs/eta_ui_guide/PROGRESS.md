@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Next action — Sidebar search motion retest.** Use the latest checklist at the end of the log. Loading glass and sidebar focus remain unverified. Reply details, read aloud, Phase 5 keyboard and earlier phone checks remain pending. Wait for feedback before Phase 7. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**Next action — Retest model search selection and the basic header on an updated AntiGem Dev build.** See the last checklist and [physical results](07-verification.md#results--2026-12-16). Phase 7 remains open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -10,10 +10,10 @@
 | [1 · Appearance and type](01-appearance.md) | Awaiting phone test | Pending, uncompiled |
 | [2 · Glass and interactions](02-glass-and-interactions.md) | Complete | User approved proceeding to Phase 3 |
 | [3 · Chat frame and header](03-chat-frame.md) | Complete | User approved proceeding to Phase 4 |
-| [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details and read-aloud revision uncompiled |
-| [5 · Composer and footer](05-composer.md) | Awaiting retest | Loading backdrop and keyboard changes uncompiled |
-| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Stable search layout and keyboard motion uncompiled |
-| [7 · Verification](07-verification.md) | Not started | Pending |
+| [4 · Message rendering](04-messages.md) | Awaiting retest | Reply details, reader and work controls exercised on API 36. Longer cases pending |
+| [5 · Composer and footer](05-composer.md) | Awaiting retest | Selection fix uncompiled. Slow loading unconfirmed |
+| [6 · Sidebar](06-sidebar.md) | Awaiting retest | Search focus and settled list positions passed on API 36. Motion and floating chat pending |
+| [7 · Verification](07-verification.md) | Awaiting retest | Two physical findings fixed in source, pending a new build |
 
 ## Phase log
 
@@ -470,6 +470,39 @@ The user requested Phase 1 after the Phase 0 retest. The baseline measurements a
 3. Scroll down, expand a group and tap Search again. Check that the list stays at the same position until filtering. Repeat in floating chat if available. The ordinary chat input should still resize immediately.
 
 **User result** — Awaiting feedback.
+
+### 2026-12-16 · Phase 7 regression coverage and comparison fixture
+
+- **Scope.** The user requested Phase 7 while earlier phone retests were outstanding. No earlier result is inferred. Keep AntiGem’s project and agent controls, taller editor, unified searchable model dropdown, solid Material drawer and instant chat selection.
+- **Tests.** Selected the existing AndroidX JUnit runner in `app/build.gradle.kts` with no new dependencies. Extracted the existing mode, seed, migration, shader, font scale and gap decisions in `EtaAppearance.kt`, `ThemeManager.kt`, `ModernUi.kt`, `AppFontScale.kt`, `ChatScreen.kt` and `MessageStyle.kt` for direct testing. No Settings rows or intentional visual changes. The [coverage list](07-verification.md#4-add-regression-coverage) links the JVM and physical test sources. It covers the 90 palette and accent pairs, legacy restore, rejected shader probes, mixed Markdown, both sides of Eta’s eight-model cutoff, real menu anchors, sheet touches, text sizes and search from a scrolled drawer.
+- **Fixture and measurements.** Added `ChatComparisonTest.kt` and [a fixed assistant answer](../../app/src/androidTest/assets/eta-comparison.md). The test checks parsed row reuse, bar clearance and overlay lifetime. Optional synthetic PNGs cover the beginning, striped list, More and end. [The measurement helper](../../scripts/eta-ui-probe/measure.py) can record individual JSON trials with the observed refresh rate, histogram summaries, memory and numeric chat events. Added synthetic cases in `test_measure.py`. GPU histograms are optional. Traces and same-device runs are still needed.
+- **Reference.** Compared on 2026-12-16 with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, in the ignored checkout under `app/src/main/kotlin/io/github/mangi/eta/ui/`. Sources were `app/{AgentAppShell,AgentAppTheme}.kt`, `components/{AgentModelPicker,GlassBackdrop,TopBarBackdrop}.kt`, `components/chat/{AgentChatBody,AgentChatInputBar}.kt` and `markdown/{MarkdownStyle,MarkdownContent}.kt`. AntiGem tests its blue seed fallback before API 31, one dropdown at both 8 and 9 models, separate lazy list blocks and 120 dp calculated composer minimum. The sample answer is original.
+- **Results.** Source work only. No build, compilation, test, lint, Settings index, measurement, install, device, emulator or other verification commands. No screenshots or traces collected. Minimum API startup, accessibility, the matched comparisons and performance sign-off remain open.
+
+**Phone checklist for AntiGem Dev**
+
+1. With Blur effects on, open a slow chat and watch the editor through loading. Check for a steady rim and no pale flash. Scroll a long reply behind the bars. The text behind them should soften while the title and draft stay sharp. On unsupported phones expect solid controls.
+2. Open history by button and swipe. Search should stay inactive. Scroll partway, tap Search and watch the dock rise with the keyboard. The list should stay put until filtering. Type, close Search and check the previous position. Pick a chat and expect immediate dismissal over a stationary feed.
+3. Select part of a multiline draft. Open the model dropdown, filter, then dismiss it. Check the original text, selection and focus. Expand and collapse the editor and toggle the keyboard while reading an older reply. The same passage should stay visible.
+4. Tap reply counts, dismiss the dropdown and try Play, pause and the expanded reader. Return to chat and stop playback. Repeat the menu and scrolling checks with blur off and larger text.
+
+**User result** — Awaiting feedback. Record any failure by step, device and rendering mode. Keep [the remaining comparison and cost runs](07-verification.md#5-measure-the-cost-and-close-the-phase) open even if the short checklist passes.
+
+### 2026-12-16 · Phase 7 physical ADB run and two fixes
+
+- **Phone.** The user installed AntiGem Dev and requested testing over ADB. Tested the installed Android 16 app on CPH2487. See [measurements and outstanding cases](07-verification.md#results--2026-12-16) for geometry, screenshot comparisons, the 24 timed trials and two supplemental frame samples. No sends, provider changes or new conversations. Restored the original conversation, empty editor, collapsed work, 1× playback speed, dark theme and blur on. Pixels below the status area matched the opening capture. The app process stayed alive. No Gradle tasks, compile, installs, emulator or test APK runs.
+- **Model search.** The selected word collapsed to a caret after filtering and dismissing the dropdown. In `ComposerEditor.kt` save the selected range when a picker borrows focus. Restore it only for the same chat and field, unchanged text and a collapsed cursor at a previous endpoint, outside IME composition. `ModelPickerDropdownTest.kt` covers outside dismissal and selection, then types replacement text.
+- **Header.** The basic band left scrolling text readable across the title and project. In `ChatBackdrop.kt` keep the surface opaque through the measured header, fading over its existing overhang. The live path is unchanged. Added a contrasting underlay case at two heights to `ChatComparisonTest.kt`.
+- **Reference.** Compared with Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), GPLv3, `ui/app/AgentAppShell.kt`, `ui/components/TopBarBackdrop.kt`, `AgentModelPicker.kt` and `chat/AgentChatInputBar.kt`. AntiGem protects the extra project line and preserves draft selection through its searchable overlay.
+- **Limitations.** No post-fix build or retest. The phone denied a recording file and a one-second raw video attempt returned zero bytes. The ADB client was closed. Android left its recorder process asleep and denied shell signals. Used screenshots and sampled scanlines instead. Keep transition checks open.
+
+**Retest on the next build**
+
+1. Select a word in the middle of a draft. Tap the model, filter and tap outside. Type a letter. It should replace just that word. Repeat after choosing a model in a disposable chat and with the other blur setting.
+2. Disable blur, expand a tool group and scroll text under the title and project. In light and dark, both labels should stay clear and the fade should start below the controls. Re-enable blur and check the softened band.
+3. On a chat slow enough to show shimmer, watch the editor rim until the reply appears. Check for any brief pale flash.
+
+**User result** — Awaiting retest. Keep the remaining physical and automation cases open.
 
 ### Entry template
 

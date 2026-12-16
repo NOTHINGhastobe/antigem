@@ -16,11 +16,13 @@ import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -29,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -36,6 +40,57 @@ import org.junit.Test
 
 class NewChatAgentPickerTest {
     @get:Rule val compose = createComposeRule()
+
+    @Composable
+    private fun ScaledChat(scale: Float, content: @Composable () -> Unit) {
+        val density = Density(LocalDensity.current.density, fontScale = scale)
+        CompositionLocalProvider(LocalDensity provides density) {
+            MaterialTheme {
+                ChatWindow(true, false, "test", AgentKind.CODEX) { content() }
+            }
+        }
+    }
+
+    @Test
+    fun oneLineKeepsTheEditorMinimumAndThreeLinesEnableExpansion() {
+        val draft = TextFieldState("Line 1")
+        var scale by mutableStateOf(1f)
+        compose.setContent {
+            ScaledChat(scale) {
+                ChatInputBar(
+                    selectedModel = AiModel("test", "Test"), agent = AgentKind.CODEX,
+                    quota = null, thinkingPreference = ThinkingPreference(), textFieldState = draft,
+                    onOpenModelSelector = {}, onOpenThinkingSelector = {},
+                    isStreaming = false, onSendMessage = {}, onStopStreaming = {},
+                    modifier = Modifier.testTag("footer")
+                )
+            }
+        }
+        val expand = compose.onNodeWithContentDescription(L.components.chatInputBar.expandTheTextBox)
+        val field = compose.onNode(hasSetTextAction())
+        val footer = compose.onNodeWithTag("footer")
+        for (factor in listOf(.75f, 1f, 1.3f)) {
+            compose.runOnIdle { scale = factor }
+            var sixLines = 0f
+            for (lines in listOf(1, 2, 3, 6, 20)) {
+                val text = (1..lines).joinToString("\n") { "Line $it" }
+                compose.runOnIdle { draft.edit { replace(0, length, text) } }
+                if (lines < 3) expand.assertDoesNotExist() else expand.assertIsDisplayed()
+                val height = field.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.height
+                when (lines) {
+                    1 -> {
+                        // The test footer has no accessories or system insets. It includes the 14 + 10 dp margins.
+                        val total = footer.fetchSemanticsNode().boundsInRoot.height
+                        assertTrue(total >= with(compose.density) { 144.dp.toPx() } - 3f)
+                        assertTrue(height >= with(compose.density) { 56.dp.toPx() } - 1f)
+                    }
+                    6 -> sixLines = height
+                    20 -> assertEquals(sixLines, height, 1f)
+                }
+                compose.onNodeWithContentDescription(L.common.send).assertIsDisplayed()
+            }
+        }
+    }
 
     @Test
     fun selectionReplacesDraftOnlyAfterPickerCloses() {
@@ -73,7 +128,12 @@ class NewChatAgentPickerTest {
     }
 
     @Test
-    fun expandedDraftRetainsSelectionAndSeparateStopWhileOffline() {
+    fun expandedDraftRetainsSelectionAndSeparateStopWhileOffline() = exerciseOfflineDraft(1f)
+
+    @Test
+    fun expandedDraftWithLargeTextRetainsSelectionAndStop() = exerciseOfflineDraft(1.3f)
+
+    private fun exerciseOfflineDraft(scale: Float) {
         val text = (1..20).joinToString("\n") { "Line $it" }
         val selection = TextRange(3, 14)
         val draft = TextFieldState(text, selection)
@@ -82,17 +142,15 @@ class NewChatAgentPickerTest {
         var stops = 0
         val sent = mutableListOf<String>()
         compose.setContent {
-            MaterialTheme {
-                ChatWindow(visible = true, pageVisible = false, conversation = "test", agent = AgentKind.CODEX) {
-                    ChatInputBar(
-                        selectedModel = AiModel("test", "Test"), agent = AgentKind.CODEX,
-                        quota = null, thinkingPreference = ThinkingPreference(), textFieldState = draft,
-                        onOpenModelSelector = {}, onOpenThinkingSelector = {},
-                        isStreaming = true, isOnline = online,
-                        onSendMessage = { sent.add(it) }, onStopStreaming = { stops++ },
-                        expanded = expanded, onExpandedChange = { expanded = it }
-                    )
-                }
+            ScaledChat(scale) {
+                ChatInputBar(
+                    selectedModel = AiModel("test", "Test"), agent = AgentKind.CODEX,
+                    quota = null, thinkingPreference = ThinkingPreference(), textFieldState = draft,
+                    onOpenModelSelector = {}, onOpenThinkingSelector = {},
+                    isStreaming = true, isOnline = online,
+                    onSendMessage = { sent.add(it) }, onStopStreaming = { stops++ },
+                    expanded = expanded, onExpandedChange = { expanded = it }
+                )
             }
         }
         compose.onNodeWithContentDescription(L.components.chatInputBar.expandTheTextBox).performClick()
@@ -111,53 +169,56 @@ class NewChatAgentPickerTest {
     }
 
     @Test
-    fun controlsStayInComposerAcrossStartupAndPickerChanges() {
+    fun controlsStayInComposerAcrossStartupAndPickerChanges() = exerciseStartup(1f)
+
+    @Test
+    fun largeTextKeepsTheFreshPickerClearOfStartupNotices() = exerciseStartup(1.3f)
+
+    private fun exerciseStartup(scale: Float) {
         var notice by mutableStateOf("")
         var freshChat by mutableStateOf(true)
         var plan by mutableStateOf(false)
         var reasoning by mutableStateOf("Low")
         var selections = 0
         compose.setContent {
-            MaterialTheme {
-                ChatWindow(visible = true, pageVisible = false, conversation = "test", agent = AgentKind.CODEX) {
-                    Column(Modifier.fillMaxSize()) {
-                        Text(
-                            if (notice.isEmpty()) "New chat" else notice.repeat(60),
-                            Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        )
-                        if (notice.isNotEmpty()) Text(notice)
-                        val selector: @Composable () -> Unit = {
-                            AgentPicker(
-                                selected = AgentKind.CODEX,
-                                agents = listOf(AgentKind.CODEX, AgentKind.CLAUDE),
-                                onSelect = {},
-                                modifier = Modifier.testTag("agent-picker")
-                            )
-                        }
-                        AgentControls(picker = if (freshChat) selector else null) {
-                            AgentControlMenu(AgentKind.CODEX) {
-                                Toggle("Plan", Icons.Outlined.Lightbulb, plan) { plan = it }
-                                Choice(
-                                    "Reasoning", Icons.Outlined.Lightbulb, reasoning, Color.Gray,
-                                    options = listOf("Low", "High"), selected = reasoning, label = { it }
-                                ) { reasoning = it }
-                                Action("Details", Icons.Outlined.Lightbulb) { selections++ }
-                            }
-                        }
-                        ChatInputBar(
-                            selectedModel = AiModel("test", "Test"),
-                            agent = AgentKind.CODEX,
-                            quota = null,
-                            thinkingPreference = ThinkingPreference(),
-                            textFieldState = rememberTextFieldState(),
-                            onOpenModelSelector = {},
-                            onOpenThinkingSelector = {},
-                            isStreaming = false,
-                            isOnline = notice.isEmpty(),
-                            onSendMessage = {},
-                            onStopStreaming = {}
+            ScaledChat(scale) {
+                Column(Modifier.fillMaxSize()) {
+                    Text(
+                        if (notice.isEmpty()) "New chat" else notice.repeat(60),
+                        Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    )
+                    if (notice.isNotEmpty()) Text(notice)
+                    val selector: @Composable () -> Unit = {
+                        AgentPicker(
+                            selected = AgentKind.CODEX,
+                            agents = listOf(AgentKind.CODEX, AgentKind.CLAUDE),
+                            onSelect = {},
+                            modifier = Modifier.testTag("agent-picker")
                         )
                     }
+                    AgentControls(picker = if (freshChat) selector else null) {
+                        AgentControlMenu(AgentKind.CODEX) {
+                            Toggle("Plan", Icons.Outlined.Lightbulb, plan) { plan = it }
+                            Choice(
+                                "Reasoning", Icons.Outlined.Lightbulb, reasoning, Color.Gray,
+                                options = listOf("Low", "High"), selected = reasoning, label = { it }
+                            ) { reasoning = it }
+                            Action("Details", Icons.Outlined.Lightbulb) { selections++ }
+                        }
+                    }
+                    ChatInputBar(
+                        selectedModel = AiModel("test", "Test"),
+                        agent = AgentKind.CODEX,
+                        quota = null,
+                        thinkingPreference = ThinkingPreference(),
+                        textFieldState = rememberTextFieldState(),
+                        onOpenModelSelector = {},
+                        onOpenThinkingSelector = {},
+                        isStreaming = false,
+                        isOnline = notice.isEmpty(),
+                        onSendMessage = {},
+                        onStopStreaming = {}
+                    )
                 }
             }
         }

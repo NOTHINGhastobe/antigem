@@ -3263,7 +3263,7 @@ fun ChatScreen(
                 val customDensity = remember(currentDensity, chatFontScale, appFontScale) {
                     androidx.compose.ui.unit.Density(
                         density = currentDensity.density,
-                        fontScale = currentDensity.fontScale / appFontScale * chatFontScale
+                        fontScale = ai.antigem.theme.AppFontScale.forMessages(currentDensity.fontScale, appFontScale, chatFontScale)
                     )
                 }
 

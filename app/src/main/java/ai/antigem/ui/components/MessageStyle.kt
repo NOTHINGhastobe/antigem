@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,8 +103,11 @@ internal val MarkdownBlock.continuation: Int
 @Composable
 internal fun blockGap(previous: MarkdownBlock?, current: MarkdownBlock): Dp {
     val type = LocalChatType.current ?: return 0.dp
+    return LocalDensity.current.markdownGap(previous, current, thinking = type === ChatType.thinking)
+}
+
+internal fun Density.markdownGap(previous: MarkdownBlock?, current: MarkdownBlock, thinking: Boolean): Dp {
     if (previous == null) return 0.dp
-    val thinking = type === ChatType.thinking
     val before = previous.listDepth
     val depth = current.listDepth
     if (before != null && depth != null && depth <= before) {
@@ -132,7 +136,7 @@ internal fun blockGap(previous: MarkdownBlock?, current: MarkdownBlock): Dp {
             else -> 13f
         }
     }
-    return with(LocalDensity.current) { gap.sp.toDp() }
+    return gap.sp.toDp()
 }
 
 @Composable

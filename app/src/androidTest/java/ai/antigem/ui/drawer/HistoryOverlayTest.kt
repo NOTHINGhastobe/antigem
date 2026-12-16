@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,6 +35,43 @@ import org.junit.Test
 
 class HistoryOverlayTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun searchReusesTheScrolledPositionThenRestoresItAfterFiltering() {
+        lateinit var pane: HistoryPaneState
+        val chats = List(80) { Conversation(id = "train-$it", title = "Station $it") }
+        compose.setContent {
+            MaterialTheme {
+                pane = rememberHistoryPaneState()
+                HistoryPane(pane, active = true, gesturesEnabled = true, history = {
+                    ChatHistoryDrawer(
+                        pane = pane, isOpen = pane.revealed, conversations = chats,
+                        currentConversationId = null, agyEnabled = false, groupByWorkspace = false,
+                        onSelectConversation = { error("Search opened a conversation") },
+                        onNewChat = {}, onDeleteConversation = {}, onOpenSettings = {}
+                    )
+                }) {}
+            }
+        }
+        compose.runOnIdle { pane.show() }
+        compose.runOnIdle { pane.history.list.requestScrollToItem(30, 13) }
+        fun position(state: HistoryListState) = with(state.list) {
+            firstVisibleItemIndex to firstVisibleItemScrollOffset
+        }
+        val original = compose.runOnIdle { position(pane.history) }
+        assertEquals(30 to 13, original)
+        compose.onNodeWithContentDescription(L.drawer.chatHistoryDrawer.searchChats).performClick()
+        val field = compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.runOnIdle { assertEquals(original, position(requireNotNull(pane.search))) }
+        field.performTextInput("tion 79")
+        compose.onNodeWithText("Station 79").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0 to 0, position(requireNotNull(pane.search))) }
+        compose.onNodeWithContentDescription(L.common.close).performClick()
+        field.assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(pane.open)
+            assertEquals(original, position(pane.history))
+        }
+    }
 
     @Test fun searchOnlyBecomesEditableWhenActivated() {
         lateinit var pane: HistoryPaneState

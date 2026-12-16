@@ -163,6 +163,7 @@ android {
     ndkVersion = libs.versions.androidNdk.get()
     defaultConfig {
         applicationId = "ai.antigem"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 28
         versionCode = appVersionCode

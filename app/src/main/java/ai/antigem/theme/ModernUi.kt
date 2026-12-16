@@ -4,9 +4,15 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+
+// Keep the library call lazy. The blur AAR targets API 33 even when the app runs on API 24.
+internal inline fun chatEffectsAvailable(
+    sdk: Int, accelerated: Boolean, preview: Boolean, shaderSupported: () -> Boolean
+): Boolean = sdk >= 33 && accelerated && !preview && shaderSupported()
 
 /** Shared by the main chat, floating chat and settings. Persist names so adding options won't change a choice. */
 internal object ModernUi {
@@ -48,10 +54,11 @@ internal object ModernUi {
         prefs.edit().putBoolean("chat_effects", value).apply()
     }
 
-    private fun shadersAvailable() = Build.VERSION.SDK_INT >= 33 &&
-        top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
+    private fun shadersAvailable(view: View? = null) = chatEffectsAvailable(
+        Build.VERSION.SDK_INT, accelerated = view?.isHardwareAccelerated ?: true, preview = view?.isInEditMode == true
+    ) { top.yukonga.miuix.kmp.material.isRuntimeShaderSupported() }
 
-    fun effectsAvailable(view: android.view.View) = !view.isInEditMode && view.isHardwareAccelerated && shadersAvailable()
+    fun effectsAvailable(view: View) = shadersAvailable(view)
 
     fun chooseMarker(value: Marker) {
         marker = value

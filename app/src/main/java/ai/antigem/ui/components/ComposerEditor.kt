@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -66,6 +67,8 @@ internal fun Modifier.composerPanel(voice: Boolean, cancelling: Boolean): Modifi
     ).then(if (rim.alpha > 0f) Modifier.border(width, rim, shape) else Modifier)
 }
 
+private data class PickerReturn(val showIme: Boolean, val range: TextRange, val draft: String?)
+
 @Composable
 internal fun ComposerEditor(
     state: TextFieldState,
@@ -91,22 +94,31 @@ internal fun ComposerEditor(
     val density = LocalDensity.current
     val chat = LocalChatKey.current
     var focused by remember { mutableStateOf(false) }
-    var returnFocus by remember(chat) { mutableStateOf(false) }
-    var reopenIme by remember(chat) { mutableStateOf(false) }
-    // A searchable model menu can borrow the open IME. Remember the original
-    // editor focus before its search field takes over, as for the attachment sheet.
-    LaunchedEffect(chat, pickerVisible, restoreEditor) {
+    var pending by remember(chat, state) { mutableStateOf<PickerReturn?>(null) }
+    // BasicTextField can collapse the selection when search borrows focus.
+    // Read it once at handoff, without subscribing the composer to every edit.
+    LaunchedEffect(chat, state, pickerVisible, restoreEditor) {
         if (!restoreEditor) {
-            returnFocus = false
+            pending = null
         } else if (pickerVisible) {
-            returnFocus = focused
-            reopenIme = ime.getBottom(density) > 0
-        } else if (returnFocus) {
-            returnFocus = false
+            pending = if (focused) {
+                val range = state.selection
+                PickerReturn(ime.getBottom(density) > 0, range, if (range.collapsed) null else state.text.toString())
+            } else null
+        } else {
+            val saved = pending ?: return@LaunchedEffect
+            pending = null
             snapshotFlow { window.isWindowFocused }.first { it }
             withFrameNanos { }
-            requester.requestFocus()
-            if (reopenIme) keyboard?.show()
+            if (!requester.requestFocus()) return@LaunchedEffect
+            val cursor = state.selection
+            if (saved.draft != null && cursor.collapsed && state.composition == null &&
+                (cursor.start == saved.range.start || cursor.start == saved.range.end) &&
+                state.text.contentEquals(saved.draft)
+            ) {
+                state.edit { selection = saved.range }
+            }
+            if (saved.showIme) keyboard?.show()
         }
     }
 

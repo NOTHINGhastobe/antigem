@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -215,27 +216,36 @@ internal fun Modifier.capturePage(page: ChatBackdrop?): Modifier =
 private fun BoxScope.ChatBand(capture: Modifier) {
     val surface = MaterialTheme.colorScheme.surface
     val page = LocalChatPage.current
-    val gradient = remember(surface, page != null) {
-        if (page == null) GlassTopAppBarDefaults.bandBrush(surface)
-        else Brush.verticalGradient(
+    val overhang = if (page == null) GlassTopAppBarDefaults.BandOverhang else 20.dp
+    val paint = if (page == null) {
+        // Without progressive blur, the feed would be legible through the project
+        // and title. Keep the entire measured header opaque and fade only below it.
+        Modifier.drawWithCache {
+            val fade = Brush.verticalGradient(
+                colors = listOf(surface, surface.copy(alpha = 0f)),
+                startY = (size.height - overhang.roundToPx()).coerceAtLeast(0f),
+                endY = size.height
+            )
+            onDrawBehind { drawRect(fade) }
+        }
+    } else {
+        val gradient = remember(surface) { Brush.verticalGradient(
             0f to surface.copy(alpha = .50f), .25f to surface.copy(alpha = .44f),
             .50f to surface.copy(alpha = .32f), .75f to surface.copy(alpha = .16f),
             .90f to surface.copy(alpha = .05f), 1f to surface.copy(alpha = 0f)
-        )
-    }
-    val effect = if (page == null) Modifier else {
+        ) }
         val tint = remember(surface) { listOf(BlendColorEntry(surface.copy(alpha = .20f))) }
         Modifier.progressiveTextureBlur(
             backdrop = page, shape = RectangleShape, blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
             gradient = ProgressiveBlur.Top.copy(curve = .25f),
             colors = BlurDefaults.blurColors(blendColors = tint)
-        )
+        ).background(gradient)
     }
     Spacer(Modifier.matchParentSize().layout { measurable, constraints ->
-        val extra = (if (page == null) GlassTopAppBarDefaults.BandOverhang else 20.dp).roundToPx()
+        val extra = overhang.roundToPx()
         val band = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight + extra))
         layout(band.width, constraints.maxHeight) { band.place(0, 0) }
-    }.then(capture).then(effect).background(gradient))
+    }.then(capture).then(paint))
 }
 
 @Composable

@@ -37,9 +37,7 @@ object ThemeManager {
         val p = context.applicationContext.getSharedPreferences("app_themes", Context.MODE_PRIVATE)
         prefs = p
         // Leave legacy IDs, presets and files dormant, including on repeated restores.
-        val values = p.all
-        appearance = EtaAppearance.read(values)
-        if ((values["eta_version"] as? Int ?: 0) < 1) appearance.save(p)
+        appearance = EtaAppearance.restore(p.all) { it.save(p) }
         isDark = when (mode()) {
             "LIGHT" -> false
             "DARK" -> true

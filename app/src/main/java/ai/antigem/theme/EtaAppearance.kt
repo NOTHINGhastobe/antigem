@@ -54,6 +54,12 @@ internal data class EtaAppearance(
     }
 
     companion object {
+        fun restore(values: Map<String, *>, save: (EtaAppearance) -> Unit): EtaAppearance {
+            val selection = read(values)
+            if ((values["eta_version"] as? Int ?: 0) < 1) save(selection)
+            return selection
+        }
+
         fun read(values: Map<String, *>): EtaAppearance = EtaAppearance(
             monet = values["eta_monet"] == true,
             palette = Palette.entries.firstOrNull { it.name.lowercase() == values["eta_palette"] } ?: Palette.TONAL_SPOT,
@@ -63,9 +69,8 @@ internal data class EtaAppearance(
     }
 }
 
-@Composable
-internal fun EtaAppearance.controller(dark: Boolean, system: Boolean): ThemeController {
-    val mode = when {
+internal fun EtaAppearance.colorMode(dark: Boolean, system: Boolean): ColorSchemeMode =
+    when {
         monet && system -> ColorSchemeMode.MonetSystem
         monet && dark -> ColorSchemeMode.MonetDark
         monet -> ColorSchemeMode.MonetLight
@@ -73,13 +78,21 @@ internal fun EtaAppearance.controller(dark: Boolean, system: Boolean): ThemeCont
         dark -> ColorSchemeMode.Dark
         else -> ColorSchemeMode.Light
     }
-    val seed = when {
+
+// Resolve a dynamic color only for a System accent that actually needs one.
+internal inline fun EtaAppearance.seedColor(sdk: Int, systemPrimary: () -> Color): Color? =
+    when {
         !monet -> null
         accent != Accent.SYSTEM -> accent.seed
-        Build.VERSION.SDK_INT < 31 -> Accent.BLUE.seed
+        sdk < 31 -> Accent.BLUE.seed
         palette == Palette.TONAL_SPOT -> null
-        else -> platformDynamicColors(dark).primary
+        else -> systemPrimary()
     }
+
+@Composable
+internal fun EtaAppearance.controller(dark: Boolean, system: Boolean): ThemeController {
+    val mode = colorMode(dark, system)
+    val seed = seedColor(Build.VERSION.SDK_INT) { platformDynamicColors(dark).primary }
     return remember(mode, seed, palette, dark) {
         ThemeController(colorSchemeMode = mode, keyColor = seed, paletteStyle = palette.style,
             colorSpec = ThemeColorSpec.Spec2025, isDark = dark)
