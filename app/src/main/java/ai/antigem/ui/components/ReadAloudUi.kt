@@ -140,8 +140,7 @@ fun MessageReadAloudControls(messageId: String, content: String, modifier: Modif
             modifier = modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
         ) {
             Icon(Icons.Rounded.PlayArrow, L.components.readAloud.readAloud,
-                Modifier.size(24.dp).background(colors.primary.copy(alpha = .09f), CircleShape).padding(3.dp),
-                tint = colors.primary)
+                Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
