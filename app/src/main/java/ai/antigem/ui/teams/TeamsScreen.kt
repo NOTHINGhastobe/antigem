@@ -75,7 +75,6 @@ sealed interface TeamsRoute {
     data object Home : TeamsRoute
     data class MemberPage(val id: String) : TeamsRoute
     data class Edit(val id: String?) : TeamsRoute
-    data object Settings : TeamsRoute
     data class TeamRoute(val id: String) : TeamsRoute
     data class ChatRoute(val id: String) : TeamsRoute
     data class TaskRoute(val id: String) : TeamsRoute
@@ -114,6 +113,7 @@ internal fun TeamsScreen(
         }
         return
     }
+    val navigation = ai.antigem.ui.navigation.LocalWindowNavigation.current
     val stack = requireNotNull(visit.teamsHistory)
     val step = stack.top
     val visible by rememberUpdatedState(isVisible)
@@ -156,7 +156,7 @@ internal fun TeamsScreen(
                             vm = vm, onClose = back, onNeeds = { stack.needs = true },
                             onMember = { push(TeamsRoute.MemberPage(it)) },
                             onNewMember = { push(TeamsRoute.Edit(null)) },
-                            onSettings = { push(TeamsRoute.Settings) },
+                            onSettings = { if (active) navigation.settings(ai.antigem.ui.settings.SettingsSection.TEAMS) },
                             onOpenChat = openChat, onNewChat = newChat,
                             onTeam = { push(TeamsRoute.TeamRoute(it)) }, onChatRoute = { push(TeamsRoute.ChatRoute(it)) },
                             onTask = { push(TeamsRoute.TaskRoute(it)) }, onRoutines = { push(TeamsRoute.Routines) },
@@ -174,7 +174,6 @@ internal fun TeamsScreen(
                                 if (showCreated && created != null) stack.push(stack.top.id, TeamsRoute.MemberPage(created))
                             }
                         })
-                        TeamsRoute.Settings -> TeamsSettings(vm = vm, onBack = back)
                         is TeamsRoute.Plan -> TeamPlanPage(vm = vm, imported = r.imported, onBack = back, onCreated = { back() })
                         TeamsRoute.Routines -> RoutinesPage(onBack = back, onChat = { push(TeamsRoute.ChatRoute(it)) })
                         is TeamsRoute.TeamRoute -> TeamPage(vm, r.id, active, back,

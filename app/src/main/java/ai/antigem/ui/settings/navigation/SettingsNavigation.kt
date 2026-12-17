@@ -41,7 +41,22 @@ internal class SettingsNavigation(
     // Keep only the live editor callbacks here. No draft content enters a route or saved Bundle.
     val agentEdits = mutableStateMapOf<Long, () -> Unit>()
     val agentUnsaved get() = agentEdits.containsKey(visit.id)
-    val unsaved get() = serversUnsaved || terminalDraft?.dirty == true || agentUnsaved
+    var teamRules: MutableMap<Long, ai.antigem.ui.teams.TeamRuleDraft> = mutableStateMapOf()
+    val teamUnsaved get() = teamRules[visit.editor]?.dirty == true
+
+    fun openRule(draft: ai.antigem.ui.teams.TeamRuleDraft) {
+        if (current.section != SettingsSection.TEAMS_FRESH || searchOpen || confirmingLeave) return
+        open(SettingsSection.TEAMS_RULE)
+        if (current.section == SettingsSection.TEAMS_RULE) teamRules[visit.editor] = draft
+    }
+
+    fun carryOver() {
+        if (current.section != SettingsSection.TEAMS_RULE || searchOpen || confirmingLeave) return
+        search.clear()
+        pages.add(SettingsVisit(next++, SettingsRoute.of(SettingsSection.TEAMS_CARRY), visit.editor))
+    }
+
+    val unsaved get() = teamUnsaved || serversUnsaved || terminalDraft?.dirty == true || agentUnsaved
     val saving get() = (current.section.serverEditor && drafts[visit.editor]?.saving == true) ||
         terminalDraft?.saving == true
     fun serverPage(section: SettingsSection) {
@@ -74,6 +89,7 @@ internal class SettingsNavigation(
         val action = pendingLeave ?: return
         pendingLeave = null
         agentEdits.remove(visit.id)?.invoke()
+        teamRules.remove(visit.editor)
         terminalDraft?.discard()
         drafts.remove(visit.editor)
         action()
@@ -162,7 +178,8 @@ internal class SettingsNavigation(
             searchOpen -> closeSearch()
             saving -> return
             atRoot -> done()
-            current.section.serverEditor && pages[pages.lastIndex - 1].editor == visit.editor -> {
+            (current.section.serverEditor || current.section == SettingsSection.TEAMS_CARRY) &&
+                pages[pages.lastIndex - 1].editor == visit.editor -> {
                 pages.removeAt(pages.lastIndex)
                 search.clear()
             }

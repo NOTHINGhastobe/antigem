@@ -51,6 +51,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
     val terminalDrafts = runtime.terminals
     SideEffect {
         runtime.sessions.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
+        runtime.teamRules.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
         terminalDrafts.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
     }
     for (index in (sessions.size - 2).coerceAtLeast(0)..sessions.size) key(index) {
@@ -112,6 +113,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
                                         floating = nav.history.floating,
                                         vm = vm,
                                         serverDrafts = remember(contentId) { runtime.sessions.getOrPut(contentId) { mutableStateMapOf() } },
+                                        teamRules = remember(contentId) { runtime.teamRules.getOrPut(contentId) { mutableStateMapOf() } },
                                         terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableStateMapOf() } },
                                         windowVisible = active,
                                         launch = session?.settings,

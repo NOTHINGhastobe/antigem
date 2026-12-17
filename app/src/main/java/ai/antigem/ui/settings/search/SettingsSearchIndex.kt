@@ -47,7 +47,9 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
 
     private val items = entries.map { Item(it) }
     // Retain row IDs for older recents while showing a single result for a page and its matching title.
-    private val sharedTitles = setOf(SettingsSection.AGY_ACCOUNTS, SettingsSection.AGY_CLOUD,
+    private val sharedTitles = setOf(SettingsSection.JARVIS_AVATAR, SettingsSection.JARVIS_SHORTCUTS, SettingsSection.JARVIS_COMMAND_CENTER,
+        SettingsSection.TEAMS_FRESH, SettingsSection.TEAMS_NOTIFICATIONS, SettingsSection.TEAMS_KNOWLEDGE,
+        SettingsSection.AGY_ACCOUNTS, SettingsSection.AGY_CLOUD,
         SettingsSection.LOCAL_RUNTIME, SettingsSection.LOCAL_MODELS, SettingsSection.EGM_INSTRUCTIONS,
         SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE, SettingsSection.GITHUB_ACCOUNT, SettingsSection.GITHUB_IDENTITY, SettingsSection.GITHUB_REPOS, SettingsSection.STEM_BUNDLE, SettingsSection.AGENT_PICKER, SettingsSection.PILL_OVERVIEW, SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
         SettingsSection.HOME_LOOK, SettingsSection.HOME_MENU)
@@ -74,6 +76,13 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
         if (id == "WEBVIEW_EXTENSIONS/settings.webViewExtensions.repositories") return byId("page:PLUGIN_REPOSITORIES")
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
+            "JARVIS_LISTEN" -> listOf("JARVIS_SEND", "JARVIS_FOLLOW_UP", "JARVIS_INTERRUPTIONS", "JARVIS_RECOGNITION", "JARVIS_SHORTCUTS")
+            "JARVIS_VOICE" -> listOf("JARVIS_ENGINE", "JARVIS_DELIVERY")
+            "JARVIS_TASKS" -> listOf("JARVIS_RESULTS", "JARVIS_ANNOUNCEMENTS", "JARVIS_COMMAND_CENTER")
+            "JARVIS_SCREEN" -> listOf("JARVIS_CONVERSATION", "JARVIS_OUTSIDE", "JARVIS_AVATAR")
+            "JARVIS_CHAT" -> listOf("JARVIS_VISIBILITY", "JARVIS_CONTEXT", "JARVIS_FRESH")
+            "TEAMS" -> listOf("TEAMS_HISTORY", "TEAMS_FRESH", "TEAMS_NOTIFICATIONS", "TEAMS_BUDGET", "TEAMS_KNOWLEDGE")
+            "JARVIS" -> listOf("JARVIS_VISIBILITY")
             "WEBVIEW_EXTENSIONS" -> listOf("PLUGIN_REPOSITORIES", "PLUGIN_AUTHORS")
             "SKILLS_PLUGINS" -> listOf("AGY_PLUGINS")
             "EGM" -> listOf("EGM_SETUP", "EGM_REVIEW", "EGM_REPORTS", "EGM_INSTRUCTIONS")

@@ -34,6 +34,7 @@ internal fun SettingsScreen(
     onDismiss: () -> Unit,
     serverDrafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft>? = null,
     terminalDrafts: MutableMap<Long, ai.antigem.ui.settings.terminal.TerminalDraft>? = null,
+    teamRules: MutableMap<Long, ai.antigem.ui.teams.TeamRuleDraft>? = null,
     content: @Composable (ai.antigem.ui.settings.navigation.SettingsVisit, SettingsNavigation) -> Unit,
 ) {
     val context = LocalContext.current
@@ -56,6 +57,7 @@ internal fun SettingsScreen(
         restore = { saved -> createNavigation().apply { restore(saved, launch) } }
     )) { createNavigation() }
     if (serverDrafts != null) nav.drafts = serverDrafts
+    if (teamRules != null) nav.teamRules = teamRules
     if (terminalDrafts != null) nav.terminals = terminalDrafts
     val pageStates = rememberSaveableStateHolder()
     // A cross-link may pop several visits, including pages already out of composition.

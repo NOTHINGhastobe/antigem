@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Current implementation · [8.9 · Extensions and agent tools](08-settings/agents.md#89--extensions-and-agent-tools) · source changes awaiting compilation and phone review.** See the [8.9 handoff](#2026-12-17--89--extensions-and-agent-tools). The user requested 8.9 while the [8.8 review](#2026-12-17--88--agents-and-shared-context), [8.7 checks](#2026-12-17--87--terminal) and [compile follow-up](#2026-12-17--87--terminal-compile-failure) remain open. Keep the [8.6 checklist](#2026-12-17--86--connections), [Ubuntu compile follow-up](#2026-12-17--86--ubuntu-compile-failure), [8.5 checks](#2026-12-17--85--installation-and-device-tools) and earlier outstanding checks. Hold 8.10.
+**Current implementation · [8.10 · Jarvis and Teams](08-settings/assistants.md) · source changes awaiting compilation and phone review.** See the [8.10 handoff](#2026-12-17--810--jarvis-and-teams). The user requested 8.10 while the [8.9 review](#2026-12-17--89--extensions-and-agent-tools) and [provider and repository compile follow-up](#2026-12-17--8889--provider-and-repository-compile-failure) remain open. Keep the [8.8 review](#2026-12-17--88--agents-and-shared-context), [8.7 checks](#2026-12-17--87--terminal) and [compile follow-up](#2026-12-17--87--terminal-compile-failure), [8.6 checklist](#2026-12-17--86--connections), [Ubuntu compile follow-up](#2026-12-17--86--ubuntu-compile-failure), [8.5 checks](#2026-12-17--85--installation-and-device-tools) and earlier outstanding checks. Hold 8.11.
 
 **[8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. α1–α8 implemented in source. Awaiting manual review.
 
@@ -18,7 +18,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.9 source passes | 8.2–8.9 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.10 source passes | 8.2–8.10 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 | [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
@@ -1234,6 +1234,35 @@ No verification commands run. Compilation remains pending. On the phone, open Op
 6. Preview a command with and without the argument token. Try plugin and skill selection, duplicate and reserved names, draft cancellation, delete and Restore defaults. Check narrow widths, large type, RTL, light, dark, pure black, Monet, TalkBack, keyboard clearance and predictive Back cancellation.
 
 **User result** · Awaiting review. **Next action** · Address reported 8.9 issues before 8.10. Keep the previous compilation and phone cases open.
+
+### 2026-12-17 · 8.10 · Jarvis and Teams
+
+**Reference and adaptation** · Compared the local [Mangi-11/Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95) (GPLv3), especially `ui/screens/settings/SettingsScreen.kt` and `ui/app/AgentAppShell.kt`. Kept Eta’s single Settings header and 12 dp group spacing. Used [AntiGem’s shared Settings rules](08-settings/design.md) for 16 dp gutters and corners, outline icons, title-only navigation, controls and pure-black cards. Jarvis’s orb, voice controls and Teams’ rule and memory editors are AntiGem features.
+
+**Ownership and behavior**
+
+- `SettingsSection`, `SettingsAvailability`, `ChatSettingsContent`, `SettingsDirectories`, `SettingsSearchData` and `SettingsSearchIndex` retain the ten original Jarvis destinations and Teams root. Added 16 Jarvis and seven Teams destinations, including the nested editors. Moved row tags and redirected old result IDs. The global alerts page links to Teams notifications. `en.json` and `ProtectedTexts` supply labels and protected decision text.
+- `JarvisSettingsScreen` now hosts the overview, agent and model choices and directories. `JarvisSetup` rechecks the selected agent, Claude’s actual allow rule, applicable microphone permission and optional skill. `JarvisController` exposes attachment after initialization and `ClaudeConfigManager` exposes the existing global MCP session. Server presence alone does not establish authorization. The overview uses the last check in this Settings session. An unchecked connection points to Setup.
+- `JarvisListeningSettings`, `JarvisPhraseSettings`, `JarvisVoiceSettings`, `JarvisTaskSettings`, `JarvisDisplaySettings` and `JarvisChatSettings` replace the former long sections. Kept preference owners, Jarvis MCP keys, broad-policy confirmation, permission launchers, avatar cropping and chat rotation. The existing Test voice phrase runs only on tap. Online engines still share the saved voice name and key. The overview and conversation examples reuse the read-only orb and idle sizing from `JarvisOverlay`. Updated the listening and setup paths in `JarvisAppGuide`.
+- `TeamsScreen` now opens the window’s Settings visit at Teams. Retired the internal Settings step in `TeamsHistory` and its separate top bar. `TeamsSettings` owns the five task links, history example, notification schedule, budget and access, and shared notes. The Open Teams handoff remains main-window only. `Growth` prepares redacted global excerpts with duplicate counts and checks markers again on import. The existing admin tool keeps its one-call import.
+- `TeamRuleSettings` lists agent defaults and model overrides, with one explicit Save for a rule and its Carry over changes. Always start fresh uses the first idle threshold, as in `FreshChats.shouldStartFresh`. `RuntimeEditors`, `WindowSettings`, `SettingsScreen`, `SettingsNavigation` and `SettingsLeaveDialog` keep drafts per window session and editor. Returning from nested Carry over retains edits. Leaving the editor guards unsaved changes. Direct visits ask which rule to edit. A duplicate ID or a changed saved rule blocks replacement.
+
+**Evidence and limitations** · Source work only. No compilation, build, test, lint, generated index, install, emulator, phone or other verification commands. Rule drafts and import previews remain in memory and can be lost on process death. The comparison before saving uses the current company state without a cross-process lock. The quiet-hours example reflects the Teams policy. Actual delivery also depends on Android, the foreground chat and member-specific settings.
+
+**Phone checklist** · Exercise both windows where supported, including [N04, N08, N12 and N18](08-settings/navigation.md#return-cases).
+
+1. Open Jarvis disabled, then try chat only and voice. Check the status, agent availability, saved and default models, a disabled agent and Manage agents. Inspect each supported setup with and without tools. Verify the Claude grant independently, deny and grant microphone access, and return from system settings. Opening an example should never start recording or change permissions.
+2. Search a live Jarvis switch, old listening and chat results and hidden engine or follow-up fields. Check the prerequisite, highlight, Back and query restoration. Try duplicate, short and last phrases, automatic and manual send, follow-up waits and both recognition paths. Test voice explicitly with a suitable account. Check device fallback and verify quiet mode leaves approvals alone.
+3. Compare task results, announcements and per-chat voice choices. Cancel broad approval. Inspect the orb, overlay permission return, missing avatar states, crop, folder import and removal cancellation. Compare both synthetic history lists, shared memory, Jarvis memory, disabled fresh-chat thresholds and the current count.
+4. Open Teams settings from both the gear and Teams menu. In the main window open Teams and return to the caller. Try empty storage, long model IDs, duplicate models, all modes, reordered thresholds by removing and adding rows, zero limits and all four scopes. Edit Carry over and go Back. Check Save, discard cancellation, Close, search entry, a concurrent edit, rotation and scoped reset or removal on disposable rules.
+5. Try an overnight period, invalid time, Do Not Disturb, work waiting on the user, morning summary and global alerts. Compare used and remaining turns, an unlimited budget, member ceilings and individual exceptions. Check empty memory, failed reads, excluded project records, preview cancellation, duplicate imports and note removal.
+6. Review light, dark, pure black and Monet, large text, RTL, TalkBack, narrow windows, keyboard clearance, scroll restoration and predictive Back cancellation.
+
+**User result** · Awaiting review. **Next action** · Address reported 8.10 issues before 8.11. Keep all earlier compile and phone cases open.
+
+### 2026-12-17 · 8.10 · Jarvis context compile failure
+
+The user’s `installDebug` stopped in `compileDebugKotlin` at `JarvisSettingsScreen.kt:78`. The Context & memory branch now passes the existing `open` callback to `JarvisContext` for its Agent memory link. No verification commands run. Compilation remains pending. On the phone, open Jarvis → Jarvis chat → Context & memory → Agent memory and check that Back restores Context & memory.
 
 ### Entry template
 

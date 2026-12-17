@@ -90,6 +90,8 @@ object JarvisController {
         private set
     private var attached = false
     val isAttached get() = attached
+    private val _attachment = MutableStateFlow(false)
+    val attachment = _attachment.asStateFlow()
 
     // ---- observable state
     private val _phase = MutableStateFlow(Phase.OFF)
@@ -268,6 +270,7 @@ object JarvisController {
         scope.launch { questionLoop() }
         scope.launch { ChatCompletionMonitor.events.collect { c -> runCatching { onChatDone(c) } } }
         JarvisEvents.start(scope)
+        _attachment.value = true
     }
 
     /** Turns Jarvis on or off (Settings). */

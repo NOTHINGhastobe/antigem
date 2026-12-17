@@ -140,18 +140,41 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     EGM_REPORTS({ L.settings.agents.reports }, { L.settings.egm.inTheProjectFolderEachTopic }),
     EGM_INSTRUCTIONS({ L.settings.egm.instructions }, { L.settings.egm.whatEachCommandTellsTheAgent }),
     EGM({ L.settings.agents.egm }, { L.settings.dialog.planADesignAndHaveFresh }),
+    JARVIS_SEND({ L.settings.assistants.send }, { "" }),
+    JARVIS_FOLLOW_UP({ L.settings.assistants.followUp }, { "" }),
+    JARVIS_INTERRUPTIONS({ L.settings.assistants.interruptions }, { "" }),
+    JARVIS_RECOGNITION({ L.settings.assistants.recognition }, { "" }),
+    JARVIS_SHORTCUTS({ L.jarvis.settings.voiceShortcuts }, { "" }),
+    JARVIS_ENGINE({ L.settings.assistants.engine }, { "" }),
+    JARVIS_DELIVERY({ L.settings.assistants.delivery }, { "" }),
+    JARVIS_RESULTS({ L.settings.assistants.results }, { "" }),
+    JARVIS_ANNOUNCEMENTS({ L.settings.assistants.announcements }, { "" }),
+    JARVIS_COMMAND_CENTER({ L.jarvis.settings.commandCenter }, { "" }),
+    JARVIS_CONVERSATION({ L.settings.assistants.conversation }, { "" }),
+    JARVIS_OUTSIDE({ L.settings.assistants.outside }, { "" }),
+    JARVIS_AVATAR({ L.jarvis.settings.customAvatar }, { "" }),
+    JARVIS_VISIBILITY({ L.settings.assistants.visibility }, { "" }),
+    JARVIS_CONTEXT({ L.settings.assistants.context }, { "" }),
+    JARVIS_FRESH({ L.settings.assistants.fresh }, { "" }),
+    TEAMS_HISTORY({ L.settings.assistants.history }, { "" }),
+    TEAMS_FRESH({ L.teams.settings.freshChats }, { "" }),
+    TEAMS_NOTIFICATIONS({ L.teams.settings.notifications }, { "" }),
+    TEAMS_BUDGET({ L.settings.assistants.budget }, { "" }),
+    TEAMS_KNOWLEDGE({ L.teams.settings.whatMembersKnowAboutYou }, { "" }),
+    TEAMS_RULE({ L.settings.assistants.rule }, { "" }),
+    TEAMS_CARRY({ L.settings.assistants.carry }, { "" }),
     TEAMS({ L.common.teams }, { L.settings.dialog.aiMembersAndTeamsNotificationsQuiet }),
     JARVIS({ L.common.jarvis }, { L.settings.dialog.handsFreeVoiceControlOfThe }),
-    JARVIS_AGENT({ L.settings.dialog.jarvisAgent }, { L.settings.dialog.whichAgentAndModelJarvisTalks }),
-    JARVIS_PERSONALITY({ L.settings.dialog.jarvisPersonalityYou }, { L.settings.dialog.howJarvisSpeaksAndWhatIt }),
-    JARVIS_SETUP({ L.settings.dialog.jarvisSetup }, { L.settings.dialog.theJarvisMcpServerPermissionsAnd }),
-    JARVIS_WAKE({ L.settings.dialog.jarvisWakingJarvis }, { L.settings.dialog.buttonWakePhraseHandsFreeMode }),
-    JARVIS_LISTEN({ L.settings.dialog.jarvisListeningSending }, { L.settings.dialog.whenYourWordsAreSentSend }),
-    JARVIS_VOICE({ L.settings.dialog.jarvisVoiceOutput }, { L.settings.dialog.jarvisVoiceSpeedPitchAndQuiet }),
-    JARVIS_TASKS({ L.settings.dialog.jarvisManagerTasks }, { L.settings.dialog.whatJarvisTellsYouAboutTasks }),
-    JARVIS_APPROVALS({ L.settings.dialog.jarvisApprovals }, { L.settings.dialog.approvalsByVoiceAndAppSetting }),
-    JARVIS_SCREEN({ L.settings.dialog.jarvisScreenLook }, { L.settings.dialog.screenOnTheOrbAndWhat }),
-    JARVIS_CHAT({ L.settings.dialog.jarvisJarvisChat }, { L.settings.dialog.liveContextFreshChatsAndJarvis }),
+    JARVIS_AGENT({ L.settings.assistants.agentModel }, { L.settings.dialog.whichAgentAndModelJarvisTalks }),
+    JARVIS_PERSONALITY({ L.jarvis.settings.personalityYou }, { L.settings.dialog.howJarvisSpeaksAndWhatIt }),
+    JARVIS_SETUP({ L.settings.assistants.setup }, { L.settings.dialog.theJarvisMcpServerPermissionsAnd }),
+    JARVIS_WAKE({ L.settings.assistants.wake }, { L.settings.dialog.buttonWakePhraseHandsFreeMode }),
+    JARVIS_LISTEN({ L.jarvis.settings.listeningSending }, { L.settings.dialog.whenYourWordsAreSentSend }),
+    JARVIS_VOICE({ L.jarvis.settings.voiceOutput }, { L.settings.dialog.jarvisVoiceSpeedPitchAndQuiet }),
+    JARVIS_TASKS({ L.settings.assistants.tasks }, { L.settings.dialog.whatJarvisTellsYouAboutTasks }),
+    JARVIS_APPROVALS({ L.common.approvals }, { L.settings.dialog.approvalsByVoiceAndAppSetting }),
+    JARVIS_SCREEN({ L.settings.assistants.screen }, { L.settings.dialog.screenOnTheOrbAndWhat }),
+    JARVIS_CHAT({ L.jarvis.settings.jarvisChat }, { L.settings.dialog.liveContextFreshChatsAndJarvis }),
     DIAGNOSTICS({ L.settings.dialog.diagnosticsPerformance }, { L.settings.dialog.liveNetworkConnectionsActiveStreams }),
     UTILITIES({ L.settings.dialog.utilities }, { L.settings.dialog.handyDeviceTools }),
     GITHUB({ L.settings.shell.github }, { L.settings.dialog.signInWithTheGithubCli }),
@@ -180,6 +203,22 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
 
     /** The Jarvis section this page shows (Settings → Jarvis → …), or null. */
     val jarvisPage: ai.antigem.ui.jarvis.JarvisSettingsPage? get() = when (this) {
+        JARVIS_SEND -> ai.antigem.ui.jarvis.JarvisSettingsPage.SEND
+        JARVIS_FOLLOW_UP -> ai.antigem.ui.jarvis.JarvisSettingsPage.FOLLOW_UP
+        JARVIS_INTERRUPTIONS -> ai.antigem.ui.jarvis.JarvisSettingsPage.INTERRUPTIONS
+        JARVIS_RECOGNITION -> ai.antigem.ui.jarvis.JarvisSettingsPage.RECOGNITION
+        JARVIS_SHORTCUTS -> ai.antigem.ui.jarvis.JarvisSettingsPage.SHORTCUTS
+        JARVIS_ENGINE -> ai.antigem.ui.jarvis.JarvisSettingsPage.ENGINE
+        JARVIS_DELIVERY -> ai.antigem.ui.jarvis.JarvisSettingsPage.DELIVERY
+        JARVIS_RESULTS -> ai.antigem.ui.jarvis.JarvisSettingsPage.RESULTS
+        JARVIS_ANNOUNCEMENTS -> ai.antigem.ui.jarvis.JarvisSettingsPage.ANNOUNCEMENTS
+        JARVIS_COMMAND_CENTER -> ai.antigem.ui.jarvis.JarvisSettingsPage.COMMAND_CENTER
+        JARVIS_CONVERSATION -> ai.antigem.ui.jarvis.JarvisSettingsPage.CONVERSATION
+        JARVIS_OUTSIDE -> ai.antigem.ui.jarvis.JarvisSettingsPage.OUTSIDE
+        JARVIS_AVATAR -> ai.antigem.ui.jarvis.JarvisSettingsPage.AVATAR
+        JARVIS_VISIBILITY -> ai.antigem.ui.jarvis.JarvisSettingsPage.VISIBILITY
+        JARVIS_CONTEXT -> ai.antigem.ui.jarvis.JarvisSettingsPage.CONTEXT
+        JARVIS_FRESH -> ai.antigem.ui.jarvis.JarvisSettingsPage.FRESH
         JARVIS_AGENT -> ai.antigem.ui.jarvis.JarvisSettingsPage.AGENT
         JARVIS_PERSONALITY -> ai.antigem.ui.jarvis.JarvisSettingsPage.PERSONALITY
         JARVIS_SETUP -> ai.antigem.ui.jarvis.JarvisSettingsPage.SETUP
@@ -197,6 +236,14 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     val parent: SettingsSection get() = parentFor(this == X11_DESKTOP && chrootRunsPhone())
 
     internal fun parentFor(chroot: Boolean): SettingsSection = when (this) {
+        JARVIS_SEND, JARVIS_FOLLOW_UP, JARVIS_INTERRUPTIONS, JARVIS_RECOGNITION, JARVIS_SHORTCUTS -> JARVIS_LISTEN
+        JARVIS_ENGINE, JARVIS_DELIVERY -> JARVIS_VOICE
+        JARVIS_RESULTS, JARVIS_ANNOUNCEMENTS, JARVIS_COMMAND_CENTER -> JARVIS_TASKS
+        JARVIS_CONVERSATION, JARVIS_OUTSIDE, JARVIS_AVATAR -> JARVIS_SCREEN
+        JARVIS_VISIBILITY, JARVIS_CONTEXT, JARVIS_FRESH -> JARVIS_CHAT
+        TEAMS_HISTORY, TEAMS_FRESH, TEAMS_NOTIFICATIONS, TEAMS_BUDGET, TEAMS_KNOWLEDGE -> TEAMS
+        TEAMS_RULE -> TEAMS_FRESH
+        TEAMS_CARRY -> TEAMS_RULE
         GLASS_MOTION, THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
         MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP -> CHAT_NAVIGATION
         PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION -> FLOATING_PILLS

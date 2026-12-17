@@ -46,7 +46,6 @@ internal class TeamsHistory(entry: TeamsEntry?, hasCaller: Boolean) {
         for ((id, route) in safe) putString(id.toString(), when (route) {
             TeamsRoute.Home -> "home"
             TeamsRoute.Routines -> "routines"
-            TeamsRoute.Settings -> "settings"
             is TeamsRoute.ChatRoute -> "chat:" + route.id
             is TeamsRoute.MemberPage -> "member:" + route.id
             is TeamsRoute.Edit -> "edit:" + route.id.orEmpty()
@@ -64,7 +63,6 @@ internal class TeamsHistory(entry: TeamsEntry?, hasCaller: Boolean) {
             val route = when (text.substringBefore(':')) {
                 "home" -> TeamsRoute.Home
                 "routines" -> TeamsRoute.Routines
-                "settings" -> TeamsRoute.Settings
                 "chat" -> TeamsRoute.ChatRoute(arg)
                 "member" -> TeamsRoute.MemberPage(arg)
                 "edit" -> TeamsRoute.Edit(arg.ifBlank { null })

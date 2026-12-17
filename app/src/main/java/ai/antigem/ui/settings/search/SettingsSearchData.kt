@@ -58,6 +58,14 @@ internal object SettingsSearchData {
         for (s in SettingsSection.entries) {
             if (s in NOT_PAGES || !available(s)) continue
             val aliases = when (s) {
+                SettingsSection.JARVIS_AGENT -> "voice agent backend model"
+                SettingsSection.JARVIS_AVATAR -> "custom avatar images orb"
+                SettingsSection.JARVIS_SHORTCUTS -> "voice commands phrases stop repeat interrupt"
+                SettingsSection.JARVIS_COMMAND_CENTER -> "manager autopilot"
+                SettingsSection.TEAMS_FRESH -> "new chat context reset summary"
+                SettingsSection.TEAMS_RULE -> "idle tokens smart always continue"
+                SettingsSection.TEAMS_NOTIFICATIONS -> "alerts quiet hours schedule"
+                SettingsSection.TEAMS_KNOWLEDGE -> "profile facts growth agent memory"
                 SettingsSection.AGY_CLOUD -> "cloud projects repositories github drive connections"
                 SettingsSection.TERMINAL_TEXT -> "terminal customization font appearance look style"
                 SettingsSection.TERMINAL_KEYS -> "keyboard ctrl esc toolbar termux extra keys"

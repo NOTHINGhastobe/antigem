@@ -50,7 +50,7 @@ MCP servers give the agents tools. Antigravity: Settings → Antigravity → MCP
 one-tap presets for the built-in servers: Browser (open pages, click, type, read, screenshots), Terminal (sessions, commands,
 output), Android (see and control the phone; must be allowed in Settings → Android Automation), Notes & To-dos, Custom Plugin,
 Plugin Developer, Mini App Developer (build, test and sign mini apps), Theme, Stitch, and Jarvis (this voice control). The Jarvis server must be added to the agent that runs Jarvis:
-Settings → Jarvis → Setup has a one-tap Add button.
+Settings → Jarvis → Setup for this agent has a one-tap Add button.
 """.trim()),
             Entry("plugins", listOf("plugin", "extension", "skill", "install plugin", "/plu"), """
 Custom AntiGem plugins (Settings → Custom AntiGem Plugins) add MCP tools and skills. Install from a ZIP or a GitHub repository;
@@ -108,7 +108,7 @@ tile "Jarvis", a headset / Bluetooth button (one press talks or sends, two press
 Long-press the orb for the Jarvis panel (tasks, conversation, typing, quick switches).
 Sending: by default nothing is sent while you pause to think; end with a send phrase ("send it", "send kar do", "bhej do") or tap
 Send / press the headset button. A cancel phrase ("scratch that", "never mind", "rehne do") throws the message away. Both phrase
-lists are editable in Settings → Jarvis → Listening & sending (the phrase lists open with Edit), where "Send automatically when I pause" can also be switched on.
+lists are editable in Settings → Jarvis → Listening & sending → When to send (open the phrase lists with Edit), where "Send automatically when I pause" can also be switched on.
 After Jarvis speaks it listens for a reply when it expects one (or always / never); with no word at all for a few seconds the
 mic closes. Settings → Jarvis → Personality & you: whom Jarvis speaks as (female, male, neutral: matters in Hindi and similar
 languages) and notes about you (what to call you, language, context), sent with the first message of every Jarvis chat.
@@ -121,8 +121,8 @@ approval or asks a question, and can pass your answer or a new direction on. Ask
 run the tests", "stop the build". The tasks are listed in the Jarvis panel (long-press the orb) with open and stop buttons.
 """.trim()),
             Entry("troubleshooting", listOf("not working", "problem", "error", "broken", "fix", "cannot", "can't", "offline", "doesn't", "mic", "microphone"), """
-Jarvis can't control the app: the Jarvis MCP server is not added to the agent running Jarvis (Settings → Jarvis → Setup → Add).
-Jarvis doesn't hear: allow the microphone (Setup), or switch Voice input to "This device". Jarvis is silent: check the voice in
+Jarvis can't control the app: the Jarvis MCP server is not added to the agent running Jarvis (Settings → Jarvis → Setup for this agent → Add).
+Jarvis doesn't hear: allow the microphone (Setup), or choose "This device" under Listening & sending → Recognition. Jarvis is silent: check the voice in
 Voice output (Test voice) and that quiet mode is off. Wake phrase doesn't work: hands-free must be on, Trigger set to Wake phrase.
 Chats don't answer: jarvis_get_health shows the bridge, the hub and Claude Code; restart the server from Settings → Servers.
 """.trim())

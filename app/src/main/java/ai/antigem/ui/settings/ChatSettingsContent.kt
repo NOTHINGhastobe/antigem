@@ -43,6 +43,7 @@ internal fun ChatSettingsContent(
     vm: ChatViewModel,
     floating: Boolean,
     serverDrafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft>,
+    teamRules: MutableMap<Long, ai.antigem.ui.teams.TeamRuleDraft>,
     terminalDrafts: MutableMap<Long, TerminalDraft>,
     windowVisible: Boolean,
     launch: SettingsLaunch?,
@@ -69,11 +70,13 @@ internal fun ChatSettingsContent(
         jarvisEnabled = JarvisPreferences.enabled.state.homeValue(),
         voiceAssistant = JarvisPreferences.voiceAssistant.state.homeValue()
     )
+    val jarvisChecks = remember { mutableStateMapOf<ai.antigem.domain.model.AgentKind, Boolean>() }
     var reaPresetVisit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     SettingsScreen(launch, access, {
         val servers = vm.mcpServers.homeValue()
         remember(servers) { servers.map { it.name } }
-    }, windowVisible, onDismiss, serverDrafts, terminalDrafts) { visit, nav ->
+    }, windowVisible, onDismiss, serverDrafts, terminalDrafts, teamRules) { visit, nav ->
+        SideEffect { teamRules.keys.removeAll { !nav.contains(it) } }
         val route = visit.route
         SideEffect { serverDrafts.keys.removeAll { !nav.contains(it) } }
         SideEffect { terminalDrafts.keys.removeAll { !nav.contains(it) } }
@@ -193,13 +196,17 @@ internal fun ChatSettingsContent(
                     AgentDestination(vm, visit, nav, agentStatuses)
                 MESSAGE_QUEUE -> ai.antigem.ui.settings.chat.MessageQueueSettings(vm.messageQueue)
                 STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS -> StemRenderingScreen(section, nav::open)
-                TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(vm, Modifier.fillMaxSize(), onOpenTeams)
-                JARVIS -> ai.antigem.ui.jarvis.JarvisSettingsScreen(bg, border) { page ->
-                    nav.open(SettingsSection.entries.first { it.jarvisPage == page })
-                }
-                JARVIS_AGENT, JARVIS_PERSONALITY, JARVIS_SETUP, JARVIS_WAKE, JARVIS_LISTEN,
-                JARVIS_VOICE, JARVIS_TASKS, JARVIS_APPROVALS, JARVIS_SCREEN, JARVIS_CHAT ->
-                    ai.antigem.ui.jarvis.JarvisSettingsSectionPage(section.jarvisPage!!, bg, border)
+                TEAMS, TEAMS_HISTORY, TEAMS_FRESH, TEAMS_NOTIFICATIONS,
+                TEAMS_BUDGET, TEAMS_KNOWLEDGE, TEAMS_RULE, TEAMS_CARRY ->
+                    ai.antigem.ui.teams.TeamsSettingsContent(vm, visit, nav, onOpenTeams)
+                JARVIS, JARVIS_AGENT, JARVIS_PERSONALITY, JARVIS_SETUP,
+                JARVIS_WAKE, JARVIS_LISTEN, JARVIS_VOICE, JARVIS_TASKS,
+                JARVIS_APPROVALS, JARVIS_SCREEN, JARVIS_CHAT, JARVIS_SEND,
+                JARVIS_FOLLOW_UP, JARVIS_INTERRUPTIONS, JARVIS_RECOGNITION, JARVIS_SHORTCUTS,
+                JARVIS_ENGINE, JARVIS_DELIVERY, JARVIS_RESULTS, JARVIS_ANNOUNCEMENTS,
+                JARVIS_COMMAND_CENTER, JARVIS_CONVERSATION, JARVIS_OUTSIDE, JARVIS_AVATAR,
+                JARVIS_VISIBILITY, JARVIS_CONTEXT, JARVIS_FRESH ->
+                    ai.antigem.ui.jarvis.JarvisSettingsScreen(section, agentStatuses, jarvisChecks, nav::open)
                 HOME_TERMINAL -> LegacyCardColumn { LauncherSettings() }
                 HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_SECURITY ->
                     LegacyCardColumn { ai.antigem.ui.homescreen.HomeScreenSettingsCard(section, nav::open) }
@@ -287,7 +294,16 @@ private fun SettingsDestination(
             MESSAGE_QUEUE, STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS, CHAT_NAVIGATION, THEMES, TEXT_SIZE, GLASS_MOTION, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
             TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD, TERMINAL_KEYS,
             TERMINAL_CONNECTION, TERMINAL_GESTURES, TERMINAL_LINUX, X11_DESKTOP,
-            LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, REA_GROUPS, ANDROID_DEV, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
+            LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, REA_GROUPS, ANDROID_DEV, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, ADB_CONNECT, SERVERS, OPENCODE_PAGE,
+            JARVIS, JARVIS_AGENT, JARVIS_PERSONALITY, JARVIS_SETUP,
+            JARVIS_WAKE, JARVIS_LISTEN, JARVIS_VOICE, JARVIS_TASKS,
+            JARVIS_APPROVALS, JARVIS_SCREEN, JARVIS_CHAT, JARVIS_SEND,
+            JARVIS_FOLLOW_UP, JARVIS_INTERRUPTIONS, JARVIS_RECOGNITION, JARVIS_SHORTCUTS,
+            JARVIS_ENGINE, JARVIS_DELIVERY, JARVIS_RESULTS, JARVIS_ANNOUNCEMENTS,
+            JARVIS_COMMAND_CENTER, JARVIS_CONVERSATION, JARVIS_OUTSIDE, JARVIS_AVATAR,
+            JARVIS_VISIBILITY, JARVIS_CONTEXT, JARVIS_FRESH, TEAMS,
+            TEAMS_HISTORY, TEAMS_FRESH, TEAMS_NOTIFICATIONS, TEAMS_BUDGET,
+            TEAMS_KNOWLEDGE, TEAMS_RULE, TEAMS_CARRY,
             AGENT_SELECTION, GLOBAL_CONTEXT, AGENT_MEMORY, MEMORY_LIST, AGENT_HISTORY,
             EGM, EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS,
             LOCAL, LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS, AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY,

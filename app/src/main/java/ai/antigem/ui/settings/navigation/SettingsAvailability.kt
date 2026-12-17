@@ -35,7 +35,9 @@ internal data class SettingsAvailability(
         SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS -> !pcActive
         SettingsSection.BACKUPS -> !remote && localInstalled == true
         SettingsSection.JARVIS_SETUP -> jarvisEnabled
-        SettingsSection.JARVIS_WAKE, SettingsSection.JARVIS_LISTEN, SettingsSection.JARVIS_VOICE -> voiceAssistant
+        SettingsSection.JARVIS_WAKE, SettingsSection.JARVIS_LISTEN, SettingsSection.JARVIS_VOICE,
+        SettingsSection.JARVIS_SEND, SettingsSection.JARVIS_FOLLOW_UP, SettingsSection.JARVIS_INTERRUPTIONS, SettingsSection.JARVIS_RECOGNITION,
+        SettingsSection.JARVIS_SHORTCUTS, SettingsSection.JARVIS_ENGINE, SettingsSection.JARVIS_DELIVERY -> voiceAssistant
         SettingsSection.UTILITIES, SettingsSection.TERMUX_ONLY -> false
         else -> true
     }

@@ -261,6 +261,7 @@ class ClaudeConfigManager(
     // list per visit so a probe in another window cannot replace a project's records.
     private val globalMcp = McpSession()
     val mcpServers get() = globalMcp.mcpServers
+    internal val jarvisMcp get() = globalMcp
     fun loadMcp(cwd: String?) = globalMcp.loadMcp(cwd)
     fun addMcp(req: ClaudeMcpAddRequest, cwd: String?) = globalMcp.addMcp(req, cwd)
 

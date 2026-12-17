@@ -37,7 +37,7 @@ internal fun NotificationsPage(open: (SettingsSection) -> Unit) {
         }
         Spacer(Modifier.height(SettingsGap))
         SettingsGroupLabel(L.settings.personal.manage)
-        DirectoryLinks(SettingsSection.TEAMS to ai.antigem.ui.settings.home.SettingsHomeIcons.Teams,
+        DirectoryLinks(SettingsSection.TEAMS_NOTIFICATIONS to ai.antigem.ui.settings.home.SettingsHomeIcons.Teams,
             SettingsSection.JARVIS_TASKS to Icons.Outlined.Mic, open = open)
     }
 }

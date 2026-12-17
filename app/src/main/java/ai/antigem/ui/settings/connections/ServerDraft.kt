@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 
 /** Per activity, then per Settings session and editor root. Never serialized. */
 internal class RuntimeEditors : androidx.lifecycle.ViewModel() {
+    val teamRules = mutableMapOf<Long, MutableMap<Long, ai.antigem.ui.teams.TeamRuleDraft>>()
     val terminals = mutableMapOf<Long, MutableMap<Long, ai.antigem.ui.settings.terminal.TerminalDraft>>()
     val sessions = mutableMapOf<Long, MutableMap<Long, ServerDraft>>()
 }
