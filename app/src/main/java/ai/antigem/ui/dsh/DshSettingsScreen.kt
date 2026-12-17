@@ -96,7 +96,7 @@ fun DshSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // ~/.dsh/skills, which dsh watches: a skill added or turned off applies without a restart
-            ai.antigem.ui.settings.AgentSkillsPanel(ai.antigem.domain.model.AgentKind.DSH, DshAccent)
+            ai.antigem.ui.settings.AgentSkillsPanel(ai.antigem.domain.model.AgentKind.DSH)
         }
         DshSettingsPage.SERVER -> DshServerPage(backend)
         DshSettingsPage.BROWSER -> DshBrowserPage(backend)

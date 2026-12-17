@@ -65,18 +65,9 @@ private fun agentName(agent: AgentKind) = when (agent) {
     AgentKind.CLAUDE -> L.common.claudeCode
     AgentKind.CODEX -> L.common.codex
     AgentKind.AGY -> L.settings.setupWithAi.antigravityAgy
-    AgentKind.OPENCODE -> "OpenCode"
+    AgentKind.OPENCODE -> SettingsSection.OPENCODE.title
     AgentKind.LOCAL -> L.common.onDevice
     AgentKind.DSH -> L.common.deepseekHarness
-}
-
-private fun agentAccent(agent: AgentKind) = when (agent) {
-    AgentKind.CLAUDE -> ClaudeAccent
-    AgentKind.CODEX -> CodexAccent
-    AgentKind.AGY -> AgyAccent
-    AgentKind.OPENCODE -> OpenCodeAccent
-    AgentKind.LOCAL -> ai.antigem.ui.components.LocalAccent
-    AgentKind.DSH -> ai.antigem.ui.components.DshAccent
 }
 
 /** owner/repo, owner/repo@branch or a GitHub link → a link any agent can open. */
@@ -172,13 +163,13 @@ fun repoSetupPrompt(source: String, agent: AgentKind, kind: RepoSetupKind): Stri
  * it into the chat they want. [agent]: the agent whose settings page this came from (picked first).
  */
 @Composable
-fun SetupWithAiDialog(source: String, agent: AgentKind, reason: String?, onDismiss: () -> Unit) {
+fun SetupWithAiDialog(source: String, agent: AgentKind, reason: String?, initialKind: RepoSetupKind = RepoSetupKind.ALL, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var target by remember { mutableStateOf(agent) }
-    var kind by remember { mutableStateOf(RepoSetupKind.ALL) }
+    var kind by remember { mutableStateOf(initialKind) }
     var copied by remember { mutableStateOf(false) }
     val prompt = remember(source, target, kind) { repoSetupPrompt(source, target, kind) }
-    val accent = agentAccent(target)
+    val accent = MaterialTheme.colorScheme.primary
     LaunchedEffect(prompt) { copied = false }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -204,7 +195,7 @@ fun SetupWithAiDialog(source: String, agent: AgentKind, reason: String?, onDismi
                     AgentKind.entries.filter { it != AgentKind.LOCAL }.forEach { a ->
                         FilterChip(
                             selected = target == a, onClick = { target = a }, label = { Text(agentName(a), fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = agentAccent(a).copy(alpha = 0.18f), selectedLabelColor = agentAccent(a))
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer)
                         )
                     }
                 }

@@ -83,13 +83,14 @@ internal fun ChatSettingsContent(
         val groups = { nav.openPrerequisite(REA_GROUPS) }
         val adb = { nav.open(ADB_CONNECT) }
         val plugins = { nav.open(WEBVIEW_EXTENSIONS) }
+        CompositionLocalProvider(LocalToolStatuses provides agentStatuses, LocalToolSetup provides nav::openPrerequisite) {
         SettingsDestination(route, access.remote, reaPresetVisit == visit.id) { destination, chroot ->
             when (destination) {
                 TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
                     section.title, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
                 ) { nav.open(SERVERS) }
                 MAIN -> SettingsHome(access, nav::open)
-                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP,
+                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, AGENT_TOOLS, DATA_RECOVERY, ABOUT_HELP,
                 CHAT_NAVIGATION, HOME_SCREEN, FLOATING_PILLS ->
                     ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open) {
                         if (section == CONNECTIONS) ai.antigem.ui.settings.connections.RuntimeSummary(vm.isBridgeOnline.homeValue(), vm.isServerOnline.homeValue())
@@ -154,11 +155,9 @@ internal fun ChatSettingsContent(
                     onDeleted = { if (nav.visit.id == visit.id) nav.open(SERVERS) }
                 )
                 CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(onTerminal = onOpenTerminal)
-                WEBVIEW_EXTENSIONS -> WebViewExtensionsScreen(onChanged = { vm.refreshMcpServers() })
-                SLASH_COMMANDS -> CustomSlashCommandsScreen()
+                WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES, PLUGIN_AUTHORS, SLASH_COMMANDS,
+                MCP, SKILLS_PLUGINS, AGY_PLUGINS -> ExtensionDestination(vm, nav, section)
                 PROJECT_CHECKPOINTS -> ai.antigem.ui.checkpoint.ProjectCheckpointsScreen()
-                MCP -> LegacyMcpPage(vm, nav, bg, border)
-                SKILLS_PLUGINS -> LegacySkillsPage(vm, bg, border)
                 TERMINAL, TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD, TERMINAL_KEYS,
                 TERMINAL_CONNECTION, TERMINAL_GESTURES -> TerminalPage(
                     section, remember(visit.id) { terminalDrafts.getOrPut(visit.id) { TerminalDraft() } },
@@ -244,6 +243,7 @@ internal fun ChatSettingsContent(
                 TROUBLESHOOT -> TroubleshootScreen(bg, border, nav::open)
                 DONATE -> ai.antigem.ui.donate.DonatePage(cardBg = bg, cardBorder = border)
             }
+            }
         }
     }
 }
@@ -275,7 +275,7 @@ private fun SettingsDestination(
     CompositionLocalProvider(LocalReaPreset provides openReaPreset) {
         when (target) {
             SERVER_ADDRESSES, SERVER_SSH, SERVER_CONTROL, SERVER_FORWARDS, SERVER_SECURITY, SERVER_PATHS, UBUNTU_SESSION, UBUNTU_STORAGE, UBUNTU_NETWORK, UBUNTU_PACKAGES, UBUNTU_BACKUP, UBUNTU_MAINTENANCE, GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS, APP_RESET, CONNECT_PC, UBUNTU_CHROOT, GITHUB,
-            TERMUX_ONLY, MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
+            TERMUX_ONLY, MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, AGENT_TOOLS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
             MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
             PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION,
             LANGUAGE_STORE, LANGUAGE_CREATE,
@@ -289,16 +289,10 @@ private fun SettingsDestination(
             LOCAL, LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS, AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY,
             AGY_RULES, AGY_PROJECTS, AGY_APPROVAL,
             ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
+            WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES, PLUGIN_AUTHORS, MCP, SKILLS_PLUGINS, AGY_PLUGINS,
             SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
-            else -> {
-                val customScroll = when (route) {
-                    is SettingsRoute.Claude -> route.page != ai.antigem.ui.claude.ClaudeSettingsPage.PLUGINS
-                    is SettingsRoute.Codex -> route.page != ai.antigem.ui.codex.CodexSettingsPage.PLUGINS
-                    is SettingsRoute.Dsh -> route.page != ai.antigem.ui.dsh.DshSettingsPage.PLUGINS
-                    else -> false
-                }
-                if (customScroll) render(target, chroot) else LegacySettingsBody { render(target, chroot) }
-            }
+            CLAUDE_PAGE, CODEX_PAGE, DSH_PAGE -> render(target, chroot)
+            else -> LegacySettingsBody { render(target, chroot) }
         }
     }
 }

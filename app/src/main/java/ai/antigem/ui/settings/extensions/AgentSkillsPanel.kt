@@ -60,7 +60,6 @@ import ai.antigem.data.skills.AgentSkillsClient
 import ai.antigem.data.skills.RepoSkillsInspectResponse
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.theme.QuotaAmber
-import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
@@ -68,6 +67,10 @@ import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.settings.components.SettingsRule
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
 
 private fun toast(msg: String, ok: Boolean = true) =
     AppToastHelper.showToast(msg, if (ok) ChatToastType.SUCCESS else ChatToastType.ERROR)
@@ -99,7 +102,11 @@ private fun pluginHint(agent: AgentKind, kinds: List<String>): String? {
  * Not scrollable itself: put it in a scrolling column.
  */
 @Composable
-fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}) {
+fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
+    val accent = MaterialTheme.colorScheme.primary
+    var details by remember { mutableStateOf<AgentSkillDto?>(null) }
+    var filter by rememberSaveable { mutableStateOf(0) }
+    var replace by remember { mutableStateOf<(() -> Unit)?>(null) }
     val scope = rememberCoroutineScope()
     var skills by remember { mutableStateOf<List<AgentSkillDto>?>(null) }
     var dir by remember { mutableStateOf("") }
@@ -124,7 +131,7 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
             .onFailure { loadError = it.message ?: L.settings.agentSkills.couldNotListTheSkills }
         loading = false
     }
-    LaunchedEffect(agent) { reload() }
+    if (LocalSettingsReady.current) LaunchedEffect(agent) { reload() }
 
     // turn a skill off (the agent stops loading it) or on again, the agent's own way (the bridge knows it)
     fun toggle(s: AgentSkillDto, on: Boolean) {
@@ -166,25 +173,40 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
         }
     }
 
-    // ---- add from GitHub
-    ClaudeCard {
+    // Give each vendor a distinct search identity even though the importer is shared.
+    val importTag = when (agent) {
+        AgentKind.CLAUDE -> Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.settings.agentSkills.addSkillsFromGithub, keywords = "repository import", page = "SKILLS")
+        AgentKind.CODEX -> Modifier.searchableSetting(SettingsSection.CODEX_PAGE, L.settings.agentSkills.addSkillsFromGithub, keywords = "repository import", page = "SKILLS")
+        AgentKind.OPENCODE -> Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.settings.agentSkills.addSkillsFromGithub, keywords = "repository import", page = "SKILLS")
+        AgentKind.DSH -> Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.agentSkills.addSkillsFromGithub, keywords = "repository import", page = "SKILLS")
+        else -> Modifier
+    }
+    val filterTag = when (agent) {
+        AgentKind.CLAUDE -> Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.settings.extensions.filter, keywords = "enabled disabled skills", page = "SKILLS")
+        AgentKind.CODEX -> Modifier.searchableSetting(SettingsSection.CODEX_PAGE, L.settings.extensions.filter, keywords = "enabled disabled skills", page = "SKILLS")
+        AgentKind.OPENCODE -> Modifier.searchableSetting(SettingsSection.OPENCODE_PAGE, L.settings.extensions.filter, keywords = "enabled disabled skills", page = "SKILLS")
+        AgentKind.DSH -> Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.settings.extensions.filter, keywords = "enabled disabled skills", page = "SKILLS")
+        else -> Modifier
+    }
+    ClaudeCard(importTag) {
+        ToolTarget(agent, project = null)
         PanelTitle(L.settings.agentSkills.addSkillsFromGithub)
         PanelHint(L.settings.agentSkills.aGithubRepositoryOwnerRepoOr)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                source, { source = it; findError = null }, singleLine = true,
+                source, { source = it; findError = null; found = null; picked.clear() }, singleLine = true,
                 placeholder = { Text(L.settings.agentSkills.ownerRepoOrGithubComLink) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { find() }),
-                modifier = Modifier.weight(1f), enabled = !installing
+                modifier = Modifier.weight(1f), enabled = !installing && !inspecting
             )
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = { find() }, enabled = source.isNotBlank() && !inspecting && !installing,
                 colors = ButtonDefaults.buttonColors(containerColor = accent)
             ) {
-                if (inspecting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) else Text(L.settings.agentSkills.find)
+                if (inspecting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(L.settings.agentSkills.find)
             }
         }
         if (inspecting) PanelHint(L.settings.agentSkills.lookingForSkillsInTheRepository, Modifier.padding(top = 6.dp))
@@ -235,9 +257,12 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
                     Button(
                         onClick = {
                             val paths = res.skills.filter { picked[it.path] == true }.map { it.path }
+                            val selectedSource = source.trim()
+                            val collision = res.skills.any { it.path in paths && it.exists && !it.sameSource }
+                            val apply: () -> Unit = {
                             installing = true
                             scope.launch {
-                                AgentSkillsClient.install(agent, source.trim(), paths, replace = true)
+                                AgentSkillsClient.install(agent, selectedSource, paths, replace = true)
                                     .onSuccess { r ->
                                         val updated = r.replaced.size
                                         toast(buildString {
@@ -256,11 +281,13 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
                                 }
                                 installing = false
                             }
+                            }
+                            if (collision) replace = apply else apply()
                         },
                         enabled = count > 0 && !installing, colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) {
                         if (installing) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                             Spacer(Modifier.width(8.dp))
                             Text(L.settings.agentSkills.adding)
                         } else Text(if (count == 1) L.settings.agentSkills.add1Skill else L.settings.agentSkills.addCountSkills(count))
@@ -272,8 +299,20 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
         }
     }
 
-    // ---- the skills folder
-    ClaudeCard {
+    replace?.let { install ->
+        AlertDialog(onDismissRequest = { replace = null },
+            title = { Text(L.settings.extensions.replace) },
+            text = { Text(L.settings.extensions.replaceWarning) },
+            confirmButton = { TextButton({ replace = null; install() }) { Text(L.settings.extensions.replace) } },
+            dismissButton = { TextButton({ replace = null }) { Text(L.common.cancel) } })
+    }
+    ClaudeCard(filterTag) {
+        Text(L.settings.extensions.filter, style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(L.settings.skillsAndPlugins.all, L.common.on, L.common.off).forEachIndexed { i, title ->
+                FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(title) })
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 PanelTitle(L.settings.agentSkills.yourSkillsValue((skills?.let { " (${it.size})" } ?: "")))
@@ -286,13 +325,13 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
             }
         }
         loadError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
-        val list = skills
+        val list = skills?.filter { filter == 0 || it.enabled == (filter == 1) }
         when {
             list == null && loadError == null -> PanelHint(L.common.loading, Modifier.padding(top = 6.dp))
-            list != null && list.isEmpty() -> PanelHint(L.settings.agentSkills.noSkillsHereYetAddSome, Modifier.padding(top = 6.dp))
+            list != null && list.isEmpty() -> PanelHint(if (filter == 0) L.settings.agentSkills.noSkillsHereYetAddSome else L.settings.skillsAndPlugins.noSkillsDiscovered, Modifier.padding(top = 6.dp))
         }
         list.orEmpty().forEach { s ->
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            SettingsRule(0.dp)
             val op = busy[s.id]
             // TalkBack: name, description and the box are one item; Update / Remove stay their own
             Row(Modifier.toggleRowSemantics(s.enabled, { toggle(s, it) }, role = Role.Checkbox, enabled = op == null), verticalAlignment = Alignment.CenterVertically) {
@@ -325,6 +364,9 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
                         fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                TextButton({ details = s }) { Text(L.common.details) }
                 if (op != null) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
                     Spacer(Modifier.width(6.dp))
@@ -339,7 +381,7 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
                             busy.remove(s.id)
                         }
                     }) { Icon(Icons.Outlined.Refresh, L.settings.agentSkills.updateFromGithub, tint = accent) }
-                    IconButton(onClick = { confirmRemove = s }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = QuotaRed.copy(alpha = 0.85f)) }
+                    IconButton(onClick = { confirmRemove = s }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)) }
                 }
             }
         }
@@ -348,7 +390,10 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
         PanelHint(L.settings.agentSkills.theAgentReadsItsSkillsWhen)
     }
 
-    aiSetup?.let { (src, why) -> SetupWithAiDialog(src, agent, why) { aiSetup = null } }
+    details?.let { skill ->
+        SkillMarkdown(skill.path, skill.name, skill.description) { details = null }
+    }
+    aiSetup?.let { (src, why) -> SetupWithAiDialog(src, agent, why, RepoSetupKind.SKILLS) { aiSetup = null } }
 
     confirmRemove?.let { s ->
         AlertDialog(
@@ -361,11 +406,11 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
                     busy[s.id] = "remove"
                     scope.launch {
                         AgentSkillsClient.remove(agent, s.id)
-                            .onSuccess { toast("${s.name} removed"); reload(); onChanged() }
+                            .onSuccess { toast(L.settings.extensions.removed(s.name)); reload(); onChanged() }
                             .onFailure { toast(it.message ?: L.settings.agentSkills.couldNotRemoveName(s.name), ok = false) }
                         busy.remove(s.id)
                     }
-                }) { Text(L.common.remove, color = QuotaRed) }
+                }) { Text(L.common.remove, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(L.common.cancel) } }
         )
@@ -374,7 +419,7 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
 
 /** [AgentSkillsPanel] in a full-height dialog, for screens whose own list can't hold it (Antigravity's Skills tab). */
 @Composable
-fun AgentSkillsDialog(agent: AgentKind, accent: Color, title: String, onDismiss: () -> Unit) {
+fun AgentSkillsDialog(agent: AgentKind, title: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
@@ -389,7 +434,7 @@ fun AgentSkillsDialog(agent: AgentKind, accent: Color, title: String, onDismiss:
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AgentSkillsPanel(agent, accent)
+                    AgentSkillsPanel(agent)
                 }
             }
         }
@@ -430,12 +475,13 @@ fun AgyGitHubPluginDialog(accent: Color, onInstalled: () -> Unit, onDismiss: () 
             installing = false
         }
     }
+    val dismiss = toolDismiss(source.isNotBlank() && (output == null || failed), installing, onDismiss)
     AlertDialog(
-        onDismissRequest = { if (!installing) onDismiss() },
+        onDismissRequest = dismiss,
         title = { Text(L.settings.agentSkills.installAPluginFromGithub) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                PanelHint("An Antigravity or Claude Code plugin (or a Claude Code marketplace, which installs all its plugins): owner/repo or a github.com link. agy's own installer adds it, the same as `agy plugin install`.")
+                PanelHint(L.settings.extensions.githubPlugin)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     source, { source = it }, singleLine = true, enabled = !installing,
@@ -464,22 +510,31 @@ fun AgyGitHubPluginDialog(accent: Color, onInstalled: () -> Unit, onDismiss: () 
             if (output != null && !failed) TextButton(onClick = onDismiss) { Text(L.common.done) }
             else Button(onClick = { install() }, enabled = source.isNotBlank() && !installing, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text(L.common.install) }
         },
-        dismissButton = { if (output == null || failed) TextButton(onClick = onDismiss, enabled = !installing) { Text(L.common.cancel) } }
+        dismissButton = { if (output == null || failed) TextButton(onClick = dismiss, enabled = !installing) { Text(L.common.cancel) } }
     )
-    aiSetup?.let { (src, why) -> SetupWithAiDialog(src, AgentKind.AGY, why) { aiSetup = null } }
+    aiSetup?.let { (src, why) -> SetupWithAiDialog(src, AgentKind.AGY, why, RepoSetupKind.PLUGINS) { aiSetup = null } }
 }
 
-/** A slim row at the top of a list: what it adds, and a button that opens the GitHub dialog. */
+
 @Composable
-fun GitHubActionRow(title: String, subtitle: String, button: String, accent: Color, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = accent.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(subtitle, fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-            }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = onClick, shape = RoundedCornerShape(10.dp)) { Text(button, fontSize = 12.sp, color = accent) }
-        }
+internal fun SkillMarkdown(folder: String, name: String, description: String, close: () -> Unit) {
+    val file = folder.removePrefix("file://").trimEnd('/').let {
+        if (it.endsWith(".md", ignoreCase = true)) it else "$it/SKILL.md"
     }
+    var content by remember(file) { mutableStateOf<String?>(null) }
+    LaunchedEffect(file) {
+        content = if (folder.isBlank()) "" else ai.antigem.data.daemon.IdeApiClient.readFile(file).orEmpty()
+    }
+    AlertDialog(onDismissRequest = close, title = { Text(name) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(file, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            if (description.isNotBlank()) Text(description)
+            val markdown = content
+            when {
+                markdown == null -> Text(L.common.loading)
+                markdown.isBlank() -> Text(L.settings.skillsAndPlugins.noMarkdownContentFoundInSkill)
+                else -> ai.antigem.ui.components.MarkdownContent(content = markdown)
+            }
+        }
+    }, confirmButton = { TextButton(close) { Text(L.common.close) } })
 }

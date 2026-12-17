@@ -113,7 +113,8 @@ internal fun AgentDirectory(
             child(setup, Icons.Outlined.Cloud, AGY_CLOUD)
             child(answers, Icons.Outlined.Security, COMMANDS)
             child(tools, Icons.Outlined.Hub, MCP)
-            child(tools, Icons.Outlined.AutoAwesome, SKILLS_PLUGINS)
+            child(tools, Icons.Outlined.Psychology, SKILLS_PLUGINS)
+            child(tools, Icons.Outlined.Extension, AGY_PLUGINS)
             child(tools, Icons.Outlined.HeadsetMic, AGY_VOICE)
             child(advanced, Icons.Outlined.Lock, AGY_PRIVACY)
             AgentKind.AGY

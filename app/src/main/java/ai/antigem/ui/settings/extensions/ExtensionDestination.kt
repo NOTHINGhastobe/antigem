@@ -2,15 +2,26 @@ package ai.antigem.ui.settings
 
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.settings.navigation.SettingsNavigation
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.graphics.Color
 
-// Temporary bindings until 8.9. Keep manager state and operations out of the navigation host.
+import ai.antigem.ui.settings.SettingsSection.*
+
 @Composable
-internal fun LegacyMcpPage(vm: ChatViewModel, nav: SettingsNavigation, bg: Color, border: BorderStroke) {
-    McpSubScreen(
+internal fun ExtensionDestination(vm: ChatViewModel, nav: SettingsNavigation, section: SettingsSection) {
+    when (section) {
+        WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES -> WebViewExtensionsScreen(section, nav::open) { vm.refreshMcpServers() }
+        PLUGIN_AUTHORS -> PluginAuthors()
+        SLASH_COMMANDS -> CustomSlashCommandsScreen()
+        MCP -> AntigravityServers(vm, nav)
+        SKILLS_PLUGINS, AGY_PLUGINS -> AntigravityTools(vm, section == AGY_PLUGINS)
+        else -> error("Unexpected extension section $section")
+    }
+}
+
+@Composable
+private fun AntigravityServers(vm: ChatViewModel, nav: SettingsNavigation) {
+    AntigravityMcp(
         mcpServers = vm.mcpServers.collectAsState().value,
         isLoading = vm.isMcpLoading.collectAsState().value,
         isRefreshing = vm.isMcpRefreshing.collectAsState().value,
@@ -18,8 +29,6 @@ internal fun LegacyMcpPage(vm: ChatViewModel, nav: SettingsNavigation, bg: Color
         errorMessage = vm.mcpErrorMessage.collectAsState().value,
         statusMessage = vm.mcpStatusMessage.collectAsState().value,
         onClearStatus = { vm.clearMcpStatus() },
-        cardBg = bg,
-        cardBorder = border,
         onRefreshAll = { vm.refreshMcpServers() },
         onRefreshServer = { vm.refreshMcpServers(it) },
         onToggleServer = { name, enabled -> vm.toggleMcpServer(name, enabled) },
@@ -30,14 +39,15 @@ internal fun LegacyMcpPage(vm: ChatViewModel, nav: SettingsNavigation, bg: Color
         installingCascadePluginId = vm.installingCascadePluginId.collectAsState().value,
         onSearchCascadePlugins = { vm.loadAvailableCascadePlugins(it) },
         onInstallCascadePlugin = { vm.installCascadeMcpPlugin(it) },
-        onOpenRea = { nav.open(SettingsSection.REA) },
-        onOpenReaGroups = { nav.open(SettingsSection.REA_GROUPS) }
+        onOpenRea = { nav.openPrerequisite(SettingsSection.REA) },
+        onOpenReaGroups = { nav.openPrerequisite(SettingsSection.REA_GROUPS) }
     )
 }
 
 @Composable
-internal fun LegacySkillsPage(vm: ChatViewModel, bg: Color, border: BorderStroke) {
-    SkillsAndPluginsSubScreen(
+private fun AntigravityTools(vm: ChatViewModel, plugins: Boolean) {
+    AntigravityLibrary(
+        pluginsPage = plugins,
         skills = vm.allSkills.collectAsState().value,
         isSkillsLoading = vm.isSkillsLoading.collectAsState().value,
         skillsFilterScope = vm.skillsFilterScope.collectAsState().value,
@@ -56,7 +66,5 @@ internal fun LegacySkillsPage(vm: ChatViewModel, bg: Color, border: BorderStroke
         statusMessage = vm.pluginActionStatusMessage.collectAsState().value,
         errorMessage = vm.pluginActionErrorMessage.collectAsState().value,
         onClearStatus = { vm.clearPluginActionStatus() },
-        cardBg = bg,
-        cardBorder = border
     )
 }

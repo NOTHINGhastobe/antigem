@@ -41,8 +41,8 @@ import ai.antigem.i18n.L
 fun PluginIcon(source: String, size: Dp = 40.dp) {
     val shape = RoundedCornerShape(size / 4)
     val fallback: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Extension, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size / 2))
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Extension, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
         }
     }
     Box(Modifier.size(size).clip(shape)) {
@@ -64,11 +64,11 @@ fun VersionChange(installed: String, incoming: String, incomingLabel: String = L
     val hint = when (PluginVersions.compare(incoming, installed)) {
         null -> ""
         0 -> L.settings.pluginUi.sameVersion
-        in 1..Int.MAX_VALUE -> " (newer)"
+        in 1..Int.MAX_VALUE -> L.settings.extensions.newer
         else -> L.settings.pluginUi.olderThanInstalled
     }
-    Text("Installed: ${PluginVersions.label(installed)}  →  $incomingLabel: ${PluginVersions.label(incoming)}$hint", style = MaterialTheme.typography.bodySmall,
-        color = if (hint.startsWith(" (older")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(L.settings.extensions.versions(PluginVersions.label(installed), incomingLabel, PluginVersions.label(incoming), hint), style = MaterialTheme.typography.bodySmall,
+        color = if ((PluginVersions.compare(incoming, installed) ?: 0) < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** The repository setup guide bundled with the plugin SDK docs. */
@@ -114,8 +114,8 @@ private suspend fun saveToDownloads(context: Context, fileName: String, mime: St
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AntiGem")
                 }
-                val uri = resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: error("Cannot create file")
-                resolver.openOutputStream(uri)?.use(write) ?: error("Cannot write file")
+                val uri = resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: error(L.settings.extensions.writeFailure)
+                resolver.openOutputStream(uri)?.use(write) ?: error(L.settings.extensions.writeFailure)
             } else {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AntiGem").apply { mkdirs() }
                 File(dir, fileName).outputStream().use(write)

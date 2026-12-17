@@ -80,10 +80,14 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     GITHUB_REPOS({ L.settings.connections.repos }, { L.settings.connections.repoInfo }),
     APP_RESET({ L.settings.connections.reset }, { L.settings.connections.resetInfo }),
     CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
-    WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
+    AGENT_TOOLS({ L.settings.extensions.agentTools }, { L.settings.extensions.agentHint }),
+    PLUGIN_REPOSITORIES({ L.settings.webViewExtensions.repositories }, { L.settings.pluginRepositoriesTab.onlyAddRepositoriesYouTrustPlugins }),
+    PLUGIN_AUTHORS({ L.settings.extensions.authors }, { L.settings.pluginRepositoriesTab.allPluginDocsAndExamplesAs }),
+    WEBVIEW_EXTENSIONS({ L.settings.extensions.appPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
     SLASH_COMMANDS({ L.settings.dialog.slashCommands }, { L.settings.dialog.yourOwnCommandsAndWhatThey }),
     MCP({ L.settings.dialog.mcpServers }, { L.settings.dialog.modelContextProtocolToolsIntegrations }),
-    SKILLS_PLUGINS({ L.settings.dialog.skillsPlugins }, { L.settings.dialog.agentCapabilitiesGooglePluginsAnd }),
+    SKILLS_PLUGINS({ L.common.skills }, { L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate }),
+    AGY_PLUGINS({ L.common.plugins }, { L.settings.dialog.agentCapabilitiesGooglePluginsAnd }),
     TERMINAL({ L.common.terminal }, { L.settings.dialog.fontCursorAndColorsAndSsh }),
     TERMINAL_CONNECTION({ L.settings.connections.terminal }, { L.settings.dialog.useTerminalViaSsh }),
     TERMINAL_TEXT({ L.settings.terminal.text }, { L.settings.terminal.textHint }),
@@ -203,7 +207,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
         SERVERS, CONNECT_PC, GITHUB -> CONNECTIONS
         ADB_CONNECT, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, REA, ANDROID_DEV -> DEVICE_TOOLS
-        WEBVIEW_EXTENSIONS, SLASH_COMMANDS -> EXTENSIONS
+        WEBVIEW_EXTENSIONS, SLASH_COMMANDS, AGENT_TOOLS -> EXTENSIONS
+        PLUGIN_REPOSITORIES -> WEBVIEW_EXTENSIONS
+        PLUGIN_AUTHORS -> PLUGIN_REPOSITORIES
         FILE_PICKER, PROJECT_CHECKPOINTS, BACKUPS, DATA_PROTECTION -> DATA_RECOVERY
         ABOUT, UPDATES, TROUBLESHOOT, DONATE -> ABOUT_HELP
         TERMINAL_CONNECTION, TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD,
@@ -212,7 +218,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         TERMUX_SUPPORT -> TERMINAL_LINUX
         LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS -> LOCAL
         AGY_RULES, AGY_PROJECTS, AGY_APPROVAL -> COMMANDS
-        AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY, AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
+        AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY, AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, AGY_PLUGINS, COMMANDS -> ANTIGRAVITY
         CLAUDE_PAGE -> CLAUDE
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX

@@ -25,7 +25,7 @@ internal data class SettingsAvailability(
         SettingsSection.ANTIGRAVITY, SettingsSection.AGY_CLI, SettingsSection.AGY_CLOUD,
         SettingsSection.AGY_ACCOUNT, SettingsSection.AGY_ACCOUNTS, SettingsSection.AGY_PRIVACY,
         SettingsSection.AGY_RULES, SettingsSection.AGY_PROJECTS, SettingsSection.AGY_APPROVAL,
-        SettingsSection.AGY_VOICE, SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS,
+        SettingsSection.AGY_VOICE, SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS, SettingsSection.AGY_PLUGINS,
         SettingsSection.COMMANDS -> AgentKind.AGY in agents
         SettingsSection.DEVELOPER, SettingsSection.DIAGNOSTICS,
         SettingsSection.DEV_LOGS, SettingsSection.DEV_RUNTIME -> developer

@@ -1,6 +1,12 @@
 package ai.antigem.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.itemsIndexed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ai.antigem.ui.settings.agents.AgentCard
+import ai.antigem.ui.settings.agents.AgentColumn
+import ai.antigem.ui.settings.components.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -34,12 +40,11 @@ import ai.antigem.ui.settings.search.searchableSetting
  * install/update status, and the guide for hosting one. [runOperation]'s result is shown as a notice.
  */
 @Composable
-fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -> Unit, folderTaken: (String) -> Boolean, freeFolder: (String) -> String) {
-    val context = LocalContext.current
+fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -> Unit, folderTaken: (String) -> Boolean, freeFolder: (String) -> String, header: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    var input by remember { mutableStateOf("") }
+    var input by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var addError by remember { mutableStateOf<String?>(null) }
-    var guide by remember { mutableStateOf<String?>(null) }
+    var remove by remember { mutableStateOf<PluginRepo?>(null) }
     // A new install whose default folder name is taken waits here for another name (with what the user approved)
     var pending by remember { mutableStateOf<Triple<PluginRepo, RepoPlugin, RepoPluginDetails>?>(null) }
     var folder by remember { mutableStateOf("") }
@@ -62,40 +67,25 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.pluginRepositoriesTab.hostYourOwnRepository, keywords = "guide publish github").fillMaxWidth()) {
-            Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L.settings.pluginRepositoriesTab.hostYourOwnRepository, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                    Text(L.settings.pluginRepositoriesTab.howToLayOutAGithub(PluginRepositories.INDEX), style = MaterialTheme.typography.bodySmall)
-                }
-                IconButton(onClick = { guide = runCatching { readBundledGuide(context) }.getOrElse { L.settings.pluginRepositoriesTab.guideNotFoundMessage(it.message) } }) { Icon(Icons.Outlined.Visibility, L.settings.pluginRepositoriesTab.viewGuide) }
-                IconButton(onClick = { scope.launch { saveToDownloads(context, "antigem-plugin-repository.md", readBundledGuide(context)) } }) { Icon(Icons.Outlined.Download, L.settings.pluginRepositoriesTab.downloadGuide) }
-            }
-        }
-        Card(Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.pluginRepositoriesTab.pluginSdkForPc, hint = L.settings.pluginRepositoriesTab.allPluginDocsAndExamplesAs, keywords = "download docs examples zip").fillMaxWidth()) {
-            Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L.settings.pluginRepositoriesTab.pluginSdkForPc, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                    Text(L.settings.pluginRepositoriesTab.allPluginDocsAndExamplesAs, style = MaterialTheme.typography.bodySmall)
-                }
-                IconButton(onClick = { scope.launch { saveToDownloads(context, "antigem-plugin-sdk.zip", bundledSdkZip(context), "application/zip") } }) { Icon(Icons.Outlined.FolderZip, L.settings.pluginRepositoriesTab.downloadPluginSdkZip) }
-            }
-        }
+    SettingsList() {
+        item("links") { Column(verticalArrangement = Arrangement.spacedBy(SettingsGap)) { header() }; Spacer(Modifier.height(SettingsGap)) }
+        item("add") { AgentCard {
         OutlinedTextField(value = input, onValueChange = { input = it; addError = null }, label = { Text(L.settings.pluginRepositoriesTab.githubRepository) },
             placeholder = { Text(L.settings.pluginRepositoriesTab.ownerRepoOwnerRepoBranchOr) }, singleLine = true,
-            modifier = Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.pluginRepositoriesTab.githubRepository, hint = L.settings.pluginRepositoriesTab.onlyAddRepositoriesYouTrustPlugins, keywords = "add plugin source").fillMaxWidth(),
+            modifier = Modifier.searchableSetting(SettingsSection.PLUGIN_REPOSITORIES, L.settings.pluginRepositoriesTab.githubRepository, hint = L.settings.pluginRepositoriesTab.onlyAddRepositoriesYouTrustPlugins, keywords = "add plugin source").fillMaxWidth(),
             isError = addError != null, supportingText = { Text(addError ?: L.settings.pluginRepositoriesTab.onlyAddRepositoriesYouTrustPlugins) })
-        Button(enabled = input.isNotBlank(), onClick = {
+        Button(modifier = Modifier.searchableSetting(SettingsSection.PLUGIN_REPOSITORIES, L.settings.pluginRepositoriesTab.addRepository), enabled = !busy && input.isNotBlank(), onClick = {
             runCatching { PluginRepositories.parse(input).also { PluginRepositories.add(it) } }
                 .onSuccess { repo -> input = ""; scope.launch { PluginRepositories.refresh(repo) } }
                 .onFailure { addError = it.message }
         }) { Text(L.settings.pluginRepositoriesTab.addRepository) }
 
         if (PluginRepositories.repos.isEmpty()) Text(L.settings.pluginRepositoriesTab.noRepositoriesAdded, style = MaterialTheme.typography.bodySmall)
+        }; Spacer(Modifier.height(SettingsGap)) }
         PluginRepositories.repos.forEach { repo ->
             val listing = PluginRepositories.listings[repo.label]
-            Card(Modifier.fillMaxWidth()) {
+            val plugins = listing?.plugins.orEmpty()
+            item("source:" + repo.label) { SettingsCardRow(0, plugins.size + 1) {
                 Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -104,19 +94,31 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
                         }
                         if (repo.label in PluginRepositories.loading) CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = L.common.checking }, strokeWidth = 2.dp)
                         else IconButton(onClick = { scope.launch { PluginRepositories.refresh(repo) } }) { Icon(Icons.Outlined.Refresh, L.common.checkForUpdates) }
-                        IconButton(onClick = { PluginRepositories.remove(repo) }) { Icon(Icons.Outlined.Delete, L.settings.pluginRepositoriesTab.removeRepository) }
+                        IconButton(enabled = !busy, onClick = { remove = repo }) { Icon(Icons.Outlined.Delete, L.settings.pluginRepositoriesTab.removeRepository) }
                     }
                     PluginRepositories.errors[repo.label]?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
                     if (listing != null && listing.plugins.isEmpty()) Text(L.settings.pluginRepositoriesTab.thisRepositoryListsNoPlugins, style = MaterialTheme.typography.bodySmall)
-                    listing?.plugins?.forEach { plugin ->
-                        RepoPluginRow(repo, plugin, busy, onView = { details = Triple(repo, plugin, false) }, onInstall = { details = Triple(repo, plugin, true) })
+                }
+            }; if (plugins.isEmpty()) Spacer(Modifier.height(SettingsGap)) }
+            itemsIndexed(plugins, key = { index, plugin -> "${repo.label}:$index:${plugin.path}" }) { index, plugin ->
+                SettingsCardRow(index + 1, plugins.size + 1) {
+                    Box(Modifier.padding(16.dp)) {
+                        RepoPluginRow(repo, plugin, busy, onView = { details = Triple(repo, plugin, false) },
+                            onInstall = { details = Triple(repo, plugin, true) })
                     }
                 }
+                if (index == plugins.lastIndex) Spacer(Modifier.height(SettingsGap))
             }
         }
     }
 
-    guide?.let { MarkdownViewerDialog(L.settings.pluginRepositoriesTab.pluginRepositoryGuide, it, "antigem-plugin-repository.md") { guide = null } }
+    if (!LocalSettingsPresented.current) return
+    remove?.let { repo ->
+        ConfirmToolRemoval(repo.label, L.settings.extensions.removeSource(repo.label), { remove = null }) {
+            PluginRepositories.remove(repo)
+            remove = null
+        }
+    }
     details?.let { (repo, plugin, askFirst) ->
         PluginDetailsDialog(repo, plugin, PluginRepositories.installedFor(repo, plugin), askFirst, busy,
             onInstall = { shown -> details = null; installOrUpdate(repo, plugin, shown) }, onDismiss = { details = null })
@@ -176,10 +178,9 @@ private fun RepoPluginRow(repo: PluginRepo, plugin: RepoPlugin, busy: Boolean, o
 /** Real progress of a repository install or update; the bar only moves without a percentage while the size is unknown. */
 @Composable
 internal fun PluginInstallProgress(progress: ai.antigem.ui.browser.RepoInstallProgress, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
     val fraction = progress.fraction
-    val files = if (progress.filesTotal > 0) "${progress.filesDone}/${progress.filesTotal} files" else null
+    val files = if (progress.filesTotal > 0) L.settings.extensions.files(progress.filesDone, progress.filesTotal) else null
     val label = when (progress.phase) {
         "listing" -> L.settings.pluginRepositoriesTab.readingTheRepository
         "downloading" -> listOfNotNull(
@@ -200,4 +201,34 @@ internal fun PluginInstallProgress(progress: ai.antigem.ui.browser.RepoInstallPr
             if (fraction != null) Text(L.settings.shell.percent((fraction * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
     }
+}
+
+
+@Composable
+internal fun PluginAuthors() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var guide by remember { mutableStateOf<String?>(null) }
+    AgentColumn {
+        Column(Modifier.searchableSetting(SettingsSection.PLUGIN_AUTHORS, L.settings.pluginRepositoriesTab.hostYourOwnRepository, keywords = "guide publish github").fillMaxWidth()) { SettingsCardRow {
+            Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.settings.pluginRepositoriesTab.hostYourOwnRepository, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                    Text(L.settings.pluginRepositoriesTab.howToLayOutAGithub(PluginRepositories.INDEX), style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { guide = runCatching { readBundledGuide(context) }.getOrElse { L.settings.pluginRepositoriesTab.guideNotFoundMessage(it.message) } }) { Icon(Icons.Outlined.Visibility, L.settings.pluginRepositoriesTab.viewGuide) }
+                IconButton(onClick = { scope.launch { saveToDownloads(context, "antigem-plugin-repository.md", readBundledGuide(context)) } }) { Icon(Icons.Outlined.Download, L.settings.pluginRepositoriesTab.downloadGuide) }
+            }
+        } }
+        Column(Modifier.searchableSetting(SettingsSection.PLUGIN_AUTHORS, L.settings.pluginRepositoriesTab.pluginSdkForPc, hint = L.settings.pluginRepositoriesTab.allPluginDocsAndExamplesAs, keywords = "download docs examples zip").fillMaxWidth()) { SettingsCardRow {
+            Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.settings.pluginRepositoriesTab.pluginSdkForPc, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                    Text(L.settings.pluginRepositoriesTab.allPluginDocsAndExamplesAs, style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { scope.launch { saveToDownloads(context, "antigem-plugin-sdk.zip", withContext(Dispatchers.IO) { bundledSdkZip(context) }, "application/zip") } }) { Icon(Icons.Outlined.FolderZip, L.settings.pluginRepositoriesTab.downloadPluginSdkZip) }
+            }
+        } }
+    }
+    guide?.let { MarkdownViewerDialog(L.settings.pluginRepositoriesTab.pluginRepositoryGuide, it, "antigem-plugin-repository.md") { guide = null } }
 }

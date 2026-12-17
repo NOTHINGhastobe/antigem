@@ -41,13 +41,6 @@ fun CustomSlashCommandsScreen() {
     var restore by rememberSaveable { mutableStateOf(false) }
     val commands = CustomSlashCommands.commands
     SettingsList {
-        item("preview") {
-            SettingsPreview {
-                Text(L.settings.alpha.exampleCommand + " " + L.settings.alpha.exampleFile, fontFamily = FontFamily.Monospace)
-                Text(L.settings.alpha.command(L.settings.alpha.exampleFile))
-            }
-            Spacer(Modifier.height(SettingsGap))
-        }
         item("actions") {
             SettingsCardRow {
                 TextButton({ creating = true }, Modifier.searchableSetting(SettingsSection.SLASH_COMMANDS,
@@ -68,7 +61,7 @@ fun CustomSlashCommandsScreen() {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text("/${command.name}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-                        if (CustomSlashCommands.isDefault(command.name)) Text(L.common.builtIn, style = MaterialTheme.typography.labelSmall)
+                        Text(if (CustomSlashCommands.isDefault(command.name)) L.common.builtIn else L.settings.extensions.personal, style = MaterialTheme.typography.labelSmall)
                     }
                     Text(command.description.ifBlank { command.expansion }, style = MaterialTheme.typography.bodySmall, maxLines = 2,
                         overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -112,8 +105,12 @@ private fun CustomSlashCommandDialog(initial: CustomSlashCommand?, onDismiss: ()
         "settings.customSlashCommands.plugin", L.settings.customSlashCommands.plugin) {
         it == "settings.customSlashCommands.skill"
     }
+    val dismiss = toolDismiss(
+        CustomSlashCommand(name, description, expansion, pluginId, skill) != (initial ?: CustomSlashCommand("")),
+        close = onDismiss
+    )
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         title = { Text(if (initial == null) L.settings.customSlashCommands.newSlashCommand else L.settings.customSlashCommands.editName(initial.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +128,7 @@ private fun CustomSlashCommandDialog(initial: CustomSlashCommand?, onDismiss: ()
                 if (plugin != null) Text(listOf(plugin.name, skill).filter { it.isNotBlank() }.joinToString(" · "))
                 SettingsRule(0.dp)
                 SearchableSetting(SettingsSection.SLASH_COMMANDS, L.settings.customSlashCommands.plugin) {
-                    Choice(L.settings.customSlashCommands.plugin, plugin?.let { "${it.folderName} (${it.name})" } ?: L.settings.customSlashCommands.none,
+                    Choice(L.settings.customSlashCommands.plugin, plugin?.let { "${it.folderName} (${it.name})" } ?: pluginId.ifBlank { L.settings.customSlashCommands.none },
                         listOf("" to L.settings.customSlashCommands.none) + plugins.map { it.id to "${it.folderName} (${it.name})" }) { pluginId = it; skill = "" }
                 }
                 if (plugin != null && skills.isNotEmpty()) SearchableSetting(SettingsSection.SLASH_COMMANDS, L.settings.customSlashCommands.skill) {
@@ -145,7 +142,7 @@ private fun CustomSlashCommandDialog(initial: CustomSlashCommand?, onDismiss: ()
             runCatching { CustomSlashCommands.save(CustomSlashCommand(name, description.trim(), expansion.trim(), pluginId, skill), initial?.name) }
                 .onSuccess { onDismiss() }.onFailure { error = it.message }
         }) { Text(L.common.save) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
+        dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } }
     )
 }
 

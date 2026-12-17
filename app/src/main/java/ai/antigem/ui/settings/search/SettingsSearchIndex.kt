@@ -71,8 +71,11 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
         if (id.startsWith("AGY_CLOUD/cloud.agyCloudUi.")) return byId("page:AGY_CLOUD")
         if (id == "TERMINAL/settings.extraKeys.extraKeysAndShortcuts") return byId("page:TERMINAL_KEYS")
         if (id == "TERMINAL/settings.dialog.terminalCustomization") return byId("page:TERMINAL_TEXT")
+        if (id == "WEBVIEW_EXTENSIONS/settings.webViewExtensions.repositories") return byId("page:PLUGIN_REPOSITORIES")
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
+            "WEBVIEW_EXTENSIONS" -> listOf("PLUGIN_REPOSITORIES", "PLUGIN_AUTHORS")
+            "SKILLS_PLUGINS" -> listOf("AGY_PLUGINS")
             "EGM" -> listOf("EGM_SETUP", "EGM_REVIEW", "EGM_REPORTS", "EGM_INSTRUCTIONS")
             "COMMANDS" -> listOf("AGY_RULES", "AGY_PROJECTS", "AGY_APPROVAL")
             "AGY_CLI" -> listOf("AGY_ACCOUNT", "AGY_ACCOUNTS", "AGY_PRIVACY")

@@ -55,6 +55,7 @@ private fun isHost(p: String) = p.contains("://") || p == "<all_urls>"
 /** What an installed plugin asks for now (permissions, hosts, content-script pages), to show what an update adds. */
 private fun installedAsks(extension: BrowserExtension): Set<String> {
     val asks = extension.permissions.toMutableSet()
+    if (extension.dirPath.isBlank() || ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) return asks
     runCatching {
         val manifest = JSONObject(File(extension.dirPath, "manifest.json").readText())
         manifest.optJSONArray("host_permissions")?.let { a -> (0 until a.length()).forEach { asks += a.optString(it) } }
@@ -151,7 +152,7 @@ fun PluginDetailsDialog(repo: PluginRepo, plugin: RepoPlugin, installed: Browser
             }
         },
         confirmButton = {
-            TextButton(enabled = details != null && !busy, onClick = { details?.let(onInstall) }) { Text(confirmLabel) }
+            TextButton(enabled = details != null && (installed == null || before != null) && !busy, onClick = { details?.let(onInstall) }) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(if (askFirst) L.common.cancel else L.common.close) } }
     )
@@ -159,7 +160,7 @@ fun PluginDetailsDialog(repo: PluginRepo, plugin: RepoPlugin, installed: Browser
 
 /** The permissions, websites and pages the plugin asks for; for an installed plugin, what this version adds. */
 @Composable
-private fun PermissionsSection(d: RepoPluginDetails, installed: BrowserExtension?, before: Set<String>?) {
+private fun PermissionsSection(d: RepoPluginDetails, installed: BrowserExtension?, before: Set<String>?, complete: Boolean = true) {
     val names = d.permissions.filterNot(::isHost).distinct()
     val hosts = (d.hostPermissions + d.permissions.filter(::isHost)).distinct()
     Text(L.settings.pluginDetails.whatItCanDo, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
@@ -176,7 +177,7 @@ private fun PermissionsSection(d: RepoPluginDetails, installed: BrowserExtension
             }
         }
     }
-    if (names.isEmpty() && hosts.isEmpty() && d.sites.isEmpty()) Text(L.settings.pluginDetails.noExtraPermissions, style = MaterialTheme.typography.bodySmall)
+    if (complete && names.isEmpty() && hosts.isEmpty() && d.sites.isEmpty()) Text(L.settings.pluginDetails.noExtraPermissions, style = MaterialTheme.typography.bodySmall)
     names.forEach { name ->
         val info = permissionInfo(name)
         PermissionRow(info.icon, info.title, info.text, info.sensitive)
@@ -238,4 +239,87 @@ private fun InfoLine(icon: ImageVector, label: String, value: String) {
             Text(value, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+private fun JSONObject.valuesOf(key: String): List<String> {
+    val array = optJSONArray(key) ?: return emptyList()
+    return List(array.length()) { array.optString(it) }.filter { it.isNotBlank() }
+}
+
+private fun JSONObject.pluginInfo(installed: BrowserExtension? = null): RepoPluginDetails {
+    val scripts = optJSONArray("content_scripts")
+    val tools = optJSONArray("mcp_tools")
+    val repo = installed?.source?.repo
+    return RepoPluginDetails(
+        id = optString("id"), name = optString("name"), version = optString("version"),
+        description = optString("description"), author = optString("author"), license = optString("license"),
+        owner = "", upstream = "", homepage = optString("homepage_url").takeIf { it.startsWith("https://") }.orEmpty(),
+        permissions = (valuesOf("permissions") + installed?.permissions.orEmpty()).distinct(),
+        hostPermissions = valuesOf("host_permissions"),
+        sites = (0 until (scripts?.length() ?: 0)).flatMap { scripts?.optJSONObject(it)?.valuesOf("matches").orEmpty() }.distinct(),
+        tools = (0 until (tools?.length() ?: 0)).mapNotNull { tools?.optJSONObject(it)?.optString("name") },
+        skills = installed?.skills?.map { it.name }, files = 0, bytes = 0,
+        sourceUrl = if (repo.isNullOrBlank()) "" else "https://github.com/$repo"
+    )
+}
+
+@Composable
+internal fun ZipReview(manifest: JSONObject, previous: BrowserExtension?) {
+    val incoming = remember(manifest) { manifest.pluginInfo() }
+    val before by produceState<Set<String>?>(null, previous) {
+        value = previous?.let { withContext(Dispatchers.IO) { installedAsks(it) } }
+    }
+    Text(incoming.name, style = MaterialTheme.typography.titleMedium)
+    if (incoming.id.isNotBlank()) Text(L.settings.pluginDetails.pluginId(incoming.id))
+    if (incoming.author.isNotBlank()) InfoLine(Icons.Outlined.Person, L.settings.pluginDetails.madeBy, incoming.author)
+    if (incoming.license.isNotBlank()) InfoLine(Icons.Outlined.Info, L.settings.pluginDetails.license, incoming.license)
+    PermissionsSection(incoming, previous, before)
+    Text(L.settings.pluginDetails.everyPluginNote, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun InstalledPluginDetails(plugin: BrowserExtension, close: () -> Unit) {
+    val info by produceState<RepoPluginDetails?>(null, plugin) {
+        value = withContext(Dispatchers.IO) {
+            val root = File(plugin.dirPath)
+            val manifest = if (plugin.dirPath.isBlank() || ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) null
+                else runCatching { JSONObject(File(root, "manifest.json").readText()) }.getOrNull()
+            val data = (manifest ?: JSONObject()).pluginInfo(plugin)
+            if (manifest == null) data else {
+                val files = root.walkTopDown().onEnter { it.canonicalFile == it.absoluteFile }
+                    .filter { it.isFile && it.canonicalFile == it.absoluteFile }
+                runCatching {
+                    var count = 0
+                    var size = 0L
+                    files.forEach { count++; size += it.length() }
+                    data.copy(files = count, bytes = size)
+                }.getOrDefault(data)
+            }
+        }
+    }
+    AlertDialog(onDismissRequest = close, title = { Text(plugin.name) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(L.settings.pluginDetails.pluginId(plugin.id))
+            Text(PluginVersions.label(plugin.version))
+            Text(if (plugin.needsApproval) L.settings.webViewExtensions.notApprovedNewInThisFolder
+                else if (plugin.isEnabled) L.common.on else L.common.off)
+            InfoLine(Icons.Outlined.Code, L.settings.pluginDetails.source, plugin.source?.let {
+                listOf(it.repo, it.ref, it.path, it.commit).filter(String::isNotBlank).joinToString(" · ")
+            } ?: plugin.dirPath)
+            val d = info
+            if (d == null) Text(L.common.loading) else {
+                InfoLine(Icons.Outlined.Person, L.settings.pluginDetails.madeBy, d.author.ifBlank { L.settings.pluginDetails.notStated })
+                InfoLine(Icons.Outlined.Info, L.settings.pluginDetails.license, d.license.ifBlank { L.settings.pluginDetails.notStated })
+                if (d.files > 0) InfoLine(Icons.Outlined.FolderZip, L.settings.pluginDetails.size,
+                    L.settings.pluginDetails.filesCount(d.files) + " · " + android.text.format.Formatter.formatShortFileSize(LocalContext.current, d.bytes))
+                else Text(L.settings.extensions.partialManifest)
+                PluginLinks(d)
+                Text(L.settings.pluginDetails.tools(plugin.toolCount))
+                if (d.tools.isNotEmpty()) Text(d.tools.joinToString(", "))
+                Text(L.settings.pluginDetails.skills(plugin.skillCount))
+                if (!d.skills.isNullOrEmpty()) Text(d.skills.joinToString(", "))
+                PermissionsSection(d, null, null, complete = d.files > 0)
+            }
+        }
+    }, confirmButton = { TextButton(close) { Text(L.common.close) } })
 }

@@ -748,9 +748,11 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                 else -> "install"
             }
         },
-        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
+        spacing = 12.dp
     ) {
         item(key = "head") {
+            ai.antigem.ui.settings.agents.AgentCard {
+                ai.antigem.ui.settings.ToolTarget(ai.antigem.domain.model.AgentKind.DSH, project = null)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     L.dsh.plugins.pluginsAddToolsServicesAndPanels,
@@ -760,6 +762,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                     Icon(Icons.Outlined.Refresh, L.common.refresh)
                 }
             }
+        }
         }
         if (loading || cachedShown) item(key = "loading") { DpLoading(hasData = d != null, slow = slow || cachedShown) }
         error?.let { e ->
@@ -847,10 +850,11 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                 }
                 bundleItems(offered)
             }
-            if (unlisted > 0) item(key = "unlisted") {
+            if (unlisted > 0) item(key = "unlisted") { ai.antigem.ui.settings.components.SettingsCardRow {
                 TextButton(onClick = { showUnlisted = !showUnlisted }) {
                     Text(if (showUnlisted) L.dsh.plugins.showFewer else L.dsh.plugins.showUnlistedMore(unlisted), color = DshAccent)
                 }
+            }
             }
             item(key = "foot") {
                 DpHint(

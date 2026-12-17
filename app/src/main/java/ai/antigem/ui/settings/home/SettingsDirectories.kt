@@ -32,19 +32,8 @@ internal fun SettingsDirectory(
         ANTIGRAVITY to AgentKind.AGY, CLAUDE to AgentKind.CLAUDE, OPENCODE to AgentKind.OPENCODE,
         CODEX to AgentKind.CODEX, DSH to AgentKind.DSH, LOCAL to AgentKind.LOCAL
     ).filter { access.allows(it.first) }
-    fun agentLinks(tools: Boolean) = agents.mapNotNull { (id, kind) ->
-        val target = if (!tools) SettingsRoute.of(id) else when (id) {
-            ANTIGRAVITY -> SettingsRoute.of(MCP)
-            CLAUDE, OPENCODE, CODEX, DSH -> SettingsRoute.fromSearch(when (id) {
-                CLAUDE -> CLAUDE_PAGE
-                OPENCODE -> OPENCODE_PAGE
-                CODEX -> CODEX_PAGE
-                else -> DSH_PAGE
-            }, "MCP")
-            else -> null
-        } ?: return@mapNotNull null
-        SettingsRowItem({ AgentLogo(kind, it) }, id.title,
-            id = id.name) { open(target) }
+    fun agentLinks() = agents.map { (id, kind) ->
+        SettingsRowItem({ AgentLogo(kind, it) }, id.title, id = id.name) { open(SettingsRoute.of(id)) }
     }
     val groups: List<Pair<String?, List<SettingsRowItem>>> = when (section) {
         FLOATING_PILLS -> listOf(
@@ -88,7 +77,7 @@ internal fun SettingsDirectory(
         )
         AGENTS -> listOf(
             null to listOf(link(AGENT_SELECTION, Icons.Outlined.Tune)),
-            null to agentLinks(false),
+            null to agentLinks(),
             L.settings.home.shared to listOf(
                 link(GLOBAL_CONTEXT, Icons.Outlined.Subject), link(AGENT_MEMORY, Icons.Outlined.History),
                 link(EGM, Icons.Outlined.Groups), link(MESSAGE_QUEUE, SettingsHomeIcons.Clock),
@@ -110,10 +99,28 @@ internal fun SettingsDirectory(
                 add(link(NETWORK_INTERCEPTOR, Icons.Outlined.NetworkCheck))
             }
         )
-        EXTENSIONS -> listOf(
-            null to listOf(link(SLASH_COMMANDS, SettingsHomeIcons.Slash), link(WEBVIEW_EXTENSIONS, Icons.Outlined.Extension)),
-            L.settings.home.tools to agentLinks(true)
-        )
+        EXTENSIONS -> listOf(null to listOf(
+            link(SLASH_COMMANDS, SettingsHomeIcons.Slash),
+            link(WEBVIEW_EXTENSIONS, SettingsHomeIcons.Extensions),
+            link(AGENT_TOOLS, SettingsHomeIcons.Agents)
+        ))
+        AGENT_TOOLS -> buildList {
+            if (access.allows(MCP)) add(ANTIGRAVITY.title to listOf(
+                link(MCP, Icons.Outlined.Hub), link(SKILLS_PLUGINS, Icons.Outlined.Psychology),
+                link(AGY_PLUGINS, Icons.Outlined.Extension)
+            ))
+            for (id in listOf(CLAUDE_PAGE, OPENCODE_PAGE, CODEX_PAGE, DSH_PAGE)) {
+                if (!access.allows(id)) continue
+                val rows = listOf("MCP" to Icons.Outlined.Hub, "SKILLS" to Icons.Outlined.Psychology,
+                    "PLUGINS" to Icons.Outlined.Extension).mapNotNull { (page, icon) ->
+                    val route = SettingsRoute.fromSearch(id, page) ?: return@mapNotNull null
+                    val title = ai.antigem.ui.settings.search.SettingsSearchData.pageTitle(id, page) ?: return@mapNotNull null
+                    SettingsRowItem(icon, accents[0], title, id = "${id.name}:$page") { open(route) }
+                }
+                add(id.parent.title to rows)
+            }
+            add(null to listOf(link(AGENT_SELECTION, Icons.Outlined.Tune)))
+        }
         DATA_RECOVERY -> listOf(
             null to buildList {
                 add(link(FILE_PICKER, Icons.Outlined.FolderShared))

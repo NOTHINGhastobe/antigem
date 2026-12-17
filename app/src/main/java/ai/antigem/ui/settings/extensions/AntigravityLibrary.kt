@@ -41,7 +41,8 @@ import ai.antigem.data.remote.dto.SkillDefinitionDto
 import ai.antigem.theme.*
 import ai.antigem.ui.components.MarkdownContent
 import ai.antigem.domain.model.AgentKind
-import ai.antigem.ui.components.AgyAccent
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.agents.AgentCard
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
@@ -53,9 +54,10 @@ import kotlinx.coroutines.launch
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SkillsAndPluginsSubScreen(
+internal fun AntigravityLibrary(
+    pluginsPage: Boolean,
     skills: List<SkillDefinitionDto>,
     isSkillsLoading: Boolean,
     skillsFilterScope: String,
@@ -74,181 +76,70 @@ fun SkillsAndPluginsSubScreen(
     statusMessage: String?,
     errorMessage: String?,
     onClearStatus: () -> Unit,
-    cardBg: Color,
-    cardBorder: BorderStroke
 ) {
     val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target
-    var selectedTab by androidx.compose.runtime.saveable.rememberSaveable {
-        mutableIntStateOf(when (target?.row) {
-            "settings.skillsAndPlugins.store" -> 2
-            "settings.skillsAndPlugins.installAPluginFromGithub" -> 1
-            else -> 0
-        })
-    } // 0: Skills, 1: Installed Plugins, 2: Google Marketplace
+    var store by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(target?.row == "settings.skillsAndPlugins.store")
+    }
     var selectedSkillForDetail by remember { mutableStateOf<SkillDefinitionDto?>(null) }
     var showSkillsFromGitHub by remember { mutableStateOf(false) }
     var showPluginFromGitHub by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        onRefreshSkills()
-        onRefreshInstalledPlugins()
-        onRefreshGooglePlugins()
+    if (LocalSettingsReady.current) {
+        LaunchedEffect(Unit) {
+            onRefreshSkills()
+            if (pluginsPage) onRefreshInstalledPlugins()
+        }
+        if (pluginsPage && store) LaunchedEffect(Unit) { onRefreshGooglePlugins() }
     }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Status/Error Banners
-            if (!errorMessage.isNullOrBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                        Text(text = errorMessage, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                        IconButton(onClick = onClearStatus, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = L.common.dismiss, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
+    val header: @Composable () -> Unit = {
+        AgentCard {
+            ToolTarget(AgentKind.AGY)
+            val message = errorMessage ?: statusMessage
+            if (!message.isNullOrBlank()) {
+                Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = if (errorMessage == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                TextButton(onClearStatus) { Text(L.common.dismiss) }
             }
-
-            if (!statusMessage.isNullOrBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = QuotaGreen.copy(alpha = 0.12f)),
-                    border = BorderStroke(1.dp, QuotaGreen.copy(alpha = 0.35f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = QuotaGreen, modifier = Modifier.size(18.dp))
-                        Text(text = statusMessage, fontSize = 12.5.sp, color = QuotaGreen, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                        IconButton(onClick = onClearStatus, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = L.common.dismiss, modifier = Modifier.size(16.dp))
-                        }
-                    }
+            if (pluginsPage) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!store, { store = false }, label = { Text(L.common.installed) },
+                        modifier = Modifier.searchableSetting(SettingsSection.AGY_PLUGINS, L.common.installed))
+                    FilterChip(store, { store = true }, label = { Text(L.settings.skillsAndPlugins.store) },
+                        modifier = Modifier.searchableSetting(SettingsSection.AGY_PLUGINS, L.settings.skillsAndPlugins.store,
+                            keywords = "google official plugins catalog marketplace"))
                 }
-            }
-
-            // Top Navigation Tabs
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-                divider = { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)) }
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Outlined.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(L.settings.targets.skillsTab(skills.size), fontSize = 13.sp, fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Outlined.Extension, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(L.settings.targets.pluginsTab(installedPlugins.size), fontSize = 13.sp, fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    modifier = Modifier.searchableSetting(SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.store, keywords = "google official plugins catalog marketplace"),
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Outlined.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text(L.settings.skillsAndPlugins.store, fontSize = 13.sp, fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                )
-            }
-
-            // Tab Content
-            when (selectedTab) {
-                0 -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchableSetting(SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.addSkillsFromGithub, hint = L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate, keywords = "repository install skill") {
-                        GitHubActionRow(
-                            L.settings.skillsAndPlugins.addSkillsFromGithub, L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate,
-                            L.settings.skillsAndPlugins.fromGithub, AgyAccent
-                        ) { showSkillsFromGitHub = true }
-                    }
-                    SkillsTabView(
-                        skills = skills,
-                        isLoading = isSkillsLoading,
-                        filterScope = skillsFilterScope,
-                        onSetScope = onSetSkillsFilterScope,
-                        onRefresh = onRefreshSkills,
-                        onSkillClick = { selectedSkillForDetail = it }
-                    )
-                }
-                1 -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchableSetting(SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.installAPluginFromGithub, hint = L.settings.skillsAndPlugins.antigravityOrClaudeCodePluginsWith, keywords = "repository plugin add") {
-                        GitHubActionRow(
-                            L.settings.skillsAndPlugins.installAPluginFromGithub, L.settings.skillsAndPlugins.antigravityOrClaudeCodePluginsWith,
-                            L.settings.skillsAndPlugins.fromGithub, AgyAccent
-                        ) { showPluginFromGitHub = true }
-                    }
-                    InstalledPluginsTabView(
-                        plugins = installedPlugins,
-                        isLoading = isInstalledPluginsLoading,
-                        deletingPluginId = deletingPluginId,
-                        onRefresh = onRefreshInstalledPlugins,
-                        onDeletePlugin = onDeletePlugin,
-                        onSkillClick = { skillName ->
-                            val matching = skills.find { it.name.equals(skillName, ignoreCase = true) }
-                            if (matching != null) {
-                                selectedSkillForDetail = matching
-                            }
-                        }
-                    )
-                }
-                2 -> GooglePluginsStoreTabView(
-                    catalog = googlePlugins,
-                    isLoading = isGooglePluginsLoading,
-                    installedPlugins = installedPlugins,
-                    installingPluginId = installingGooglePluginId,
-                    onRefresh = onRefreshGooglePlugins,
-                    onInstall = onInstallGooglePlugin
-                )
+                if (!store) TextButton({ showPluginFromGitHub = true }, Modifier.fillMaxWidth().searchableSetting(
+                    SettingsSection.AGY_PLUGINS, L.settings.skillsAndPlugins.installAPluginFromGithub,
+                    hint = L.settings.skillsAndPlugins.antigravityOrClaudeCodePluginsWith, keywords = "repository plugin add")
+                ) { Text(L.settings.skillsAndPlugins.installAPluginFromGithub) }
+            } else {
+                TextButton({ showSkillsFromGitHub = true }, Modifier.fillMaxWidth().searchableSetting(
+                    SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.addSkillsFromGithub,
+                    hint = L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate, keywords = "repository install skill update remove")
+                ) { Text(L.settings.skillsAndPlugins.addSkillsFromGithub) }
             }
         }
     }
-
+    when {
+        !pluginsPage -> SkillsTabView(header, skills, isSkillsLoading, skillsFilterScope,
+            onSetSkillsFilterScope, onRefreshSkills) { selectedSkillForDetail = it }
+        store -> GooglePluginsStoreTabView(header, googlePlugins, isGooglePluginsLoading,
+            installedPlugins, installingGooglePluginId, onRefreshGooglePlugins, onInstallGooglePlugin)
+        else -> InstalledPluginsTabView(header, installedPlugins, isInstalledPluginsLoading, deletingPluginId,
+            onRefreshInstalledPlugins, onDeletePlugin) { name ->
+            selectedSkillForDetail = skills.find { it.name.equals(name, ignoreCase = true) }
+        }
+    }
+    if (!LocalSettingsPresented.current) return
     if (showSkillsFromGitHub) {
-        AgentSkillsDialog(AgentKind.AGY, AgyAccent, L.settings.skillsAndPlugins.antigravitySkills) {
+        AgentSkillsDialog(AgentKind.AGY, L.settings.skillsAndPlugins.antigravitySkills) {
             showSkillsFromGitHub = false
             onRefreshSkills()
         }
     }
     if (showPluginFromGitHub) {
         AgyGitHubPluginDialog(
-            accent = AgyAccent,
+            accent = MaterialTheme.colorScheme.primary,
             onInstalled = { onRefreshInstalledPlugins(); onRefreshSkills() },
             onDismiss = { showPluginFromGitHub = false }
         )
@@ -256,7 +147,9 @@ fun SkillsAndPluginsSubScreen(
 
     // Detail Dialog for Skill Markdown
     selectedSkillForDetail?.let { skill ->
-        SkillDetailMarkdownDialog(
+        if (skill.content.isBlank() && skill.path.isNotBlank()) {
+            SkillMarkdown(skill.path, skill.name, skill.description) { selectedSkillForDetail = null }
+        } else SkillDetailMarkdownDialog(
             skill = skill,
             onDismiss = { selectedSkillForDetail = null }
         )
@@ -265,9 +158,10 @@ fun SkillsAndPluginsSubScreen(
 
 // ==================== TAB 1: SKILLS LIST & SCOPE ====================
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SkillsTabView(
+    header: @Composable () -> Unit,
     skills: List<SkillDefinitionDto>,
     isLoading: Boolean,
     filterScope: String,
@@ -284,7 +178,7 @@ private fun SkillsTabView(
     suspend fun loadUserSkills() {
         AgentSkillsClient.list(AgentKind.AGY).onSuccess { userDir = it.dir; userSkills = it.skills }
     }
-    LaunchedEffect(skills) { loadUserSkills() }
+    if (LocalSettingsReady.current) LaunchedEffect(skills) { loadUserSkills() }
     val prefix = userDir.trimEnd('/').let { if (it.isBlank()) "" else "$it/" }
     fun idOf(path: String): String? {
         val p = path.removePrefix("file://")
@@ -308,91 +202,42 @@ private fun SkillsTabView(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Scope Filter Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = filterScope == "GLOBAL",
-                    onClick = { onSetScope("GLOBAL") },
-                    label = { Text(L.settings.skillsAndPlugins.globalDefault, fontSize = 11.5.sp) },
-                    leadingIcon = if (filterScope == "GLOBAL") {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    } else null,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                FilterChip(
-                    selected = filterScope == "WORKSPACE",
-                    onClick = { onSetScope("WORKSPACE") },
-                    label = { Text(L.settings.skillsAndPlugins.projectWorkspace, fontSize = 11.5.sp) },
-                    leadingIcon = if (filterScope == "WORKSPACE") {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    } else null,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                FilterChip(
-                    selected = filterScope == "ALL",
-                    onClick = { onSetScope("ALL") },
-                    label = { Text(L.settings.skillsAndPlugins.all, fontSize = 11.5.sp) },
-                    shape = RoundedCornerShape(8.dp)
-                )
-            }
-
-            IconButton(onClick = onRefresh, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)) {
-                if (isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp).semantics { contentDescription = L.common.loading }, strokeWidth = 2.dp, color = GeminiBlue)
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = L.common.refresh, modifier = Modifier.size(18.dp))
+    SettingsList(spacing = SettingsGap) {
+        item("header") { header() }
+        item("filter") {
+            AgentCard {
+                Text(L.settings.extensions.scope, Modifier.searchableSetting(SettingsSection.SKILLS_PLUGINS,
+                    L.settings.extensions.scope, keywords = "skill global project workspace all"), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("GLOBAL" to L.settings.skillsAndPlugins.globalDefault,
+                        "WORKSPACE" to L.settings.skillsAndPlugins.projectWorkspace,
+                        "ALL" to L.settings.skillsAndPlugins.all).forEach { (id, title) ->
+                        FilterChip(filterScope == id, { onSetScope(id) }, label = { Text(title) })
+                    }
                 }
+                TextButton(onRefresh, Modifier.searchableSetting(SettingsSection.SKILLS_PLUGINS, L.common.refresh),
+                    enabled = !isLoading) { Text(L.common.refresh) }
             }
         }
-
-        if (isLoading && skills.isEmpty() && offSkills.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = L.common.loading }, color = GeminiBlue)
-            }
-        } else if (shown.isEmpty() && offSkills.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = if (filterScope == "WORKSPACE") L.settings.skillsAndPlugins.noWorkspaceScopedSkillsAgentsSkills else L.settings.skillsAndPlugins.noSkillsDiscovered,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-        } else {
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val bounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().then(bounce.modifier),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                userScrollEnabled = bounce.userScrollEnabled,
-                overscrollEffect = bounce.overscrollEffect
-            ) {
-                items(shown.distinctBy { it.path.ifBlank { it.name } }, key = { it.path.ifBlank { it.name } }) { skill ->
-                    // a skill of the user's own folder can be turned off
-                    val id = idOf(skill.path)?.takeIf { it in userIds }
-                    SkillItemCard(
-                        skill = skill, onClick = { onSkillClick(skill) },
-                        enabled = if (id != null) true else null, busy = id != null && toggling == id,
-                        onToggle = id?.let { i -> { on: Boolean -> toggle(i, skill.name, on) } }
-                    )
-                }
-                items(offSkills, key = { "off_" + it.id }) { s ->
-                    SkillItemCard(
-                        skill = SkillDefinitionDto(path = s.path + "/SKILL.md", name = s.id, displayName = s.name, description = s.description),
-                        onClick = {}, enabled = false, busy = toggling == s.id,
-                        onToggle = { on -> toggle(s.id, s.name, on) }
-                    )
-                }
-            }
+        if (isLoading) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (!isLoading && shown.isEmpty() && offSkills.isEmpty()) item("empty") {
+            AgentCard { Text(if (filterScope == "WORKSPACE") L.settings.skillsAndPlugins.noWorkspaceScopedSkillsAgentsSkills else L.settings.skillsAndPlugins.noSkillsDiscovered) }
+        }
+        items(shown.distinctBy { it.path.ifBlank { it.name } }, key = { "skill:" + it.path.ifBlank { it.name } }) { skill ->
+            // a skill of the user's own folder can be turned off
+            val id = idOf(skill.path)?.takeIf { it in userIds }
+            SkillItemCard(
+                skill = skill, onClick = { onSkillClick(skill) },
+                enabled = if (id != null) true else null, busy = id != null && toggling == id,
+                onToggle = id?.let { i -> { on: Boolean -> toggle(i, skill.name, on) } }
+            )
+        }
+        items(offSkills, key = { "off_" + it.id }) { s ->
+            SkillItemCard(
+                skill = SkillDefinitionDto(path = s.path + "/SKILL.md", name = s.id, displayName = s.name, description = s.description),
+                onClick = { onSkillClick(SkillDefinitionDto(path = s.path + "/SKILL.md", name = s.id, displayName = s.name, description = s.description)) }, enabled = false, busy = toggling == s.id,
+                onToggle = { on -> toggle(s.id, s.name, on) }
+            )
         }
     }
 }
@@ -406,9 +251,9 @@ private fun SkillItemCard(
     onToggle: ((Boolean) -> Unit)? = null
 ) {
     val categoryColor = when (skill.discoveryCategory) {
-        "DISCOVERY_CATEGORY_BUILTIN" -> ClaudeTerracotta
-        "DISCOVERY_CATEGORY_INSTALLED" -> GeminiBlue
-        "DISCOVERY_CATEGORY_WORKSPACE" -> QuotaGreen
+        "DISCOVERY_CATEGORY_BUILTIN" -> MaterialTheme.colorScheme.primary
+        "DISCOVERY_CATEGORY_INSTALLED" -> MaterialTheme.colorScheme.primary
+        "DISCOVERY_CATEGORY_WORKSPACE" -> MaterialTheme.colorScheme.primary
         else -> ai.antigem.theme.AppColors.accentAlt
     }
 
@@ -419,18 +264,11 @@ private fun SkillItemCard(
         else -> L.common.global
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button) { onClick() },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    ) {
+    SettingsCardRow {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+                .fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -482,7 +320,7 @@ private fun SkillItemCard(
                             Text(
                                 text = L.settings.targets.source(skill.pluginName),
                                 fontSize = 11.sp,
-                                color = GeminiBlue,
+                                color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -505,9 +343,9 @@ private fun SkillItemCard(
                 }
                 if (onToggle != null && enabled != null) {
                     Spacer(Modifier.width(6.dp))
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = L.common.working }, strokeWidth = 2.dp, color = AgyAccent)
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = L.common.working }, strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                     else Switch(
-                        checked = enabled, onCheckedChange = onToggle, colors = SwitchDefaults.colors(checkedTrackColor = AgyAccent),
+                        checked = enabled, onCheckedChange = onToggle, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                         // TalkBack: which skill this turns on or off
                         modifier = Modifier.semantics { contentDescription = "/${skill.name}" }
                     )
@@ -555,6 +393,7 @@ private fun SkillItemCard(
 
 @Composable
 private fun InstalledPluginsTabView(
+    header: @Composable () -> Unit,
     plugins: List<InstalledPluginDto>,
     isLoading: Boolean,
     deletingPluginId: String?,
@@ -566,74 +405,43 @@ private fun InstalledPluginsTabView(
     val scope = rememberCoroutineScope()
     var states by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var toggling by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(plugins) { AgentSkillsClient.agyPluginStates().onSuccess { states = it } }
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = L.settings.skillsAndPlugins.installedBundlesExtensions,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                modifier = Modifier.semantics { heading() }
-            )
-            IconButton(onClick = onRefresh, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)) {
-                if (isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp).semantics { contentDescription = L.common.loading }, strokeWidth = 2.dp, color = GeminiBlue)
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = L.common.refresh, modifier = Modifier.size(18.dp))
+    if (LocalSettingsReady.current) LaunchedEffect(plugins) { AgentSkillsClient.agyPluginStates().onSuccess { states = it } }
+    SettingsList(spacing = SettingsGap) {
+        item("header") { header() }
+        item("refresh") {
+            AgentCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(L.settings.skillsAndPlugins.installedBundlesExtensions, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = onRefresh, enabled = !isLoading) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
                 }
             }
         }
-
-        if (isLoading && plugins.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = L.common.loading }, color = GeminiBlue)
-            }
-        } else if (plugins.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(L.settings.skillsAndPlugins.noPluginBundlesInstalledInGemini, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-            }
-        } else {
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val bounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().then(bounce.modifier),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                userScrollEnabled = bounce.userScrollEnabled,
-                overscrollEffect = bounce.overscrollEffect
-            ) {
-                items(plugins.distinctBy { it.name }, key = { it.name }) { plugin ->
-                    val title = plugin.displayName.ifBlank { plugin.name }
-                    InstalledPluginCard(
-                        plugin = plugin,
-                        isDeleting = deletingPluginId == plugin.name,
-                        onDelete = { onDeletePlugin(plugin.name, title) },
-                        onSkillClick = onSkillClick,
-                        enabled = states[plugin.name] != false,
-                        toggling = toggling == plugin.name,
-                        onToggle = { on ->
-                            toggling = plugin.name
-                            scope.launch {
-                                AgentSkillsClient.setAgyPluginEnabled(plugin.name, on)
-                                    .onSuccess {
-                                        AppToastHelper.showToast(if (on) L.settings.skillsAndPlugins.nameTurnedOnStartANew(title) else L.settings.skillsAndPlugins.nameTurnedOffNewChatsWont(title), ChatToastType.SUCCESS)
-                                    }
-                                    .onFailure { AppToastHelper.showToast(L.settings.skillsAndPlugins.couldNotChangeNameError(title, it.message.orEmpty()), ChatToastType.ERROR) }
-                                AgentSkillsClient.agyPluginStates().onSuccess { states = it }
-                                toggling = null
+        if (isLoading) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (!isLoading && plugins.isEmpty()) item("empty") {
+            AgentCard { Text(L.settings.skillsAndPlugins.noPluginBundlesInstalledInGemini) }
+        }
+        items(plugins.distinctBy { it.name }, key = { "bundle:" + it.name }) { plugin ->
+            val title = plugin.displayName.ifBlank { plugin.name }
+            InstalledPluginCard(
+                plugin = plugin,
+                isDeleting = deletingPluginId == plugin.name,
+                onDelete = { onDeletePlugin(plugin.name, title) },
+                onSkillClick = onSkillClick,
+                enabled = states[plugin.name] != false,
+                toggling = toggling == plugin.name,
+                onToggle = { on ->
+                    toggling = plugin.name
+                    scope.launch {
+                        AgentSkillsClient.setAgyPluginEnabled(plugin.name, on)
+                            .onSuccess {
+                                AppToastHelper.showToast(if (on) L.settings.skillsAndPlugins.nameTurnedOnStartANew(title) else L.settings.skillsAndPlugins.nameTurnedOffNewChatsWont(title), ChatToastType.SUCCESS)
                             }
-                        }
-                    )
+                            .onFailure { AppToastHelper.showToast(L.settings.skillsAndPlugins.couldNotChangeNameError(title, it.message.orEmpty()), ChatToastType.ERROR) }
+                        AgentSkillsClient.agyPluginStates().onSuccess { states = it }
+                        toggling = null
+                    }
                 }
-            }
+            )
         }
     }
 }
@@ -676,16 +484,11 @@ private fun InstalledPluginCard(
         )
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    ) {
+    SettingsCardRow {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -697,18 +500,10 @@ private fun InstalledPluginCard(
                     AsyncImage(
                         model = plugin.logo,
                         contentDescription = null,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(GeminiBlue.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.Extension, contentDescription = null, tint = GeminiBlue, modifier = Modifier.size(20.dp))
-                    }
+                    Icon(Icons.Outlined.Extension, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
                 }
 
                 Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
@@ -753,13 +548,13 @@ private fun InstalledPluginCard(
                 if (plugin.isGlobal) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = GeminiBlue.copy(alpha = 0.12f)
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                     ) {
                         Text(
                             text = L.common.global,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = GeminiBlue,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -767,9 +562,9 @@ private fun InstalledPluginCard(
 
                 // off: agy keeps it installed but loads it in no chat
                 if (onToggle != null) {
-                    if (toggling) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = L.common.working }, strokeWidth = 2.dp, color = AgyAccent)
+                    if (toggling) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = L.common.working }, strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                     else Switch(
-                        checked = enabled, onCheckedChange = onToggle, enabled = !isDeleting, colors = SwitchDefaults.colors(checkedTrackColor = AgyAccent),
+                        checked = enabled, onCheckedChange = onToggle, enabled = !isDeleting, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                         // TalkBack: which plugin this turns on or off
                         modifier = Modifier.semantics { contentDescription = plugin.displayName.ifBlank { plugin.name } }
                     )
@@ -833,6 +628,7 @@ private fun InstalledPluginCard(
 
 @Composable
 private fun GooglePluginsStoreTabView(
+    header: @Composable () -> Unit,
     catalog: List<BuildWithGooglePluginItemDto>,
     isLoading: Boolean,
     installedPlugins: List<InstalledPluginDto>,
@@ -840,62 +636,31 @@ private fun GooglePluginsStoreTabView(
     onRefresh: () -> Unit,
     onInstall: (String, String) -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = L.settings.skillsAndPlugins.officialBuildWithGooglePlugins,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                modifier = Modifier.semantics { heading() }
-            )
-            IconButton(onClick = onRefresh, modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(32.dp)) {
-                if (isLoading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp).semantics { contentDescription = L.common.loading }, strokeWidth = 2.dp, color = GeminiBlue)
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = L.common.refresh, modifier = Modifier.size(18.dp))
+    SettingsList(spacing = SettingsGap) {
+        item("header") { header() }
+        item("refresh") {
+            AgentCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(L.settings.skillsAndPlugins.officialBuildWithGooglePlugins, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = onRefresh, enabled = !isLoading) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
                 }
             }
         }
+        if (isLoading) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (!isLoading && catalog.isEmpty()) item("empty") {
+            AgentCard { Text(L.settings.skillsAndPlugins.noOfficialGooglePluginsCatalogAvailable) }
+        }
+        items(catalog.distinctBy { it.plugin?.uid ?: "" }, key = { "store:" + it.plugin?.uid.orEmpty() }) { item ->
+            val p = item.plugin ?: return@items
+            val isInstalled = installedPlugins.any { it.name.equals(p.uid, ignoreCase = true) }
+            val isInstalling = installingPluginId == p.uid
 
-        if (isLoading && catalog.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = L.common.loading }, color = GeminiBlue)
-            }
-        } else if (catalog.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(L.settings.skillsAndPlugins.noOfficialGooglePluginsCatalogAvailable, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-            }
-        } else {
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val bounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().then(bounce.modifier),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                userScrollEnabled = bounce.userScrollEnabled,
-                overscrollEffect = bounce.overscrollEffect
-            ) {
-                items(catalog.distinctBy { it.plugin?.uid ?: "" }, key = { it.plugin?.uid ?: "" }) { item ->
-                    val p = item.plugin ?: return@items
-                    val isInstalled = installedPlugins.any { it.name.equals(p.uid, ignoreCase = true) }
-                    val isInstalling = installingPluginId == p.uid
-
-                    GoogleCatalogPluginCard(
-                        item = item,
-                        isInstalled = isInstalled,
-                        isInstalling = isInstalling,
-                        onInstall = { onInstall(p.uid, p.name) }
-                    )
-                }
-            }
+            GoogleCatalogPluginCard(
+                item = item,
+                isInstalled = isInstalled,
+                isInstalling = isInstalling,
+                onInstall = { onInstall(p.uid, p.name) }
+            )
         }
     }
 }
@@ -909,16 +674,11 @@ private fun GoogleCatalogPluginCard(
 ) {
     val p = item.plugin ?: return
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    ) {
+    SettingsCardRow {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -943,13 +703,13 @@ private fun GoogleCatalogPluginCard(
                         if (p.trustLevel.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = GeminiBlue.copy(alpha = 0.12f)
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                             ) {
                                 Text(
                                     text = p.trustLevel,
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = GeminiBlue,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -968,16 +728,16 @@ private fun GoogleCatalogPluginCard(
                 if (isInstalled) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = QuotaGreen.copy(alpha = 0.15f),
-                        border = BorderStroke(1.dp, QuotaGreen.copy(alpha = 0.4f))
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = QuotaGreen, modifier = Modifier.size(14.dp))
-                            Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QuotaGreen)
+                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                            Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 } else {
@@ -985,7 +745,7 @@ private fun GoogleCatalogPluginCard(
                         onClick = onInstall,
                         enabled = !isInstalling,
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = GeminiBlue),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
                     ) {

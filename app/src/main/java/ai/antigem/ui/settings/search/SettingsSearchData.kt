@@ -68,6 +68,8 @@ internal object SettingsSearchData {
                 SettingsSection.FLOATING_PILLS -> "floating switcher"
                 SettingsSection.GLASS_MOTION -> "blur effects dropdown animations"
                 SettingsSection.SLASH_COMMANDS -> "slash commands"
+                SettingsSection.WEBVIEW_EXTENSIONS -> "custom antigem plugins zip"
+                SettingsSection.PLUGIN_REPOSITORIES -> "github plugin store sdk"
                 SettingsSection.CHAT_JUMP -> "jump to bottom button"
                 SettingsSection.STEM_BUNDLE -> "download remove cache libraries"
                 else -> ""

@@ -31,6 +31,7 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
             ai.antigem.ui.components.pet.pack.PetPacks.info(id.removePrefix("pack:"))?.name ?: section.title
         } else PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }?.displayName ?: section.title
         else -> when (section) {
+            SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS, SettingsSection.AGY_PLUGINS,
             SettingsSection.AGY_CLI, SettingsSection.AGY_ACCOUNT, SettingsSection.AGY_ACCOUNTS,
             SettingsSection.AGY_PRIVACY, SettingsSection.AGY_RULES, SettingsSection.AGY_PROJECTS,
             SettingsSection.AGY_APPROVAL, SettingsSection.COMMANDS, SettingsSection.AGY_CLOUD, SettingsSection.AGY_VOICE -> L.settings.shell.agentPage(L.common.antigravity, section.title)
