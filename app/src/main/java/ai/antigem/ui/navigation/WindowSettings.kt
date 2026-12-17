@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import ai.antigem.ui.settings.terminal.SshDraft
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 
@@ -49,7 +48,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
     // state and their in-memory editor drafts without running their whole composition.
     val saved = rememberSaveableStateHolder()
     val runtime = androidx.lifecycle.viewmodel.compose.viewModel<ai.antigem.ui.settings.connections.RuntimeEditors>()
-    val terminalDrafts = remember { mutableMapOf<Long, MutableMap<Long, SshDraft>>() }
+    val terminalDrafts = runtime.terminals
     SideEffect {
         runtime.sessions.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
         terminalDrafts.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
@@ -113,7 +112,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
                                         floating = nav.history.floating,
                                         vm = vm,
                                         serverDrafts = remember(contentId) { runtime.sessions.getOrPut(contentId) { mutableStateMapOf() } },
-                                        terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableMapOf() } },
+                                        terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableStateMapOf() } },
                                         windowVisible = active,
                                         launch = session?.settings,
                                         agyStatus = nav.agyStatus,

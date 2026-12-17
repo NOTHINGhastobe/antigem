@@ -145,8 +145,11 @@ fun LocalTerminalContent(
 
     var hasEverHadSessions by remember { mutableStateOf(false) }
 
-    // Ensure sessions are restored from remote tmux or created
-    LaunchedEffect(customSession) {
+    // A retained caller behind Settings must not start a shell on recreation.
+    // Once explicitly opened, let a restore already in flight finish under a cover.
+    var opened by remember(customSession) { mutableStateOf(false) }
+    if (isVisible || opened) LaunchedEffect(customSession) {
+        opened = true
         if (customSession == null && sessions.isEmpty()) {
             LocalTerminalManager.getOrCreateOrRestoreSessions(context)
         }
@@ -270,6 +273,7 @@ fun LocalTerminalContent(
         terminalLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { terminalLifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val canTakeFocus by androidx.compose.runtime.rememberUpdatedState(isVisible)
     val focusCoordinator = LocalAppFocusCoordinator.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
@@ -279,7 +283,7 @@ fun LocalTerminalContent(
             mode = focusScreenMode,
             onRequestFocus = {
                 val tv = currentTerminalView
-                if (tv != null) {
+                if (tv != null && canTakeFocus) {
                     tv.requestFocus()
                     val imm = tv.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                     imm?.showSoftInput(tv, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
@@ -367,7 +371,7 @@ fun LocalTerminalContent(
         toolbarInput = androidx.compose.ui.text.input.TextFieldValue("")
     }
     // Like Termux: the box takes the typing when swiped to, the terminal again when swiped back
-    LaunchedEffect(toolbarPager) {
+    if (isVisible) LaunchedEffect(toolbarPager) {
         androidx.compose.runtime.snapshotFlow { toolbarPager.settledPage }
             .drop(1)
             .collect { page ->
@@ -848,6 +852,7 @@ fun LocalTerminalContent(
                                 activeSession.terminalSession.emulator?.setCursorStyle()
                                 currentTerminalView = this
                                 if (showKeyboardOnOpen) post {
+                                    if (!canTakeFocus || !isAttachedToWindow) return@post
                                     if (hasWindowFocus()) {
                                         requestFocus()
                                         val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -860,7 +865,7 @@ fun LocalTerminalContent(
                                             override fun onWindowFocusChanged(hasFocus: Boolean) {
                                                 if (!hasFocus) return
                                                 tv.viewTreeObserver.removeOnWindowFocusChangeListener(this)
-                                                tv.post { showTerminalKeyboard(tv) }
+                                                tv.post { if (canTakeFocus && tv.isAttachedToWindow) showTerminalKeyboard(tv) }
                                             }
                                         })
                                     }
@@ -1041,7 +1046,7 @@ fun LocalTerminalContent(
 
                     // Floating Sessions Dropdown Menu
                     DropdownMenu(
-                        expanded = isTabsMenuExpanded,
+                        expanded = isVisible && isTabsMenuExpanded,
                         onDismissRequest = { isTabsMenuExpanded = false },
                         properties = PopupProperties(
                             focusable = false,
@@ -1172,7 +1177,7 @@ fun LocalTerminalContent(
         }
 
         // SESSIONS DRAWER (Termux's left drawer), above the terminal and the pill
-        if (hasSessionsDrawer) {
+        if (hasSessionsDrawer && isVisible) {
             TerminalSessionsDrawer(
                 state = drawerState,
                 sessions = sessions,
@@ -1193,11 +1198,11 @@ fun LocalTerminalContent(
         }
 
         // TalkBack's "Read terminal output" (the terminal's actions menu)
-        a11yTranscript?.let { text ->
+        if (isVisible) a11yTranscript?.let { text ->
             SelectTextSheet(text, onDismiss = { a11yTranscript = null }, title = L.components.a11y.terminalOutput, plainText = true)
         }
 
-        if (sessionToClose != null) {
+        if (isVisible && sessionToClose != null) {
             val targetSession = sessionToClose!!
             val sessTitle by targetSession.title.collectAsState()
             AlertDialog(
@@ -1263,7 +1268,7 @@ fun LocalTerminalContent(
         }
 
         // the rename shortcut (Settings → Terminal → Extra keys)
-        renamingSession?.let { sess ->
+        if (isVisible) renamingSession?.let { sess ->
             RenameSessionDialog(
                 session = sess,
                 onRename = { name -> LocalTerminalManager.renameSession(sess.id, name) },
@@ -1277,7 +1282,7 @@ fun LocalTerminalContent(
 }
 
 @Composable
-private fun ExtraKey(
+internal fun ExtraKey(
     label: String,
     isActive: Boolean = false,
     isLocked: Boolean = false,

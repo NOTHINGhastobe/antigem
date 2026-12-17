@@ -68,14 +68,15 @@ internal fun SettingsForm(
 internal fun SettingsSlider(
     title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int,
     format: (Float) -> String, onChange: (Float) -> Unit, onReset: (() -> Unit)? = null,
-    onFinished: (() -> Unit)? = null, typography: Boolean = false
+    onFinished: (() -> Unit)? = null, typography: Boolean = false, adjustment: Float? = null
 ) {
     val c = MaterialTheme.colorScheme
     val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
     @Composable fun adjust(up: Boolean) {
         val description = if (up) L.settings.alpha.larger else L.settings.alpha.smaller
         IconButton({
-            onChange((value + if (up) .01f else -.01f).coerceIn(range))
+            val increment = adjustment ?: .01f
+            onChange((value + if (up) increment else -increment).coerceIn(range))
             onFinished?.invoke()
         }, enabled = if (up) value < range.endInclusive else value > range.start,
             modifier = Modifier.semantics { contentDescription = description }) {
@@ -91,7 +92,7 @@ internal fun SettingsSlider(
             if (onReset != null) TextButton(onClick = onReset) { Text(L.settings.dialog.reset) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (typography) adjust(false)
+            if (typography || adjustment != null) adjust(false)
             // Match Material's controlled slider so presets and Reset also move the custom thumb.
             val sliderState = remember(steps, range) { SliderState(value, steps, range) }
             sliderState.value = value
@@ -118,7 +119,7 @@ internal fun SettingsSlider(
                         }
                     }
                 })
-            if (typography) adjust(true)
+            if (typography || adjustment != null) adjust(true)
         }
     }
 }

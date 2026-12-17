@@ -43,6 +43,7 @@ internal fun Bundle.restoreRoute(): SettingsRoute? {
 private fun WindowVisit.saveVisit() = Bundle().apply {
     putLong("visit", id)
     putString("pane", pane.name)
+    terminalSessionId?.let { putString("terminalSession", it) }
     putBoolean("drawer", fromDrawer)
     putBoolean("open", drawerOpen)
     teamsHistory?.let { putBundle("teamHistory", it.save()) }
@@ -83,6 +84,7 @@ private fun Bundle.restoreVisit(): WindowVisit? {
                 )
             }
         }
+        visit.terminalSessionId = getString("terminalSession")
         visit.drawerOpen = getBoolean("open")
         getBundle("teamHistory")?.let { visit.teamsHistory?.restore(it) }
         getStringArrayList("conversations")?.let { visit.conversations.addAll(it) }

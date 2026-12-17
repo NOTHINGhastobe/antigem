@@ -13,14 +13,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun ServerLeaveDialog(nav: SettingsNavigation) {
+internal fun SettingsLeaveDialog(nav: SettingsNavigation) {
     AlertDialog(
         onDismissRequest = nav::keepEditing,
         icon = { Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp)) },
-        title = { Text(L.settings.serversSettings.unsavedServerSettings, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+        title = { Text(if (nav.terminalDraft != null) L.settings.terminal.unsaved else L.settings.serversSettings.unsavedServerSettings, fontWeight = FontWeight.Bold, fontSize = 17.sp) },
         text = {
             Text(
-                L.settings.serversSettings.youHaveUnsavedChangesInThe,
+                if (nav.terminalDraft != null) L.settings.terminal.discard else L.settings.serversSettings.youHaveUnsavedChangesInThe,
                 fontSize = 13.5.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
             )
         },

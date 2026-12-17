@@ -639,20 +639,30 @@ class AuthPreferences(private val context: Context) {
 
     fun getTerminalExtraKeysSync(): String = syncPrefs.getString("terminal_extra_keys", "") ?: ""
 
-    suspend fun saveTerminalExtraKeys(json: String) {
-        syncPrefs.edit().putString("terminal_extra_keys", json).apply()
-        context.dataStore.edit { it[TERMINAL_EXTRA_KEYS] = json }
-    }
-
     /** The terminal's CTRL shortcuts (action → key, see TerminalExtraKeys.parseShortcuts); empty = the defaults. */
     val terminalSessionShortcuts: Flow<String> = context.dataStore.data
         .map { it[TERMINAL_SESSION_SHORTCUTS] ?: "" }
 
     fun getTerminalSessionShortcutsSync(): String = syncPrefs.getString("terminal_session_shortcuts", "") ?: ""
 
-    suspend fun saveTerminalSessionShortcuts(json: String) {
-        syncPrefs.edit().putString("terminal_session_shortcuts", json).apply()
-        context.dataStore.edit { it[TERMINAL_SESSION_SHORTCUTS] = json }
+    internal val terminalKeyboard = context.dataStore.data.map {
+        it[TERMINAL_EXTRA_KEYS].orEmpty() to it[TERMINAL_SESSION_SHORTCUTS].orEmpty()
+    }
+
+    /** Compare and replace both parts together. A stale picker must not edit another layout. */
+    internal suspend fun saveTerminalKeyboard(expected: Pair<String, String>, updated: Pair<String, String>): Boolean {
+        var accepted = false
+        context.dataStore.edit {
+            if (it[TERMINAL_EXTRA_KEYS].orEmpty() == expected.first &&
+                it[TERMINAL_SESSION_SHORTCUTS].orEmpty() == expected.second) {
+                it[TERMINAL_EXTRA_KEYS] = updated.first
+                it[TERMINAL_SESSION_SHORTCUTS] = updated.second
+                accepted = true
+            }
+        }
+        if (accepted) syncPrefs.edit().putString("terminal_extra_keys", updated.first)
+            .putString("terminal_session_shortcuts", updated.second).apply()
+        return accepted
     }
 
     /**
@@ -671,6 +681,13 @@ class AuthPreferences(private val context: Context) {
     }
 
     // a PC in use (Connect to PC) is the SSH server; its login is this phone's key, never a password
+    // Keep a single version of all four fields when seeding a direct-SSH edit.
+    internal class DirectLogin(val host: String, val port: Int, val user: String, val password: String)
+    internal val directLogin = context.dataStore.data.map {
+        DirectLogin(it[TERMUX_SSH_HOST] ?: "127.0.0.1", it[TERMUX_SSH_PORT]?.toIntOrNull() ?: 8022,
+            it[TERMUX_SSH_USER] ?: "root", it[TERMUX_SSH_PASS] ?: "root")
+    }
+
     val termuxSshHost: Flow<String> = context.dataStore.data.map { pcOverride?.host ?: it[TERMUX_SSH_HOST] ?: "127.0.0.1" }
     val termuxSshPort: Flow<Int> = context.dataStore.data.map { pcOverride?.sshPort ?: it[TERMUX_SSH_PORT]?.toIntOrNull() ?: 8022 }
     val termuxSshUser: Flow<String> = context.dataStore.data.map { pcOverride?.user ?: it[TERMUX_SSH_USER] ?: "root" }
@@ -1131,6 +1148,20 @@ class AuthPreferences(private val context: Context) {
             .putInt("terminal_buffer_size", bufferSize)
             .putString("terminal_theme", theme)
             .apply()
+    }
+
+    // Independent Settings pages must not overwrite another window’s font, cursor or history.
+    suspend fun changeTerminalDisplay(size: Int? = null, cursor: String? = null, buffer: Int? = null) {
+        context.dataStore.edit { prefs ->
+            size?.let { prefs[TERMINAL_FONT_SIZE] = it }
+            cursor?.let { prefs[TERMINAL_CURSOR_STYLE] = it }
+            buffer?.let { prefs[TERMINAL_BUFFER_SIZE] = it }
+        }
+        syncPrefs.edit().apply {
+            size?.let { putInt("terminal_font_size", it) }
+            cursor?.let { putString("terminal_cursor_style", it) }
+            buffer?.let { putInt("terminal_buffer_size", it) }
+        }.apply()
     }
 
     suspend fun saveTerminalPreferences(fontSize: Int, cursorStyle: String, bufferSize: Int, theme: String) {

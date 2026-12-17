@@ -13,6 +13,18 @@ package ai.antigem.i18n
  */
 object ProtectedTexts {
     val KEYS: Set<String> = setOf(
+        "settings.terminal.stop",
+        "settings.terminal.stopWarning",
+        "settings.terminal.limit",
+        "settings.terminal.replaceKeys",
+        "settings.terminal.upgrade",
+        "settings.x11Desktop.turnOffTheLimit",
+        "settings.x11Desktop.android12AndNewerStopThe",
+        "settings.x11Desktop.uninstallTermuxX11",
+        "settings.x11Desktop.installsChromiumOrFirefoxInThe",
+        "settings.extraKeys.importButton",
+        "settings.extraKeys.resetTheKeysAndShortcutsTo",
+        "settings.extraKeys.reset",
         "settings.connections.adoptionWarning",
         "settings.connections.pcBack",
         "settings.connections.review",

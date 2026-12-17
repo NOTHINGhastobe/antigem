@@ -58,6 +58,9 @@ internal object SettingsSearchData {
         for (s in SettingsSection.entries) {
             if (s in NOT_PAGES || !available(s)) continue
             val aliases = when (s) {
+                SettingsSection.TERMINAL_TEXT -> "terminal customization font appearance look style"
+                SettingsSection.TERMINAL_KEYS -> "keyboard ctrl esc toolbar termux extra keys"
+                SettingsSection.TERMINAL_LINUX -> "termux ubuntu chroot linux desktop X11"
                 SettingsSection.STEM_RENDERING -> "STEM syntax examples guide"
                 SettingsSection.CHAT_HEADER -> "chat header icons buttons shortcuts"
                 SettingsSection.AGENT_PICKER -> "new chat compact agents row"

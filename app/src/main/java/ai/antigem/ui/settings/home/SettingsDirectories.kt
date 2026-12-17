@@ -99,7 +99,7 @@ internal fun SettingsDirectory(
             link(SERVERS, Icons.Outlined.Dns), link(CONNECT_PC, Icons.Outlined.Computer),
             link(GITHUB, Icons.Outlined.AccountTree)
         ), null to listOf(link(ADB_CONNECT, Icons.Outlined.PhonelinkSetup),
-            SettingsRowItem(Icons.Outlined.Terminal, accents[2], L.settings.connections.terminal) { open(SettingsRoute.of(TERMINAL)) }
+            link(TERMINAL_CONNECTION, Icons.Outlined.Terminal)
         ))
         DEVICE_TOOLS -> listOf(
             L.settings.setup.usePhone to listOf(link(ADB_CONNECT, Icons.Outlined.PhonelinkSetup),
@@ -153,9 +153,9 @@ internal fun DirectoryLinks(vararg destinations: Pair<SettingsSection, ImageVect
 }
 
 private val SettingsSection.accentIndex: Int get() = when (this) {
-    ANDROID_AUTOMATION, TEXT_SIZE, PILL_PAGES, TEAMS, MESSAGE_QUEUE, PET_ADD, PET_POWER -> 1
-    REA, NOTIFICATIONS, AGENT_STEPS, PILL_POSITION, MY_PETS -> 2
-    ANDROID_DEV, CHAT_SIDEBAR, PET_STORE, SLASH_COMMANDS, CHAT_LINKS -> 3
-    NETWORK_INTERCEPTOR, CUSTOM_FONTS, STEM_RENDERING, PILL_OVERVIEW, PET_OUTSIDE, JARVIS_TASKS -> 4
+    TERMINAL_CONNECTION, TERMINAL_GESTURES, ANDROID_AUTOMATION, TEXT_SIZE, PILL_PAGES, TEAMS, MESSAGE_QUEUE, PET_ADD, PET_POWER -> 1
+    TERMINAL_SESSIONS, TERMINAL_KEYS, REA, NOTIFICATIONS, AGENT_STEPS, PILL_POSITION, MY_PETS -> 2
+    TERMINAL_LINUX, TERMUX_SUPPORT, ANDROID_DEV, CHAT_SIDEBAR, PET_STORE, SLASH_COMMANDS, CHAT_LINKS -> 3
+    TERMINAL_TEXT, X11_DESKTOP, NETWORK_INTERCEPTOR, CUSTOM_FONTS, STEM_RENDERING, PILL_OVERVIEW, PET_OUTSIDE, JARVIS_TASKS -> 4
     else -> 0
 }

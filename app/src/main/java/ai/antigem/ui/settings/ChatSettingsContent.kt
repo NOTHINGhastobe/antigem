@@ -12,7 +12,8 @@ import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.claude.ClaudeSettingsDeps
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.home.SettingsHome
-import ai.antigem.ui.settings.runtime.TermuxSupportMenu
+import ai.antigem.ui.settings.terminal.*
+import androidx.lifecycle.viewModelScope
 import ai.antigem.ui.settings.appearance.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +43,7 @@ internal fun ChatSettingsContent(
     vm: ChatViewModel,
     floating: Boolean,
     serverDrafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft>,
-    terminalDrafts: MutableMap<Long, ai.antigem.ui.settings.terminal.SshDraft>,
+    terminalDrafts: MutableMap<Long, TerminalDraft>,
     windowVisible: Boolean,
     launch: SettingsLaunch?,
     agyStatus: AgentStatusEntry?,
@@ -76,7 +77,7 @@ internal fun ChatSettingsContent(
     SettingsScreen(launch, access, {
         val servers = vm.mcpServers.homeValue()
         remember(servers) { servers.map { it.name } }
-    }, windowVisible, onDismiss, serverDrafts) { visit, nav ->
+    }, windowVisible, onDismiss, serverDrafts, terminalDrafts) { visit, nav ->
         val route = visit.route
         SideEffect { serverDrafts.keys.removeAll { !nav.contains(it) } }
         SideEffect { terminalDrafts.keys.removeAll { !nav.contains(it) } }
@@ -114,7 +115,7 @@ internal fun ChatSettingsContent(
                 THEMES -> ThemesPage(vm.themeMode.homeValue(), vm::setThemeMode)
                 APPEARANCE -> AppearancePage(nav::open)
                 GLASS_MOTION -> GlassMotionPage()
-                CUSTOM_FONTS -> CustomFontsPage(chatFontScale, nav.caller(visit.id) == TERMINAL)
+                CUSTOM_FONTS -> CustomFontsPage(chatFontScale, nav.caller(visit.id) in setOf(TERMINAL, TERMINAL_TEXT))
                 TEXT_SIZE -> TextSizePage(
                     vm.chatFontScale.collectAsState(initial = chatFontScale).value, vm::setChatFontScale, nav.caller(visit.id) == CHAT_NAVIGATION
                 ) { scale ->
@@ -164,7 +165,15 @@ internal fun ChatSettingsContent(
                 PROJECT_CHECKPOINTS -> ai.antigem.ui.checkpoint.ProjectCheckpointsScreen()
                 MCP -> LegacyMcpPage(vm, nav, bg, border)
                 SKILLS_PLUGINS -> LegacySkillsPage(vm, bg, border)
-                TERMINAL -> LegacyTerminalPage(vm, terminalDrafts, visit.id, onOpenTerminal, chroot, nav::open) { nav.open(SERVERS) }
+                TERMINAL, TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD, TERMINAL_KEYS,
+                TERMINAL_CONNECTION, TERMINAL_GESTURES -> TerminalPage(
+                    section, remember(visit.id) { terminalDrafts.getOrPut(visit.id) { TerminalDraft() } },
+                    vm.authPreferences, vm.viewModelScope, vm::setUseSshTerminal, nav::open
+                ) { if (nav.visit.id == visit.id && !nav.searchOpen) onOpenTerminal() }
+                TERMINAL_LINUX -> LinuxIntegrations(chroot == true, nav::open)
+                TERMUX_SUPPORT -> TermuxSupport(nav::open)
+                TERMUX_API -> TermuxApiPage(nav::open)
+                X11_DESKTOP -> X11DesktopPage(nav::open)
                 BACKUPS -> BackupsSubScreen(
                     isServerOnline = vm.isServerOnline.homeValue() == true,
                     isBridgeOnline = vm.isBridgeOnline.homeValue() == true,
@@ -238,9 +247,6 @@ internal fun ChatSettingsContent(
                 ADB_CONNECT -> AdbConnectScreen(bg, border)
                 ANDROID_AUTOMATION -> AndroidAutomationScreen(bg, border, adb) { SetupAgents(access, nav::open) }
                 NETWORK_INTERCEPTOR -> NetcapSettingsScreen(bg, border)
-                TERMUX_SUPPORT -> TermuxSupportMenu(nav::open)
-                TERMUX_API -> TermuxApiSubScreen(bg, border)
-                X11_DESKTOP -> X11DesktopScreen(bg, border, adb)
                 REA -> ReaScreen(bg, border, onOpenTerminalSetup = { nav.open(TERMINAL) },
                     agentLinks = {
                         SetupAgents(access) { target ->
@@ -283,13 +289,13 @@ private fun SettingsDestination(
 ) {
     val section = route.section
     val needsRuntime = !remote && ai.antigem.BuildConfig.HAS_CHROOT &&
-        (section == TERMINAL || section.termuxOnly)
+        (section == TERMINAL_LINUX || section.termuxOnly)
     var chroot by remember(needsRuntime) { mutableStateOf<Boolean?>(if (needsRuntime) null else false) }
     if (needsRuntime && LocalSettingsReady.current) LaunchedEffect(section) {
         chroot = withContext(Dispatchers.IO) { ai.antigem.data.local.chroot.ChrootManager.isActiveNow() }
     }
     val target = when {
-        section == TERMINAL -> TERMINAL
+        section == TERMINAL_LINUX && chroot != null -> TERMINAL_LINUX
         chroot == null -> {
             LegacySettingsBody { androidx.compose.material3.Text(L.common.loading, Modifier.padding(16.dp)) }
             return
@@ -306,6 +312,8 @@ private fun SettingsDestination(
             LANGUAGE_STORE, LANGUAGE_CREATE,
             HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY,
             MESSAGE_QUEUE, STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS, CHAT_NAVIGATION, THEMES, TEXT_SIZE, GLASS_MOTION, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
+            TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD, TERMINAL_KEYS,
+            TERMINAL_CONNECTION, TERMINAL_GESTURES, TERMINAL_LINUX, X11_DESKTOP,
             LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, REA_GROUPS, ANDROID_DEV, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
             ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
             SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)

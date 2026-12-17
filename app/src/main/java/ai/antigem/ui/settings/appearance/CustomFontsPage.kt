@@ -238,6 +238,12 @@ private fun FontSample(target: FontTarget, chatScale: Float) {
             kotlin.math.abs(measureText("i") - measureText("W")) > 1f
         }
     }
+    if (target == FontTarget.TERMINAL) {
+        val app = LocalContext.current.applicationContext
+        val prefs = remember(app) { ai.antigem.data.preferences.AuthPreferences(app) }
+        ai.antigem.ui.settings.terminal.ShellPreview(prefs, warning = if (uneven) L.settings.fonts.proportional else null)
+        return
+    }
     SettingsPreview {
             Surface(shape = RoundedCornerShape(12.dp), color = canvas) {
                 Box(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -248,12 +254,10 @@ private fun FontSample(target: FontTarget, chatScale: Float) {
                             Text(L.settings.dialog.thisIsHowTheAppsText, fontFamily = current.family,
                             color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
                         }
-                        FontTarget.EDITOR, FontTarget.TERMINAL -> {
-                            val terminal = target == FontTarget.TERMINAL
-                            Text(if (terminal) L.settings.alpha.terminalSample else L.settings.fonts.codeSample,
-                                fontFamily = current.family, color = if (terminal) ThemeTerminal.on(Color.White) else AppColors.editorText,
-                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
-                        }
+                        FontTarget.EDITOR -> Text(L.settings.fonts.codeSample,
+                            fontFamily = current.family, color = AppColors.editorText,
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+                        FontTarget.TERMINAL -> Unit
                     }
                 }
             }

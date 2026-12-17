@@ -2718,7 +2718,7 @@ All files created here persist inside the application.
 
         // without the environment there is no home folder to run in (starting the process would throw)
         if (!isTermuxInstalled(context)) {
-            val msg = "❌ Error: the local environment isn't installed. Install it first, then try again."
+            val msg = L.settings.dialog.installTheLocalEnvironmentFirst
             withContext(Dispatchers.Main) { onLogLine(msg) }
             return@withContext LocalCommandResult(1, msg, System.currentTimeMillis() - startTime)
         }
@@ -2812,7 +2812,7 @@ All files created here persist inside the application.
 
         // without the environment there is no home folder to run in (starting the process would throw)
         if (!isTermuxInstalled(context)) {
-            val msg = "❌ Error: the local environment isn't installed. Install it first, then try again."
+            val msg = L.settings.dialog.installTheLocalEnvironmentFirst
             withContext(Dispatchers.Main) { onLogLine(msg) }
             return@withContext LocalCommandResult(1, msg, System.currentTimeMillis() - startTime)
         }
@@ -2841,7 +2841,7 @@ All files created here persist inside the application.
         val process = try {
             pb.start()
         } catch (e: IOException) {
-            val msg = "❌ Error: could not start the command: ${e.message}"
+            val msg = L.settings.terminal.startFailed(e.message)
             withContext(Dispatchers.Main) { onLogLine(msg) }
             return@withContext LocalCommandResult(1, msg, System.currentTimeMillis() - startTime)
         }
@@ -2864,7 +2864,7 @@ All files created here persist inside the application.
                 durationMs = System.currentTimeMillis() - startTime
             )
         } catch (e: Exception) {
-            val msg = "❌ Error executing command: ${e.message}"
+            val msg = L.settings.terminal.executionFailed(e.message)
             withContext(Dispatchers.Main) { onLogLine(msg) }
             LocalCommandResult(1, msg, System.currentTimeMillis() - startTime)
         } finally {

@@ -1868,16 +1868,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, authPreferences.getThemeModeSync())
     val agyHubUrl = authPrefs.agyHubUrl
     val agyBridgeHttpUrl = authPrefs.agyBridgeHttpUrl
-    val terminalFontSize = authPrefs.terminalFontSize
-    val terminalCursorStyle = authPrefs.terminalCursorStyle
-    val terminalBufferSize = authPrefs.terminalBufferSize
-    val terminalTheme = authPrefs.terminalTheme
-
     val useSshTerminal = authPrefs.useSshTerminal
-    val termuxSshHost = authPrefs.termuxSshHost
-    val termuxSshPort = authPrefs.termuxSshPort
-    val termuxSshUser = authPrefs.termuxSshUser
-    val termuxSshPass = authPrefs.termuxSshPass
     val isLocalToolsEnabled = authPrefs.isLocalToolsEnabled
     val isLocalToolsInstalled = authPrefs.isLocalToolsInstalled
 
@@ -2081,24 +2072,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (bridgeUrl.isNotBlank()) authPrefs.saveAgyBridgeHttpUrl(bridgeUrl.trim())
     }
 
-    fun saveTerminalPreferences(fontSize: Int, cursorStyle: String, bufferSize: Int, theme: String) {
-        viewModelScope.launch {
-            authPrefs.saveTerminalPreferences(fontSize, cursorStyle, bufferSize, theme)
-        }
-    }
-
     fun setUseSshTerminal(enabled: Boolean) {
         viewModelScope.launch {
             authPrefs.setUseSshTerminal(enabled)
             if (enabled) {
                 authPrefs.setTerminalToolEnabled(true)
             }
-        }
-    }
-
-    fun saveSshSettings(host: String, port: Int, user: String, pass: String) {
-        viewModelScope.launch {
-            authPrefs.saveSshSettings(host, port, user, pass)
         }
     }
 

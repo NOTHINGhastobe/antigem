@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings.connections
 
 import ai.antigem.ui.settings.*
+import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.settings.SettingsSection.*
 import ai.antigem.ui.settings.navigation.*
@@ -195,12 +196,12 @@ internal fun ServerDraft.Ssh() {
         }
     }
     ConnectionCard {
-        Text(L.settings.connections.host, fontWeight = FontWeight.Medium)
         val host = sshHost.trim()
         val port = sshPort.toIntOrNull() ?: 0
         val fingerprint = remember(host, port, pinVersion) { SshSessionFactory.pinnedFingerprint(host, port) }
-        Text(fingerprint ?: L.settings.connections.unpinned)
-        Text(L.settings.serversSettings.theServersSshKeyIsPinned)
+        SearchableSetting(SettingsSection.SERVER_SSH, L.settings.connections.host) {
+            HostVerification(fingerprint)
+        }
         TextButton(onClick = { forget = true }, enabled = fingerprint != null && !isTestingSsh,
             modifier = Modifier.searchableSetting(SettingsSection.SERVER_SSH, L.settings.serversSettings.forgetHostKey,
                 hint = L.settings.serversSettings.theServersSshKeyIsPinned, keywords = "fingerprint known hosts reset")
@@ -217,6 +218,16 @@ internal fun ServerDraft.Ssh() {
             }) { Text(L.settings.serversSettings.forgetHostKey) } },
             dismissButton = { TextButton(onClick = { forget = false }) { Text(L.common.cancel) } }
         )
+    }
+}
+
+/** Only Connections has the guarded Forget action. Direct SSH can inspect the same pin. */
+@Composable
+internal fun HostVerification(fingerprint: String?) {
+    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        Text(L.settings.connections.host, fontWeight = FontWeight.Medium)
+        Text(fingerprint ?: L.settings.connections.unpinned)
+        if (fingerprint != null) Text(L.settings.serversSettings.theServersSshKeyIsPinned)
     }
 }
 

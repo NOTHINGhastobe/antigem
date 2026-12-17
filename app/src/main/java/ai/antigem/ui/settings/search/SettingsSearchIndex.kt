@@ -66,6 +66,8 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
             }
             if (page != null) return items.firstOrNull { it.e.id == "page:$page" }?.e
         }
+        if (id == "TERMINAL/settings.extraKeys.extraKeysAndShortcuts") return byId("page:TERMINAL_KEYS")
+        if (id == "TERMINAL/settings.dialog.terminalCustomization") return byId("page:TERMINAL_TEXT")
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
             "SERVERS" -> listOf("SERVER_ADDRESSES", "SERVER_SSH", "SERVER_CONTROL", "SERVER_FORWARDS", "SERVER_SECURITY", "SERVER_PATHS", "APP_RESET")
@@ -78,7 +80,7 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
             "HOME_SCREEN" -> listOf("HOME_WIDGETS", "HOME_LOOK", "HOME_CHATS", "HOME_MENU", "HOME_SCRIPTS", "HOME_TERMINAL", "HOME_SECURITY")
             "STEM_RENDERING" -> listOf("STEM_BUNDLE", "STEM_INSTRUCTIONS")
             "AGENTS" -> listOf("NOTIFICATIONS")
-            "TERMINAL" -> listOf("CUSTOM_FONTS")
+            "TERMINAL" -> listOf("TERMINAL_CONNECTION", "TERMINAL_TEXT", "TERMINAL_SESSIONS", "TERMINAL_KEYBOARD", "TERMINAL_GESTURES", "CUSTOM_FONTS")
             "APPEARANCE" -> listOf("GLASS_MOTION", "CHAT_HEADER", "AGENT_PICKER", "CHAT_SIDEBAR", "CHAT_JUMP", "MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "THEMES", "TEXT_SIZE", "HOME_TERMINAL")
             "PETS" -> listOf("PET_ADD", "PET_BEHAVIOR", "PET_OUTSIDE", "PET_POWER")
             else -> return null

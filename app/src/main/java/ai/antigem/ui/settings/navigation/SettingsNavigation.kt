@@ -36,7 +36,11 @@ internal class SettingsNavigation(
     val confirmingLeave get() = pendingLeave != null
     var drafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft> = mutableStateMapOf()
     val serversUnsaved get() = current.section.serverEditor && drafts[visit.editor]?.dirty == true
-    val saving get() = current.section.serverEditor && drafts[visit.editor]?.saving == true
+    var terminals: MutableMap<Long, ai.antigem.ui.settings.terminal.TerminalDraft> = mutableStateMapOf()
+    val terminalDraft get() = terminals[visit.id]
+    val unsaved get() = serversUnsaved || terminalDraft?.dirty == true
+    val saving get() = (current.section.serverEditor && drafts[visit.editor]?.saving == true) ||
+        terminalDraft?.saving == true
     fun serverPage(section: SettingsSection) {
         if (!current.section.serverEditor || !section.serverEditor || !allowed(section) ||
             saving || confirmingLeave || searchOpen || current.section == section) return
@@ -55,7 +59,7 @@ internal class SettingsNavigation(
 
     private fun leave(action: () -> Unit) {
         if (confirmingLeave || saving) return
-        if (serversUnsaved) {
+        if (unsaved) {
             val id = visit.id
             pendingLeave = { if (visit.id == id) action() }
         } else action()
@@ -66,6 +70,7 @@ internal class SettingsNavigation(
     fun discard() {
         val action = pendingLeave ?: return
         pendingLeave = null
+        terminalDraft?.discard()
         drafts.remove(visit.editor)
         action()
     }

@@ -85,6 +85,13 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     MCP({ L.settings.dialog.mcpServers }, { L.settings.dialog.modelContextProtocolToolsIntegrations }),
     SKILLS_PLUGINS({ L.settings.dialog.skillsPlugins }, { L.settings.dialog.agentCapabilitiesGooglePluginsAnd }),
     TERMINAL({ L.common.terminal }, { L.settings.dialog.fontCursorAndColorsAndSsh }),
+    TERMINAL_CONNECTION({ L.settings.connections.terminal }, { L.settings.dialog.useTerminalViaSsh }),
+    TERMINAL_TEXT({ L.settings.terminal.text }, { L.settings.terminal.textHint }),
+    TERMINAL_SESSIONS({ L.settings.terminal.sessions }, { L.settings.terminal.sessionsHint }),
+    TERMINAL_KEYBOARD({ L.settings.terminal.keyboard }, { L.settings.terminal.keyboardHint }),
+    TERMINAL_KEYS({ L.settings.extraKeys.extraKeysAndShortcuts }, { L.settings.extraKeys.theKeysAboveTheKeyboardAnd }),
+    TERMINAL_GESTURES({ L.settings.terminal.gestures }, { L.settings.dialog.withGestureNavigationASwipeFrom }),
+    TERMINAL_LINUX({ L.settings.terminal.linux }, { L.settings.dialog.termuxApiAndTheX11Desktop }),
     UBUNTU_CHROOT({ L.common.ubuntuChroot }, { L.settings.dialog.statusMountsSharedFoldersStoragePackages }),
     /** Not a page: shown in place of a Termux-only page while the Ubuntu chroot is the phone's runtime. */
     TERMUX_ONLY({ L.settings.dialog.termuxOnly }, { L.settings.dialog.worksWithTheTermuxEnvironment }),
@@ -185,14 +192,17 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         WEBVIEW_EXTENSIONS, SLASH_COMMANDS -> EXTENSIONS
         FILE_PICKER, PROJECT_CHECKPOINTS, BACKUPS, DATA_PROTECTION -> DATA_RECOVERY
         ABOUT, UPDATES, TROUBLESHOOT, DONATE -> ABOUT_HELP
-        TERMUX_SUPPORT -> TERMINAL
+        TERMINAL_CONNECTION, TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD,
+        TERMINAL_GESTURES, TERMINAL_LINUX -> TERMINAL
+        TERMINAL_KEYS -> TERMINAL_KEYBOARD
+        TERMUX_SUPPORT -> TERMINAL_LINUX
         AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
         CLAUDE_PAGE -> CLAUDE
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX
         DSH_PAGE -> DSH
         TERMUX_API -> TERMUX_SUPPORT
-        X11_DESKTOP -> if (chroot) TERMINAL else TERMUX_SUPPORT
+        X11_DESKTOP -> if (chroot) TERMINAL_LINUX else TERMUX_SUPPORT
         REA_GROUPS -> REA
         SERVER_ADDRESSES, SERVER_SSH, SERVER_CONTROL, SERVER_FORWARDS, SERVER_SECURITY, SERVER_PATHS, UBUNTU_CHROOT -> SERVERS
         UBUNTU_SESSION, UBUNTU_STORAGE, UBUNTU_NETWORK, UBUNTU_PACKAGES, UBUNTU_BACKUP, UBUNTU_MAINTENANCE -> UBUNTU_CHROOT

@@ -26,6 +26,7 @@ internal class WindowVisit(
     var unsent: ai.antigem.domain.model.Conversation? = null
     var sharedDraft = false
     val conversations = mutableStateListOf<String>()
+    var terminalSessionId: String? = null
     var drawerOpen = false
     var anchor: DrawerAnchor? = null
     val isSettings get() = settings != null

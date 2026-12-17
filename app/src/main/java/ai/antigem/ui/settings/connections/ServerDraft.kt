@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 
 /** Per activity, then per Settings session and editor root. Never serialized. */
 internal class RuntimeEditors : androidx.lifecycle.ViewModel() {
+    val terminals = mutableMapOf<Long, MutableMap<Long, ai.antigem.ui.settings.terminal.TerminalDraft>>()
     val sessions = mutableMapOf<Long, MutableMap<Long, ServerDraft>>()
 }
 
@@ -17,6 +18,7 @@ internal class ServerDraft(
     defaults: ServerDefaults, val authPrefs: AuthPreferences, currentHubUrl: String, currentBridgeUrl: String
 ) {
     companion object {
+        fun sshChanged() { revision++ }
         val writeLock = kotlinx.coroutines.sync.Mutex()
         var revision by mutableLongStateOf(0L)
             private set

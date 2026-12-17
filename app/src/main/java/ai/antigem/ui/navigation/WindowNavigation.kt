@@ -1,6 +1,7 @@
 package ai.antigem.ui.navigation
 
 import ai.antigem.AppViewMode
+import ai.antigem.data.local.LocalTerminalManager
 import ai.antigem.ui.agents.AgentStatusEntry
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.drawer.HistoryPaneState
@@ -114,6 +115,9 @@ internal class WindowNavigation(
     fun settings(section: SettingsSection) = settings(SettingsLaunch(section))
 
     fun settings(launch: SettingsLaunch, fromDrawer: Boolean = false) {
+        if (history.activeMode == AppViewMode.TERMINAL) {
+            history.top.terminalSessionId = LocalTerminalManager.activeSessionId.value
+        }
         if (!history.top.isSettings) leaving()
         history.settings(launch, fromDrawer)
     }
@@ -127,6 +131,14 @@ internal class WindowNavigation(
         leaving()
         if (!history.pop(expected)) return
         val restored = history.top
+        // A Terminal launched over Settings can change tabs. Only restore a live
+        // caller on the final pop, never during a preview or while still covered.
+        if (!restored.isSettings && restored.pane == AppViewMode.TERMINAL) {
+            val tab = restored.terminalSessionId
+            restored.terminalSessionId = null
+            if (tab != null && tab != LocalTerminalManager.activeSessionId.value &&
+                LocalTerminalManager.sessions.value.any { it.id == tab }) LocalTerminalManager.selectSession(tab)
+        }
         if (restored.pane == AppViewMode.CHAT) {
             val chat = history.chatVisit ?: return
             val target = chat.chat

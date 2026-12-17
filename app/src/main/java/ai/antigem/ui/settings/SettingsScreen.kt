@@ -2,7 +2,7 @@ package ai.antigem.ui.settings
 
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.components.*
-import ai.antigem.ui.settings.navigation.ServerLeaveDialog
+import ai.antigem.ui.settings.navigation.SettingsLeaveDialog
 import androidx.compose.material3.MaterialTheme
 import ai.antigem.ui.settings.navigation.SettingsAvailability
 import ai.antigem.ui.settings.navigation.SettingsLaunch
@@ -33,6 +33,7 @@ internal fun SettingsScreen(
     windowVisible: Boolean,
     onDismiss: () -> Unit,
     serverDrafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft>? = null,
+    terminalDrafts: MutableMap<Long, ai.antigem.ui.settings.terminal.TerminalDraft>? = null,
     content: @Composable (ai.antigem.ui.settings.navigation.SettingsVisit, SettingsNavigation) -> Unit,
 ) {
     val context = LocalContext.current
@@ -55,6 +56,7 @@ internal fun SettingsScreen(
         restore = { saved -> createNavigation().apply { restore(saved, launch) } }
     )) { createNavigation() }
     if (serverDrafts != null) nav.drafts = serverDrafts
+    if (terminalDrafts != null) nav.terminals = terminalDrafts
     val pageStates = rememberSaveableStateHolder()
     // A cross-link may pop several visits, including pages already out of composition.
     val retainedIds = remember { mutableSetOf<Long>() }
@@ -74,14 +76,14 @@ internal fun SettingsScreen(
     if (presented && !availability.allows(current.section) &&
         !(current.section == SettingsSection.BACKUPS && !availability.remote && availability.localInstalled == null)
     ) LaunchedEffect(current) { nav.invalidate() }
-    if (presented && nav.confirmingLeave) ServerLeaveDialog(nav)
+    if (presented && nav.confirmingLeave) SettingsLeaveDialog(nav)
     val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
     val windowVisit = window.visitId
     val activeVisit = nav.visit
     val searching = nav.searchOpen
     val stillPresented by rememberUpdatedState(presented)
     PredictiveBackHandler(enabled = presented) { events ->
-        window.preview.track(events, window.history, windowVisit, nav.atRoot && !searching && !nav.serversUnsaved)
+        window.preview.track(events, window.history, windowVisit, nav.atRoot && !searching && !nav.unsaved)
         if (stillPresented && windowVisit == window.visitId && activeVisit.id == nav.visit.id && searching == nav.searchOpen) nav.back()
     }
 
