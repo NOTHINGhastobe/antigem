@@ -45,25 +45,32 @@ data class ChatQueue(
     val awaitingTurn: Boolean = true
 )
 
+/** Identity of the running reply the user agreed to interrupt. Never persisted. */
+data class QueueTurn(val chat: String, val id: String)
+
 data class QueueTarget(
     val key: QueueKey,
     val busy: Boolean,
     val available: Boolean,
     val failed: Boolean = false,
-    val completedHistory: Boolean = false
+    val completedHistory: Boolean = false,
+    val canSendNow: Boolean = false,
+    val turn: QueueTurn? = null
 )
 
 data class QueueView(
     val queue: ChatQueue,
     val automatic: Boolean,
     val canSend: Boolean,
-    val available: Boolean
+    val available: Boolean,
+    val canSendNow: Boolean = canSend,
+    val turn: QueueTurn? = null
 ) {
     val autoReady get() = automatic && canSend && queue.paused == null && !queue.awaitingTurn
 }
 
 /** Only a positive response from the backend retires the item. A timeout needs human review. */
-class QueueDelivery(val message: PendingMessage) {
+class QueueDelivery(val message: PendingMessage, val immediate: Boolean = false) {
     internal val result = CompletableDeferred<Boolean>()
     fun accepted() { result.complete(true) }
     fun rejected() { result.complete(false) }
@@ -86,7 +93,8 @@ class MessageQueueManager(
     private val storage: QueueStorage,
     private val target: () -> QueueTarget?,
     private val deliver: (QueueKey, QueueDelivery) -> Unit,
-    private val storageError: () -> Unit
+    private val storageError: () -> Unit,
+    private val interrupt: suspend (QueueKey, QueueTurn, PendingMessage) -> Boolean = { _, _, _ -> false }
 ) {
     private val prefs = MutableStateFlow(storage.settings())
     val settings = prefs.asStateFlow()
@@ -101,6 +109,8 @@ class MessageQueueManager(
     private val writes = Channel<Unit>(Channel.CONFLATED)
     private var timer: Job? = null
     private val mediaRead = Mutex()
+    private val currentTarget = MutableStateFlow<QueueTarget?>(null)
+    private val interrupting = mutableMapOf<QueueKey, String>()
 
     init {
         scope.launch {
@@ -183,12 +193,15 @@ class MessageQueueManager(
     /** Re-read the selected backend, including on the last instruction before dispatch. */
     fun refresh() {
         if (queues.isEmpty()) {
+            currentTarget.value = null
             visible.value = null
             timer?.cancel()
             return
         }
         val t = target()
+        currentTarget.value = t
         if (open != t?.key) {
+            open?.let { interrupting.remove(it) }
             open = t?.key
             editing = null
             returning = t?.busy != true
@@ -208,8 +221,9 @@ class MessageQueueManager(
                 queues[t.key] = q
             }
         }
+        val ready = loaded && t.available && q.sending == null && editing == null
         val v = QueueView(q, prefs.value.enabled && (q.automatic ?: prefs.value.automatic),
-            loaded && t.available && !t.busy && q.sending == null && editing == null, t.available)
+            ready && !t.busy, t.available, ready && (!t.busy || t.canSendNow), t.turn)
         val previous = visible.value
         visible.value = v
         if (!v.autoReady) {
@@ -226,8 +240,14 @@ class MessageQueueManager(
         }
     }
 
-    fun finished(agent: AgentKind, chat: String, failed: Boolean = false, stopped: Boolean = false) {
+    fun finished(agent: AgentKind, chat: String, failed: Boolean = false, stopped: Boolean = false, userStop: Boolean = false) {
         val key = queues.keys.singleOrNull { it.agent == agent && it.chat == chat } ?: return
+        // The old reply ending is part of Stop and send. Only the replacement releases the next row.
+        if (userStop) interrupting.remove(key)
+        else if (key in interrupting) {
+            refresh()
+            return
+        }
         val q = queues.getValue(key)
         val reason = when {
             stopped && prefs.value.pauseOnStop -> QueuePause.STOPPED
@@ -292,10 +312,11 @@ class MessageQueueManager(
         else q.copy(items = q.items.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    fun send(key: QueueKey, id: String, auto: Boolean = false) {
+    fun send(key: QueueKey, id: String, auto: Boolean = false, confirmedTurn: QueueTurn? = null) {
         val t = target() ?: return
         val q = queues[key] ?: return
-        if (!loaded || key != t.key || t.busy || !t.available || q.sending != null || editing != null) return
+        if (!loaded || key != t.key || !t.available || q.sending != null || editing != null) return
+        if (t.busy && (auto || !t.canSendNow || confirmedTurn != t.turn)) return
         if (auto && (visible.value?.autoReady != true || q.items.first().id != id)) return
         val item = q.items.firstOrNull { it.id == id } ?: return
         queues[key] = q.copy(sending = id, awaitingTurn = true)
@@ -305,25 +326,51 @@ class MessageQueueManager(
                 mediaRead.withLock { storage.read(item) }
             } catch (e: java.io.IOException) {
                 storageError()
-                update(key) { it.copy(sending = null, paused = QueuePause.STORAGE) }
+                queues.values.firstOrNull { it.sending == id }?.key?.let { actual ->
+                    update(actual) { it.copy(sending = null, paused = QueuePause.STORAGE) }
+                }
                 return@launch
             }
-            val current = queues[key] ?: return@launch
+            val current = queues.values.firstOrNull { it.sending == id } ?: return@launch
             val now = target()
-            if (now?.key != key || now.busy || !now.available ||
+            if (current.key != key || now?.key != key || !now.available ||
+                (now.busy && (auto || !t.busy || !now.canSendNow || now.turn != confirmedTurn)) ||
                 (auto && (current.paused != null || !prefs.value.enabled || !(current.automatic ?: prefs.value.automatic)))) {
-                update(key) { it.copy(sending = null, awaitingTurn = now?.busy == true) }
+                update(current.key) { it.copy(sending = null, awaitingTurn = now?.busy == true) }
                 return@launch
             }
-            val delivery = QueueDelivery(message)
+            val delivery = QueueDelivery(message, immediate = now.busy)
             try {
-                deliver(key, delivery)
+                if (now.busy && confirmedTurn != null) {
+                    interrupting[key] = id
+                    val ready = try {
+                        withTimeoutOrNull(20_000) {
+                            if (!interrupt(key, confirmedTurn, message)) return@withTimeoutOrNull false
+                            refresh()
+                            currentTarget.first {
+                                it?.key != key || !it.busy || (it.turn != null && it.turn != confirmedTurn)
+                            }
+                            val after = target()
+                            interrupting[key] == id && queues[key]?.sending == id &&
+                                after?.key == key && after.available && !after.busy
+                        } == true
+                    } finally {
+                        interrupting.remove(key)
+                    }
+                    if (!ready) delivery.rejected()
+                }
+                if (!delivery.result.isCompleted) {
+                    // A natural completion during attachment loading may have cleared this flag.
+                    if (queues[key]?.awaitingTurn == false) update(key) { it.copy(awaitingTurn = true) }
+                    deliver(key, delivery)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 delivery.rejected()
             }
             val accepted = withTimeoutOrNull(120_000) { delivery.result.await() }
+            if (accepted == null) delivery.rejected()
             // Codex may have replaced the temporary chat id while starting a thread.
             val actual = queues.values.firstOrNull { it.sending == id }?.key ?: return@launch
             update(actual) {

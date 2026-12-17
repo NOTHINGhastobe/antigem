@@ -3804,55 +3804,12 @@ fun ChatScreen(
 
     // Confirmation Dialog before stopping active model generation
     if (showStopConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showStopConfirmDialog = false },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Cancel,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = L.chat.screen.stopGeneration,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.5.sp
-                    )
-                }
-            },
-            text = {
-                Text(
-                    text = L.chat.screen.doYouWantToStopThe,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showStopConfirmDialog = false
-                        answerMotion?.clock?.cancel()
-                        viewModel.stopStreaming()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = L.chat.screen.stopOutput,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onError
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStopConfirmDialog = false }) {
-                    Text(text = L.common.cancel, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                }
+        ai.antigem.ui.components.StopGenerationDialog(
+            onDismiss = { showStopConfirmDialog = false },
+            onConfirm = {
+                showStopConfirmDialog = false
+                answerMotion?.clock?.cancel()
+                viewModel.stopStreaming()
             }
         )
     }

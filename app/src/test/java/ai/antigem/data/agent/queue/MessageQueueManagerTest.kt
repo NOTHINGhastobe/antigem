@@ -20,6 +20,9 @@ class MessageQueueManagerTest {
     private var fail = false
     private var readMs = 0L
     private var errors = 0
+    private val turn = QueueTurn(a.chat, "running")
+    private val interrupts = mutableListOf<QueueTurn>()
+    private var interruptOk = true
     private val disk = object : QueueStorage {
         override fun settings() = settings
         override fun configure(settings: QueueSettings) { this@MessageQueueManagerTest.settings = settings }
@@ -37,7 +40,11 @@ class MessageQueueManagerTest {
     private fun TestScope.manager() = MessageQueueManager(backgroundScope, disk, { target }, { key, delivery ->
         assertEquals(target.key, key)
         sent += delivery
-    }, { errors++ }).also { runCurrent() }
+    }, { errors++ }, { key, active, _ ->
+        assertEquals(target.key, key)
+        interrupts += active
+        interruptOk
+    }).also { runCurrent() }
 
     private fun MessageQueueManager.add(text: String) {
         assertEquals(QueueDecision.QUEUED, enqueueIfNeeded(text, emptyList()))
@@ -47,6 +54,179 @@ class MessageQueueManagerTest {
         finished(target.key.agent, target.key.chat, failed, stop)
     }
     private fun TestScope.tick(ms: Long = 1000) { advanceTimeBy(ms); runCurrent() }
+
+    @Test fun confirmedArrowInterruptsOnlyForSelectedRowAndWaitsForReplacement() = runTest {
+        target = target.copy(canSendNow = true, turn = turn)
+        val m = manager()
+        m.add("first")
+        m.add("selected")
+        m.add("last")
+        val view = m.view.value!!
+        val (first, selected, last) = view.queue.items
+        assertTrue(view.canSendNow)
+        assertFalse(view.canSend)
+        assertFalse(view.autoReady)
+        m.send(a, first.id, auto = true)
+        m.send(a, selected.id) // no confirmation
+        tick(5000)
+        assertTrue(interrupts.isEmpty())
+        assertTrue(sent.isEmpty())
+        m.send(a, selected.id, confirmedTurn = turn)
+        m.send(a, first.id, confirmedTurn = turn)
+        runCurrent()
+        assertEquals(listOf(turn), interrupts)
+        assertFalse(m.view.value!!.canSendNow)
+        assertTrue(sent.isEmpty())
+        target = target.copy(busy = false, canSendNow = false, turn = null)
+        m.finished(a.agent, a.chat, stopped = true)
+        runCurrent()
+        assertTrue(sent.single().immediate)
+        assertEquals(selected, sent.single().message)
+        sent.single().accepted()
+        tick(5000)
+        val remaining = m.view.value!!.queue
+        assertEquals(listOf(first, last), remaining.items)
+        assertTrue(remaining.awaitingTurn)
+        assertNull(remaining.paused)
+        assertEquals(1, sent.size)
+        m.finish()
+        tick()
+        assertEquals(first, sent.last().message)
+        assertFalse(sent.last().immediate)
+    }
+
+    @Test fun rejectedAndTimedOutImmediateDeliveryKeepMediaPaused() = runTest {
+        val m = manager()
+        val image = ChatAttachment(name = "original.png", path = "", base64 = "YWJj")
+        target = target.copy(canSendNow = true, turn = turn)
+        assertEquals(QueueDecision.QUEUED, m.enqueueIfNeeded("keep", listOf(image)))
+        val item = m.view.value!!.queue.items.single()
+        repeat(2) { attempt ->
+            target = target.copy(busy = true, canSendNow = true, turn = turn)
+            m.pause(a, false)
+            m.send(a, item.id, confirmedTurn = turn)
+            runCurrent()
+            target = target.copy(busy = false, canSendNow = false, turn = null)
+            m.finished(a.agent, a.chat, failed = true)
+            runCurrent()
+            assertEquals(attempt + 1, sent.size)
+            assertTrue(sent.last().immediate)
+            if (attempt == 0) sent.last().rejected()
+            tick(121_000)
+            sent.last().accepted() // a late acknowledgement must not remove a row under review
+            m.finish()
+            tick(5000)
+            val q = m.view.value!!.queue
+            assertEquals(QueuePause.UNCONFIRMED, q.paused)
+            assertNull(q.sending)
+            assertEquals(item, q.items.single())
+            assertEquals(image, q.items.single().attachments.single())
+            assertEquals(attempt + 1, sent.size)
+        }
+    }
+
+    @Test fun staleConfirmationOrTurnChangeDuringReadNeverInterrupts() = runTest {
+        target = target.copy(canSendNow = true, turn = turn)
+        val m = manager()
+        m.add("keep")
+        val id = m.view.value!!.queue.items.single().id
+        readMs = 200
+        m.send(a, id, confirmedTurn = turn)
+        runCurrent()
+        target = target.copy(turn = turn.copy(id = "replacement"))
+        m.refresh()
+        tick()
+        m.send(a, id, confirmedTurn = turn)
+        tick()
+        assertTrue(interrupts.isEmpty())
+        assertTrue(sent.isEmpty())
+        assertNull(m.view.value!!.queue.sending)
+        assertEquals(id, m.view.value!!.queue.items.single().id)
+    }
+
+    @Test fun failedInterruptionAndMissingIdleEventNeverSendOrRetry() = runTest {
+        target = target.copy(canSendNow = true, turn = turn)
+        val m = manager()
+        m.add("review")
+        val item = m.view.value!!.queue.items.single()
+        repeat(2) { attempt ->
+            interruptOk = attempt == 1
+            m.pause(a, false)
+            m.send(a, item.id, confirmedTurn = turn)
+            tick(21_000)
+            assertEquals(QueuePause.UNCONFIRMED, m.view.value!!.queue.paused)
+            assertEquals(item, m.view.value!!.queue.items.single())
+        }
+        target = target.copy(turn = null, canSendNow = false)
+        m.finish()
+        tick()
+        assertTrue(sent.isEmpty())
+        assertEquals(2, interrupts.size)
+    }
+
+    @Test fun switchingChatsDuringInterruptionKeepsOriginalRow() = runTest {
+        target = target.copy(canSendNow = true, turn = turn)
+        val m = manager()
+        m.add("A")
+        val item = m.view.value!!.queue.items.single()
+        m.send(a, item.id, confirmedTurn = turn)
+        runCurrent()
+        target = QueueTarget(b, busy = false, available = true)
+        m.refresh()
+        tick()
+        target = target.copy(key = a)
+        m.refresh()
+        tick()
+        assertTrue(sent.isEmpty())
+        assertEquals(QueuePause.UNCONFIRMED, m.view.value!!.queue.paused)
+        assertEquals(item, m.view.value!!.queue.items.single())
+    }
+
+    @Test fun dialogHoldsAutoAndNaturalCompletionDoesNotInterrupt() = runTest {
+        target = target.copy(canSendNow = true, turn = turn)
+        val m = manager()
+        m.add("first")
+        m.add("selected")
+        val item = m.view.value!!.queue.items.last()
+        m.editing(item.id)
+        target = target.copy(turn = null, canSendNow = false)
+        m.finish()
+        tick(5000)
+        assertTrue(sent.isEmpty())
+        m.editing(null)
+        m.send(a, item.id, confirmedTurn = turn)
+        runCurrent()
+        assertTrue(interrupts.isEmpty())
+        assertEquals(item, sent.single().message)
+        assertFalse(sent.single().immediate)
+        sent.single().accepted()
+        tick(5000)
+        assertEquals(1, sent.size)
+        assertTrue(m.view.value!!.queue.awaitingTurn)
+    }
+
+    @Test fun automaticAndIdleArrowNeverUpgradeToInterruptDuringRead() = runTest {
+        val m = manager()
+        m.add("first")
+        readMs = 200
+        m.finish()
+        tick()
+        target = target.copy(busy = true, canSendNow = true, turn = turn)
+        m.refresh()
+        tick()
+        assertTrue(interrupts.isEmpty())
+        assertTrue(sent.isEmpty())
+        target = target.copy(turn = null, canSendNow = false)
+        m.finish()
+        m.send(a, m.view.value!!.queue.items.single().id)
+        runCurrent()
+        target = target.copy(busy = true, canSendNow = true, turn = turn)
+        m.refresh()
+        tick()
+        assertTrue(interrupts.isEmpty())
+        assertTrue(sent.isEmpty())
+        assertNull(m.view.value!!.queue.sending)
+    }
 
     @Test fun defaultsAndOneAtATime() = runTest {
         val m = manager()

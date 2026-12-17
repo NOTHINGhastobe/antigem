@@ -63,11 +63,10 @@
     ]
   },
   "alpha": {
-    "version_code": 170,
-    "version_name": "3.0.0-alpha.1",
+    "version_code": 171,
+    "version_name": "3.0.0-alpha.2",
     "changelog": [
-      "First AntiGem v3 alpha preview (installs side-by-side as Alpha / ai.antialp)",
-      "Improved chat screen,sidebar(setting is in partial pending)"
+      "Added more options to Settings. The update is still in progress."
     ]
   }
 }

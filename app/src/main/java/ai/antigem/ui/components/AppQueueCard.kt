@@ -32,14 +32,18 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
     var menu by remember(key) { mutableStateOf(false) }
     var clear by remember(key) { mutableStateOf(false) }
     var edit by remember(key) { mutableStateOf<PendingMessage?>(null) }
+    var confirmSend by remember(key) { mutableStateOf<Pair<String, QueueTurn>?>(null) }
     var drag by remember(key) { mutableStateOf<String?>(null) }
     val paused = q.paused != null
     val accent = if (paused) AppColors.warning else MaterialTheme.colorScheme.primary
     val count = q.items.size
     val talkBack = rememberTalkBackOn()
     val button = Modifier.a11yMinTouchTarget(talkBack).size(36.dp)
-    DisposableEffect(manager, key, edit, clear, drag, menu) {
-        manager.editing(edit?.id ?: drag ?: if (clear || menu) "options" else null)
+    LaunchedEffect(view.turn) {
+        if (view.turn != null && confirmSend?.second != view.turn) confirmSend = null
+    }
+    DisposableEffect(manager, key, edit, clear, drag, menu, confirmSend) {
+        manager.editing(edit?.id ?: confirmSend?.first ?: drag ?: if (clear || menu) "options" else null)
         onDispose { manager.editing(null) }
     }
     Surface(
@@ -89,6 +93,7 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
                 q.paused == QueuePause.ERROR -> L.queue.failed
                 paused && view.automatic -> L.queue.paused
                 !view.available -> L.queue.offline
+                !view.canSend && view.canSendNow -> L.queue.forceHint
                 !view.canSend -> L.queue.waiting
                 !view.automatic -> L.queue.ready
                 q.awaitingTurn -> L.queue.held
@@ -139,7 +144,10 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
                                 IconButton({ edit = item }, button) {
                                     Icon(Icons.Rounded.Edit, L.queue.edit, Modifier.size(16.dp), tint = AppColors.textSecondary)
                                 }
-                                IconButton({ manager.send(key, item.id) }, button, enabled = view.canSend) {
+                                IconButton({
+                                    if (view.canSend) manager.send(key, item.id)
+                                    else view.turn?.let { confirmSend = item.id to it }
+                                }, button, enabled = view.canSendNow) {
                                     Icon(Icons.Rounded.ArrowUpward, L.components.queuedMessagesCard.sendNowValue(label.take(60)), Modifier.size(19.dp))
                                 }
                                 IconButton({ manager.remove(key, item.id) }, button) {
@@ -152,6 +160,17 @@ internal fun AppQueueCard(manager: MessageQueueManager, view: QueueView, enabled
                 }
             }
         }
+    }
+    confirmSend?.let { (id, turn) ->
+        StopGenerationDialog(
+            sendQueued = true,
+            onDismiss = { confirmSend = null },
+            onConfirm = {
+                confirmSend = null
+                manager.editing(null)
+                manager.send(key, id, confirmedTurn = turn)
+            }
+        )
     }
     if (clear) AlertDialog(
         onDismissRequest = { clear = false }, title = { Text(L.queue.clear) }, text = { Text(L.queue.confirmClear) },

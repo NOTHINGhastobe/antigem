@@ -591,6 +591,13 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
         })), L.agent.dshBridgeClient.couldNotSwitchTheModel)
     }
 
+    /** Interrupt just this reply. Older bridges must never fall back to killing every session job. */
+    suspend fun cancelTurn(sessionId: String): Result<Unit> = runCatching {
+        checked(execute(post("/cancel-turn", buildJsonObject { put("session_id", sessionId) })),
+            L.agent.dshBridgeClient.couldNotStop)
+        Unit
+    }
+
     /** Stop: the chat's turn and its shell jobs. */
     suspend fun cancel(sessionId: String): Result<JsonElement> = runCatching {
         checked(execute(post("/cancel", buildJsonObject { put("session_id", sessionId) })), L.agent.dshBridgeClient.couldNotStop)["result"] ?: JsonNull

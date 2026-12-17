@@ -898,6 +898,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 else -> PromptExpansion.hidden(memory) + prompt
             }
             val target = if (delivery != null) queueTarget() else null
+            // Stop and send has already observed idle. A busy target here belongs to a newer turn.
             if (delivery != null && (target == null || destination != target.key || target.busy || !target.available)) {
                 delivery.rejected()
             } else backendOf(currentConversation.value?.agent).sendMessage(prepared, delivery)
@@ -920,6 +921,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         val wait = MemoryWait(chatId).also { it.queue += send }
         memoryWait = wait
+        messageQueue.refresh()
         wait.job = viewModelScope.launch {
             val memory = kotlinx.coroutines.withTimeoutOrNull(ai.antigem.data.memory.AgentMemory.waitMs() + 500) {
                 ai.antigem.data.memory.AgentMemory.contextFor(conv.agent, conv.workspaceUri, content)
@@ -941,6 +943,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (memoryWait !== wait) return
         memoryWait = null
         wait.queue.forEachIndexed { i, send -> send(if (i == 0) memory else null) }
+        messageQueue.refresh()
         if (memory != null) ai.antigem.data.memory.AgentMemory.markSent(wait.chatId ?: currentConversation.value?.id)
     }
 
@@ -1174,7 +1177,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowArchivedChats(on: Boolean) { _showArchivedChats.value = on }
     fun stopStreaming() {
         val conv = store.currentConversation.value
-        if (conv != null) messageQueue.finished(conv.agent, conv.id, stopped = true)
+        if (conv != null) messageQueue.finished(conv.agent, conv.id, stopped = true, userStop = true)
         backendOf(conv?.agent).stopStreaming()
     }
 
@@ -2224,6 +2227,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             ai.antigem.data.jarvis.JarvisController.isJarvisTarget(c.id) ||
             ai.antigem.data.teams.TeamCore.memberOfListedChat(c.id) != null) return null
         val backend = backendOf(c.agent)
+        val turn = backend.queueTurn.value?.takeIf { it.chat == c.id }
         val available = when (c.agent) {
             AgentKind.AGY -> systemConnectionState.value.canSend && !agyBackend.isReconnecting.value
             AgentKind.CLAUDE -> claudeAccount.state.value.withCustomModels(
@@ -2234,7 +2238,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             ) == ai.antigem.data.agent.codex.CodexState.READY
             AgentKind.OPENCODE -> openCodeBackend.state.value == ai.antigem.data.agent.opencode.OpenCodeState.READY
             AgentKind.DSH -> dshBackend.state.value == ai.antigem.data.agent.dsh.DshState.READY
-            AgentKind.LOCAL -> localBackend.state.value == ai.antigem.data.agent.local.LocalState.READY && !localBackend.engineBusy.value
+            AgentKind.LOCAL -> localBackend.state.value == ai.antigem.data.agent.local.LocalState.READY &&
+                (!localBackend.engineBusy.value || turn != null)
         }
         val waiting = when (c.agent) {
             AgentKind.AGY -> agyBackend.hasPendingSend(c.id) || agyBackend.isCurrentChatActivelyRunning.value || agyBackend.isCurrentChatBackgroundActive.value ||
@@ -2246,13 +2251,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.DSH -> dshBackend.pendingApprovals.value.isNotEmpty() || dshBackend.queuedMessages.value.isNotEmpty()
             AgentKind.LOCAL -> false
         }
-        val busy = waiting || backend.isStreaming.value || memoryWait != null
+        val busy = waiting || backend.isStreaming.value || memoryWait != null || turn != null
+        val ready = available && !backend.isLoadingConversation.value
+        val canInterrupt = ready && turn != null && memoryWait == null && when (c.agent) {
+            AgentKind.AGY -> !agyBackend.hasPendingSend(c.id) && !trajectoryEngine.isWaitingInteraction &&
+                pendingApprovals.value.isEmpty() && agyBackend.queuedMessages.value.isEmpty()
+            AgentKind.CLAUDE -> !claudeBackend.isCompacting.value && claudeBackend.pendingPermissions.value.isEmpty() &&
+                claudeBackend.queuedMessages.value.isEmpty()
+            else -> !waiting
+        }
         val last = backend.messages.value.lastOrNull()
         val finished = !busy && last?.conversationId == c.id && last.role == MessageRole.ASSISTANT && !last.isStreaming
         return QueueTarget(
-            queueKey(c.agent, c.id), busy, available && !backend.isLoadingConversation.value,
+            queueKey(c.agent, c.id), busy, ready,
             failed = backend.conversationError.value != null || (finished && last.content.contains("<!-- error")),
-            completedHistory = finished
+            completedHistory = finished, canSendNow = canInterrupt, turn = turn
         )
     }
 
@@ -2260,6 +2273,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope, AndroidQueueStorage(application), ::queueTarget,
         deliver = { key, delivery ->
             if (key == queueTarget()?.key) sendNow(delivery.message.text, delivery) else delivery.rejected()
+        },
+        interrupt = { key, turn, message ->
+            backendOf(key.agent).interruptForQueue(turn, message)
         },
         storageError = {
             ai.antigem.ui.components.AppToastHelper.showToast(L.queue.storageError, ai.antigem.ui.components.ChatToastType.ERROR)
@@ -2278,11 +2294,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             merge(
                 store.currentConversation, isCurrentChatActivelyRunning, isCurrentChatBackgroundActive,
                 isStreaming, agentLoading, conversationError, queuedMessages, selectedModelId, enabledAgents,
-                systemConnectionState, agyBackend.isReconnecting, pendingApprovals,
+                systemConnectionState, agyBackend.isReconnecting, agyBackend.pendingSendChat, pendingApprovals,
                 claudeAccount.state, claudeBackend.pendingPermissions, claudeBackend.isCompacting,
                 openCodeBackend.state, openCodeBackend.pendingPermissions, codexBackend.state,
                 codexBackend.pendingApprovals, dshBackend.state, dshBackend.pendingApprovals,
-                localBackend.state, localBackend.engineBusy
+                localBackend.state, localBackend.engineBusy,
+                agyBackend.queueTurn, claudeBackend.queueTurn, codexBackend.queueTurn,
+                openCodeBackend.queueTurn, dshBackend.queueTurn, localBackend.queueTurn
             ).conflate().collect { messageQueue.refresh() }
         }
     }

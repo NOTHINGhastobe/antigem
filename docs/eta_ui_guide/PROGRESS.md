@@ -27,6 +27,12 @@
 
 Append a dated entry for each phase and retest. Keep earlier results. Update the table and next action whenever work pauses or the status changes.
 
+### 2026-12-17 · Phase 5 follow-up · Stop and send
+
+AntiGem’s app queue keeps the row-specific action from Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), in `ui/components/chat/AgentChatQueueStrip.kt`, `ui/state/AgentAppState.kt` and `ui/state/AgentMessageQueueReducer.kt`. AntiGem keeps the existing ↑, composer and taller editor. During a live reply the arrow uses AntiGem’s Stop dialog with a tool interruption warning. Confirming reserves only the chosen row, waits for cancellation and sends it with its attachments. Automatic delivery waits for the replacement reply. Idle ↑ sends directly. DSH requires the updated bridge and companion plugin for turn-only cancellation.
+
+Source changes and queue unit tests added. No builds, tests or device checks run. Next review should cover Cancel, Stop and send during a long tool call, and the remaining queue after the replacement reply on each agent.
+
 ### 2026-12-15 · Phase 0
 
 The [baseline record](00-baseline.md) covers the existing header, composer, agent controls and history, plus the dependency checks. Added a standalone [debug sample](../../scripts/eta-ui-probe) and [measurement helper](../../scripts/eta-ui-probe/measure.py). AntiGem's main project and app sources are unchanged.
@@ -1359,6 +1365,14 @@ Source changes only. Compilation and device review remain pending. Check selecti
 ### 2026-12-17 · 8.4 · Shorter language lists
 
 Following the native-name presentation in Mangi-11’s [Eta LanguagePreference.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/LanguagePreference.kt#L44-L54) (GPLv3), both lists now start with names. The user requested removal of the installed search field and the short codes in both lists. Download search and codes in details stay available. Settings search retains individual language targets. Older app language and installed search results open Languages. Source changes only, pending device review.
+
+### 2026-12-17 · Phase 3 · Pages overview
+
+In `PageOverview.kt`, matched the user’s neutral phone reference for Large cards and Fit screen. Both use the New Chat surface behind the grid, full-width previews, a quieter caption with a leading icon and a single outline. List icons share the neutral treatment. The active page keeps its accent and spoken state.
+
+The three-way layout selector uses AntiGem’s `navigationPillGlass` with the header button material from Mangi-11’s [Eta AgentAppShell.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L320-L397) (GPLv3). Its fixed header samples only the canvas behind the selector and uses the solid fallback when effects are unavailable.
+
+The reference screenshots predate these edits. No build or install. Pending phone review of the three layouts, the New Chat background match and the selector with blur on and off.
 
 ### Entry template
 

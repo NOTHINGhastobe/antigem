@@ -62,6 +62,8 @@ class DshTranscript(var sessionId: String = "") {
     private val errorCards = mutableListOf<Pair<Long, Pair<String, String>>>()
     /** A turn/start without its turn/end yet. */
     private var turnOpen = false
+    private var turnStart = -1L
+    val activeTurnSeq: Long? get() = turnStart.takeIf { turnOpen && !compactPending }
     /** The oldest seq loaded (older turns exist when [hasOlder]). */
     var firstSeq = -1L
         private set
@@ -136,7 +138,7 @@ class DshTranscript(var sessionId: String = "") {
         for (ev in events.descendingMap().values) {
             when (ev.str("type")) {
                 "turn/end" -> break
-                "turn/start" -> { turnOpen = true; break }
+                "turn/start" -> { turnOpen = true; turnStart = ev.long("seq") ?: -1L; break }
             }
         }
         running = active
@@ -153,7 +155,7 @@ class DshTranscript(var sessionId: String = "") {
         val key = if (seq != null) seq * 4 else (events.lastKeyOrNull() ?: 0L) + 1
         events[key] = ev
         when (type) {
-            "turn/start" -> { turnOpen = true; retryLine = null }
+            "turn/start" -> { turnOpen = true; turnStart = seq ?: key; retryLine = null }
             "turn/end" -> { turnOpen = false; clearLive(); retryLine = null }
             "assistant/message" -> { clearLive(); retryLine = null }
             "step/start" -> retryLine = null

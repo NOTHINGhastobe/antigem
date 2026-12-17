@@ -3,6 +3,8 @@ package ai.antigem.data.agent.dsh
 import android.app.Application
 import android.util.Log
 import ai.antigem.data.agent.queue.QueueDelivery
+import ai.antigem.data.agent.queue.PendingMessage
+import ai.antigem.data.agent.queue.QueueTurn
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.claude.isBridgeUnreachable
@@ -106,6 +108,8 @@ class DshChatBackend(
     override val conversationError: StateFlow<String?> = _conversationError.asStateFlow()
     private val _isStreaming = MutableStateFlow(false)
     override val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
+    private val _queueTurn = MutableStateFlow<QueueTurn?>(null)
+    override val queueTurn: StateFlow<QueueTurn?> = _queueTurn.asStateFlow()
     private val _isLoadingConversation = MutableStateFlow(false)
     override val isLoadingConversation: StateFlow<Boolean> = _isLoadingConversation.asStateFlow()
 
@@ -883,6 +887,7 @@ class DshChatBackend(
     private fun switchTo(id: String?) {
         if (attachedId == id && id != null) return
         transcript = DshTranscript(id.orEmpty())
+        _queueTurn.value = null
         attachedId = id
         loadingHistory = false
         _olderPage.value = OlderPage(id)
@@ -911,6 +916,11 @@ class DshChatBackend(
         _conversationError.value = null
         if (command == null) _isStreaming.value = true
         backendScope.launch(worker) {
+            if (delivery?.immediate == true && (attachedId != conv.id ||
+                    store.currentConversation.value?.id != conv.id || delivery.result.isCompleted)) {
+                delivery.rejected()
+                return@launch
+            }
             if (attachedId != conv.id) switchTo(conv.id)
             // a message while the chat replies waits in the app's queue (a command goes at once: dsh runs it beside)
             if (delivery != null && transcript.isTurnActive) {
@@ -978,7 +988,18 @@ class DshChatBackend(
             publishConversations()
         }
         // project checkpoint (when on): the files right before dsh gets the message
-        val checkpoint = if (command == null) ai.antigem.data.checkpoint.ProjectCheckpoints.beforeTurn(AgentKind.DSH, id, conv.workspaceUri, clientId, text) else null
+        val checkpoint = if (command == null) ai.antigem.data.checkpoint.ProjectCheckpoints.beforePrompt(
+            AgentKind.DSH, id, conv.workspaceUri, clientId, text, delivery?.immediate == true
+        ) else null
+        if (delivery?.immediate == true && (delivery.result.isCompleted || attachedId != id ||
+                store.currentConversation.value?.id != id || transcript.activeTurnSeq != null)) {
+            if (attachedId == id) {
+                transcript.removeLocalPrompt(clientId)
+                emitNow()
+            }
+            delivery.rejected()
+            return
+        }
         val compacting = isCompact(command) && attachedId == id
         if (compacting) {
             transcript.compactPending = true
@@ -1018,7 +1039,7 @@ class DshChatBackend(
             else -> res.str("messageId")?.let { messageId ->
                 transcript.bindLocalPrompt(clientId, messageId)
                 if (checkpoint != null) backendScope.launch {
-                    ai.antigem.data.checkpoint.ProjectCheckpoints.bind(conv.workspaceUri, checkpoint, messageId)
+                    checkpoint.await()?.let { ai.antigem.data.checkpoint.ProjectCheckpoints.bind(conv.workspaceUri, it, messageId) }
                 }
             }
         }
@@ -1094,6 +1115,14 @@ class DshChatBackend(
 
     /** Stops a chat's turn and its shell commands, open or not. */
     suspend fun interrupt(sessionId: String): Result<Unit> = client.cancel(sessionId).map { }
+
+    override suspend fun interruptForQueue(turn: QueueTurn, message: PendingMessage): Boolean = withContext(worker) {
+        if (attachedId != turn.chat || store.currentConversation.value?.id != turn.chat ||
+            pendingApprovals.value.isNotEmpty() || !queues[turn.chat].isNullOrEmpty()) return@withContext false
+        if (!transcript.isTurnActive) return@withContext true
+        if (transcript.activeTurnSeq?.toString() != turn.id) return@withContext false
+        client.cancelTurn(turn.chat).isSuccess
+    }
 
     override fun stopStreaming() {
         val id = store.currentConversation.value?.takeIf { it.agent == AgentKind.DSH }?.id ?: return
@@ -1650,6 +1679,7 @@ class DshChatBackend(
         _messages.value = ai.antigem.ui.chat.ChatPerf.emit { transcript.toChatMessages(id, awaiting, question) }
         _pendingApprovals.value = approvals
         _isStreaming.value = transcript.isTurnActive
+        _queueTurn.value = transcript.activeTurnSeq?.takeIf { mine.isEmpty() }?.let { QueueTurn(id, it.toString()) }
         publishQueue()
     }
 

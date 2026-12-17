@@ -9,6 +9,8 @@ import ai.antigem.data.run.RunManager
 import ai.antigem.data.run.RunStatus
 import ai.antigem.domain.model.Conversation
 import ai.antigem.theme.AppColors
+import ai.antigem.theme.LocalChatScheme
+import ai.antigem.theme.ModernUi
 import ai.antigem.ui.browser.BrowserSessionManager
 import android.app.Activity
 import android.graphics.Bitmap
@@ -99,11 +101,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -321,7 +323,8 @@ fun PageOverview(
         // The header's switch shows the new layout at once; the saved setting follows
         var shownLayout by remember(layout) { mutableStateOf(knownOverviewLayout(layout)) }
 
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val canvas = LocalChatScheme.current.material.surface
+        Surface(modifier = Modifier.fillMaxSize(), color = canvas) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -350,13 +353,20 @@ fun PageOverview(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    LayoutSwitch(
-                        selected = shownLayout,
-                        onSelect = { chosen ->
+                    Box {
+                        // The fixed header has only the chat canvas behind it. Keep the
+                        // glass source local so it never samples a covered page or itself.
+                        val backdrop = if (ModernUi.effects && ModernUi.effectsAvailable(view)) {
+                            rememberPane(canvas)
+                        } else null
+                        if (backdrop != null) {
+                            Spacer(Modifier.matchParentSize().capturePage(backdrop).background(canvas))
+                        }
+                        LayoutSwitch(shownLayout, backdrop) { chosen ->
                             shownLayout = chosen
                             onLayoutChange(chosen)
                         }
-                    )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -414,11 +424,11 @@ fun PageOverview(
 
 /** The header's layout switch: Large cards, Fit screen, List. */
 @Composable
-private fun LayoutSwitch(selected: String, onSelect: (String) -> Unit) {
+private fun LayoutSwitch(selected: String, backdrop: ChatBackdrop?, onSelect: (String) -> Unit) {
     val talkBackOn = rememberTalkBackOn()
     Row(
         modifier = Modifier
-            .chatGlass(CircleShape)
+            .navigationPillGlass(CircleShape, backdrop)
             .padding(3.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -672,18 +682,6 @@ private fun PageTiles(
     }
 }
 
-/** Use the same tint for an unopened page and its icon in the list. */
-private val OverviewPage.tint: Color
-    get() = when (mode) {
-        AppViewMode.IDE -> AppColors.accentAlt
-        AppViewMode.TERMINAL -> AppColors.accentTeal
-        AppViewMode.BROWSER, AppViewMode.FILES -> AppColors.info
-        AppViewMode.NOTES -> AppColors.warning
-        AppViewMode.RUN -> AppColors.success
-        AppViewMode.TEAMS -> AppColors.accentPink
-        else -> AppColors.primary
-    }
-
 private fun Modifier.openPage(page: OverviewPage, isCurrent: Boolean, onClick: () -> Unit) =
     semantics { if (isCurrent) stateDescription = L.components.a11y.currentPage }
         .clickable(
@@ -702,20 +700,23 @@ private fun PageCard(
     fit: Boolean = false
 ) {
     val shot = PageSnapshots.shots[page.mode]
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (fit) 16.dp else 20.dp)
-    val tint = page.tint
+    val colors = LocalChatScheme.current.material
+    val shape = RoundedCornerShape(if (fit) 12.dp else 14.dp)
+    val caption = colors.onSurface.copy(alpha = .06f).compositeOver(colors.surface)
+    val preview = colors.onSurface.copy(alpha = .10f).compositeOver(colors.surface)
     Column(
-        modifier.fillMaxWidth().chatGlass(shape)
-            .then(if (isCurrent) Modifier.border(1.5.dp, colors.primary, shape) else Modifier)
+        modifier.fillMaxWidth().clip(shape).background(caption)
+            .border(
+                width = if (isCurrent) 2.dp else 1.dp,
+                color = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .08f),
+                shape = shape
+            )
             .openPage(page, isCurrent, onClick)
-            .then(if (fit) Modifier.padding(4.dp) else Modifier.padding(top = 5.dp))
     ) {
-        // Size the tall preview from the full card width before insetting the glass frame.
         Box(
             Modifier.fillMaxWidth()
-                .then(if (fit) Modifier.weight(1f) else Modifier.aspectRatio(0.78f).padding(horizontal = 5.dp))
-                .clip(RoundedCornerShape(if (fit) 12.dp else 15.dp)),
+                .then(if (fit) Modifier.weight(1f) else Modifier.aspectRatio(0.78f))
+                .background(preview),
             contentAlignment = Alignment.Center
         ) {
             if (shot != null) {
@@ -726,27 +727,28 @@ private fun PageCard(
                 )
             } else {
                 // Private Space always uses this placeholder, even after a visit.
-                val wash = remember(tint) {
-                    Brush.linearGradient(listOf(tint.copy(alpha = .18f), tint.copy(alpha = .035f)))
-                }
-                Spacer(Modifier.matchParentSize().background(wash))
-                Icon(page.icon, null, Modifier.size(if (fit) 32.dp else 40.dp), tint = tint)
+                Icon(page.icon, null, Modifier.size(if (fit) 32.dp else 40.dp), tint = colors.onSurface.copy(alpha = .24f))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = if (fit) 5.dp else 13.dp, vertical = if (fit) 4.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Column(
+            Modifier.fillMaxWidth().padding(if (fit) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (fit) 2.dp else 4.dp)
         ) {
-            Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (fit) 4.dp else 6.dp)
+            ) {
+                Icon(
+                    page.icon, null, Modifier.size(if (fit) 14.dp else 16.dp),
+                    tint = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .76f)
+                )
                 Text(
                     page.label, fontSize = if (fit) 12.sp else 14.sp, lineHeight = if (fit) 16.sp else 19.sp,
                     fontWeight = FontWeight.SemiBold, color = colors.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                StatusLine(status, if (fit) 11.sp else 12.sp, colors.onSurfaceVariant)
             }
-            if (isCurrent) Icon(Icons.Outlined.Check, null, Modifier.size(if (fit) 15.dp else 18.dp), tint = colors.primary)
+            StatusLine(status, if (fit) 11.sp else 12.sp, colors.onSurfaceVariant)
         }
     }
 }
@@ -771,8 +773,8 @@ private fun FitPages(
         val spaceW = maxWidth - 24.dp
         val spaceH = maxHeight - 18.dp
         val count = pages.size
-        // Allow for the frame and the two lines below the image, including enlarged text.
-        val caption = with(LocalDensity.current) { 16.sp.toDp() + (11.sp * 1.4f).toDp() } + 16.dp
+        // Two caption lines, their gap and vertical padding, including enlarged text.
+        val caption = with(LocalDensity.current) { maxOf(14.dp, 16.sp.toDp()) + (11.sp * 1.4f).toDp() } + 14.dp
         val minTileHeight = maxOf(96.dp, caption + 36.dp)
         val columns = (1..count).maxByOrNull { c ->
             val rows = (count + c - 1) / c
@@ -813,12 +815,10 @@ private fun PageRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            Modifier.size(36.dp).background(page.tint.copy(alpha = .12f), RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(page.icon, null, Modifier.size(20.dp), tint = page.tint)
-        }
+        Icon(
+            page.icon, null, Modifier.size(24.dp),
+            tint = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = .76f)
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 page.label, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium,
