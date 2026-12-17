@@ -100,7 +100,13 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     PROJECT_CHECKPOINTS({ L.settings.dialog.projectCheckpoints }, { L.settings.dialog.goBackToBeforeAnyChat }),
     COMMANDS({ L.settings.dialog.commandsPermissions }, { L.settings.dialog.autoRunPolicySandboxModeAnd }),
     ANTIGRAVITY({ L.common.antigravity }, { L.settings.dialog.accountCliMcpServersSkillsPlugins }),
-    AGY_CLI({ L.common.accountCli }, { L.settings.dialog.googleSignInAgyVersionAnd }),
+    AGY_ACCOUNT({ L.settings.agents.account }, { L.settings.dialog.googleSignInAgyVersionAnd }),
+    AGY_ACCOUNTS({ L.agents.agyAccountsUi.savedAccounts }, { L.settings.dialog.googleSignInAgyVersionAnd }),
+    AGY_PRIVACY({ L.settings.agents.privacy }, { L.agents.agyHubConnectionCard.antigemTalksToTheAntigravityHub }),
+    AGY_RULES({ L.settings.agents.rules }, { L.settings.dialog.explicitAllowDenyAndAskRules }),
+    AGY_PROJECTS({ L.settings.agents.projects }, { L.settings.dialog.projectsCanInheritTheGlobalPolicy }),
+    AGY_APPROVAL({ L.settings.agents.approval }, { L.settings.dialog.whenYouClickApproveOnA }),
+    AGY_CLI({ L.settings.agents.cli }, { L.settings.dialog.googleSignInAgyVersionAnd }),
     AGY_CLOUD({ L.settings.dialog.cloudAgents }, { L.settings.dialog.antigravityChatsOnAGoogleCloud }),
     AGY_VOICE({ L.settings.dialog.voiceCalls }, { L.settings.dialog.theVoiceCallTileAndShortcut }),
     CLAUDE({ L.common.claudeCode }, { L.settings.dialog.accountModelsPermissionsMcpPluginsMemory }),
@@ -112,6 +118,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     CODEX({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
     /** One Codex page (which one: the agent page enum). */
     CODEX_PAGE({ L.common.codex }, { L.settings.dialog.accountCliUsageLimitsPermissionsMcp }),
+    LOCAL_RUNTIME({ L.local.modelsPage.runtime }, { L.local.modelsPage.theGpuIsMuchFasterIf }),
+    LOCAL_MODELS({ L.local.modelsPage.models }, { L.local.modelsPage.downloadedModelsShowInTheModel }),
+    LOCAL_DEFAULTS({ L.settings.agents.defaults }, { L.local.chatUi.temperatureTopKAndTopP }),
     LOCAL({ L.common.onDevice }, { L.settings.dialog.modelsOnThisPhonesGpuChat }),
     DSH({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
     /** One DeepSeek Harness page (which one: the agent page enum). */
@@ -121,7 +130,12 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     MESSAGE_QUEUE({ L.queue.title }, { L.queue.subtitle }),
     AGENT_MEMORY({ L.settings.dialog.agentMemoryHistory }, { L.settings.dialog.memoriesEveryAgentKeepsAcrossChats }),
     AGENT_HISTORY({ L.settings.dialog.savedChats }, { L.settings.dialog.theChatHistoryTheAgentsCan }),
-    EGM({ L.settings.dialog.egmElephantGoldfish }, { L.settings.dialog.planADesignAndHaveFresh }),
+    MEMORY_LIST({ L.settings.agents.manage }, { L.settings.agents.management }),
+    EGM_SETUP({ L.settings.agents.setup }, { L.settings.egm.downloadsEgmFromGithubTheSkills }),
+    EGM_REVIEW({ L.settings.agents.process }, { L.settings.egm.whichOfEgmsReviewerPersonasLook }),
+    EGM_REPORTS({ L.settings.agents.reports }, { L.settings.egm.inTheProjectFolderEachTopic }),
+    EGM_INSTRUCTIONS({ L.settings.egm.instructions }, { L.settings.egm.whatEachCommandTellsTheAgent }),
+    EGM({ L.settings.agents.egm }, { L.settings.dialog.planADesignAndHaveFresh }),
     TEAMS({ L.common.teams }, { L.settings.dialog.aiMembersAndTeamsNotificationsQuiet }),
     JARVIS({ L.common.jarvis }, { L.settings.dialog.handsFreeVoiceControlOfThe }),
     JARVIS_AGENT({ L.settings.dialog.jarvisAgent }, { L.settings.dialog.whichAgentAndModelJarvisTalks }),
@@ -196,7 +210,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         TERMINAL_GESTURES, TERMINAL_LINUX -> TERMINAL
         TERMINAL_KEYS -> TERMINAL_KEYBOARD
         TERMUX_SUPPORT -> TERMINAL_LINUX
-        AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
+        LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS -> LOCAL
+        AGY_RULES, AGY_PROJECTS, AGY_APPROVAL -> COMMANDS
+        AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY, AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, COMMANDS -> ANTIGRAVITY
         CLAUDE_PAGE -> CLAUDE
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX
@@ -209,7 +225,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS -> GITHUB
         APP_RESET -> DATA_RECOVERY
         GLOBAL_CONTEXT, AGENT_MEMORY, EGM -> AGENTS
-        AGENT_HISTORY -> AGENT_MEMORY
+        MEMORY_LIST, AGENT_HISTORY -> AGENT_MEMORY
+        EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS -> EGM
         CHANGELOG -> ABOUT
         LANGUAGE_TEXTS -> LANGUAGE
         PET_EDIT -> MY_PETS

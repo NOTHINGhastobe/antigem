@@ -58,6 +58,7 @@ internal object SettingsSearchData {
         for (s in SettingsSection.entries) {
             if (s in NOT_PAGES || !available(s)) continue
             val aliases = when (s) {
+                SettingsSection.AGY_CLOUD -> "cloud projects repositories github drive connections"
                 SettingsSection.TERMINAL_TEXT -> "terminal customization font appearance look style"
                 SettingsSection.TERMINAL_KEYS -> "keyboard ctrl esc toolbar termux extra keys"
                 SettingsSection.TERMINAL_LINUX -> "termux ubuntu chroot linux desktop X11"

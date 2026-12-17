@@ -79,29 +79,6 @@ enum class DshSettingsPage(private val titleText: () -> String, private val subt
     val subtitle: String get() = subtitleText()
 }
 
-/** Settings → DeepSeek Harness: one destination per page. */
-@Composable
-fun DshSettingsGroup(onOpen: (DshSettingsPage) -> Unit) {
-    val accents = ai.antigem.ui.settings.home.homeAccents()
-    fun row(page: DshSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, accents[page.ordinal % accents.size], page.title, id = page.name) { onOpen(page) }
-    ai.antigem.ui.settings.SettingsRowList(
-        groups = listOf(
-            listOf(
-                row(DshSettingsPage.SERVER, Icons.Outlined.Dns),
-                row(DshSettingsPage.PROVIDERS, Icons.Outlined.Cloud)
-            ),
-            listOf(
-                row(DshSettingsPage.MCP, Icons.Outlined.Hub),
-                row(DshSettingsPage.PLUGINS, Icons.Outlined.Extension),
-                row(DshSettingsPage.SKILLS, Icons.Outlined.Psychology),
-                row(DshSettingsPage.BROWSER, Icons.Outlined.Language),
-                row(DshSettingsPage.PERMISSIONS, Icons.Outlined.WarningAmber)
-            )
-        )
-    )
-}
-
 /** One page of Settings → DeepSeek Harness. */
 @Composable
 fun DshSettingsScreen(
@@ -115,7 +92,7 @@ fun DshSettingsScreen(
         DshSettingsPage.MCP -> DshMcpPage(backend, onOpenRea, onOpenReaGroups)
         DshSettingsPage.PLUGINS -> DshPluginsPage(backend)
         DshSettingsPage.SKILLS -> Column(
-            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
+            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // ~/.dsh/skills, which dsh watches: a skill added or turned off applies without a restart
@@ -145,7 +122,6 @@ private fun DshServerPage(backend: DshChatBackend) {
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var confirmInstall by remember { mutableStateOf(false) }
-    var showLog by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         loading = true
@@ -165,7 +141,8 @@ private fun DshServerPage(backend: DshChatBackend) {
         scope.launch { reload() }
     }
 
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ai.antigem.ui.settings.agents.AgentTarget(L.common.deepseekHarness)
         val st = status
         ClaudeCard(Modifier.searchableSetting(
             SettingsSection.DSH_PAGE, L.dsh.settings.deepseekHarness, hint = L.dsh.settings.restartingOrStoppingEndsRepliesThat,
@@ -208,7 +185,7 @@ private fun DshServerPage(backend: DshChatBackend) {
                 val pinned = st.pinned_version.ifBlank { "?" }
                 val size = gb(st.install_size_bytes.takeIf { it > 0 } ?: 700_000_000L)
                 Text(
-                    "DeepSeek Harness is not installed. The server installs the version the app was tested with ($pinned): it takes a minute or two and $size of storage.",
+                    L.settings.agents.dshInstall(pinned, size),
                     fontSize = 12.5.sp, lineHeight = 17.sp
                 )
                 if (st.free_bytes > 0) Muted(L.dsh.settings.freeOnTheServerGbNeeds(gb(st.free_bytes), gb(st.install_needed_bytes)))
@@ -221,7 +198,7 @@ private fun DshServerPage(backend: DshChatBackend) {
                         onClick = { confirmInstall = true },
                         enabled = !jobRunning,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = DshAccent, contentColor = Color.White)
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                     ) { Text(if (jobRunning) L.dsh.settings.installing else L.dsh.settings.install) }
                 } else if (st?.installed == true) {
                     if (!customBin) OutlinedButton(onClick = { backend.startCliJob("update") }, enabled = !jobRunning, shape = RoundedCornerShape(12.dp)) {
@@ -243,25 +220,7 @@ private fun DshServerPage(backend: DshChatBackend) {
                 Spacer(Modifier.height(6.dp))
                 Text(it, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error, maxLines = 6, overflow = TextOverflow.Ellipsis)
             }
-            job?.let { j ->
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "${when (j.kind) { "update" -> "Update"; "remove", "uninstall" -> "Uninstall"; else -> "Install" }}: " + when {
-                        j.running -> "running…"
-                        j.exit_code == 0 -> "done"
-                        else -> "failed"
-                    },
-                    fontSize = 12.sp,
-                    color = if (!j.running && j.exit_code != 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-                Text(
-                    j.log.trim().lines().takeLast(if (showLog) 200 else 14).joinToString("\n"),
-                    fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(8.dp)
-                )
-                TextButton(onClick = { showLog = !showLog }) { Text(if (showLog) L.dsh.settings.showLess else L.dsh.settings.showTheWholeLog) }
-            }
+            job?.let { j -> ai.antigem.ui.settings.agents.AgentJob(j.kind, j.running, j.exit_code, j.log) }
         }
 
         if (st != null && st.installed) ClaudeCard {
@@ -273,7 +232,7 @@ private fun DshServerPage(backend: DshChatBackend) {
             Fact(L.dsh.settings.platform, st.platform, true)
             if (st.running) {
                 Fact(L.dsh.settings.runningJobs, st.running_jobs.toString(), true)
-                st.uptime_seconds?.let { Fact(L.dsh.settings.upFor, "${it / 60} min", true) }
+                st.uptime_seconds?.let { Fact(L.dsh.settings.upFor, L.dsh.settings.mMin(it / 60), true) }
             }
         }
 
@@ -291,8 +250,8 @@ private fun DshServerPage(backend: DshChatBackend) {
                     FilterChip(
                         selected = cfg.idle_stop_minutes == m,
                         onClick = { backend.settings.setIdleStopMinutes(m) { err -> err?.let { e -> ai.antigem.ui.components.AppToastHelper.showToast(e, ai.antigem.ui.components.ChatToastType.ERROR) } } },
-                        label = { Text(if (m == 0) L.dsh.settings.never else if (m >= 60) "${m / 60} h" else L.dsh.settings.mMin(m), fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = DshAccent.copy(alpha = 0.18f), selectedLabelColor = DshAccent)
+                        label = { Text(if (m == 0) L.dsh.settings.never else if (m >= 60) L.settings.agents.hours(m / 60) else L.dsh.settings.mMin(m), fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), selectedLabelColor = DshAccent)
                     )
                 }
             }
@@ -332,7 +291,7 @@ private fun DshServerPage(backend: DshChatBackend) {
         text = { Text(L.dsh.settings.theServerDownloadsDshAndIts) },
         confirmButton = {
             Button(onClick = { confirmInstall = false; backend.startCliJob("install") },
-                colors = ButtonDefaults.buttonColors(containerColor = DshAccent, contentColor = Color.White)) { Text(L.dsh.settings.install) }
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(L.dsh.settings.install) }
         },
         dismissButton = { TextButton(onClick = { confirmInstall = false }) { Text(L.dsh.settings.cancel) } }
     )
@@ -354,36 +313,34 @@ private fun DshBrowserPage(backend: DshChatBackend) {
     val restartPending by backend.settings.restartPending.collectAsState()
     var saving by remember { mutableStateOf(false) }
     var showLink by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { backend.settings.load() }
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { backend.settings.load() }
     val on = config?.web == true
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ClaudeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L.dsh.settings.browserAccess, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Muted(L.dsh.settings.dshAlsoServesItsOwnWeb)
-                }
-                Spacer(Modifier.width(8.dp))
-                Switch(
-                    checked = on, enabled = config != null && !saving,
-                    onCheckedChange = { v ->
-                        saving = true
-                        backend.settings.setWeb(v) { err ->
-                            saving = false
-                            err?.let { ai.antigem.ui.components.AppToastHelper.showToast(it, ai.antigem.ui.components.ChatToastType.ERROR) }
-                        }
-                    },
-                    colors = SwitchDefaults.colors(checkedTrackColor = DshAccent),
-                    // TalkBack: which one this turns on or off
-                    modifier = Modifier.semantics { contentDescription = L.dsh.settings.browserAccess }
-                )
+    ai.antigem.ui.settings.search.searchDependency(config != null && !on, "dsh.settings.browserAccess", L.dsh.settings.browserAccess) {
+        it == "dsh.settings.openInABrowser"
+    }
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ai.antigem.ui.settings.components.SettingsCardRow {
+            ai.antigem.ui.settings.search.SearchableSetting(
+                SettingsSection.DSH_PAGE, L.dsh.settings.browserAccess, hint = L.dsh.settings.dshAlsoServesItsOwnWeb,
+                keywords = "web address login", page = "BROWSER"
+            ) {
+                ai.antigem.ui.settings.components.SettingsSwitch(L.dsh.settings.browserAccess, on, { v ->
+                    saving = true
+                    backend.settings.setWeb(v) { err ->
+                        saving = false
+                        err?.let { ai.antigem.ui.components.AppToastHelper.showToast(it, ai.antigem.ui.components.ChatToastType.ERROR) }
+                    }
+                }, enabled = config != null && !saving, hint = L.dsh.settings.dshAlsoServesItsOwnWeb)
             }
+        }
+        if (on || restartPending) ClaudeCard {
             config?.web_port?.takeIf { on && it > 0 }?.let { Muted(L.dsh.settings.address127001Value(it), Modifier.padding(top = 6.dp)) }
             if (restartPending) Muted(L.dsh.settings.appliesWhenDeepseekHarnessRestartsIt, Modifier.padding(top = 6.dp))
             if (on) {
                 Spacer(Modifier.height(10.dp))
                 Button(onClick = { showLink = true }, shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DshAccent, contentColor = Color.White)) { Text(L.dsh.settings.openInABrowser) }
+                    modifier = Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.dsh.settings.openInABrowser, page = "BROWSER"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) { Text(L.dsh.settings.openInABrowser) }
             }
         }
         ClaudeCard {
@@ -400,26 +357,29 @@ private fun DshBrowserPage(backend: DshChatBackend) {
 @Composable
 private fun DshPermissionsPage(backend: DshChatBackend) {
     val approvals by backend.approvals.collectAsState()
-    LaunchedEffect(Unit) { backend.refreshApprovals() }
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            L.dsh.settings.newChatsStartWith, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-            modifier = Modifier.searchableSetting(
-                SettingsSection.DSH_PAGE, L.dsh.settings.newChatsStartWith, keywords = "approval mode ask auto permission", page = "PERMISSIONS"
+    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { backend.refreshApprovals() }
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ClaudeCard {
+            Muted(L.settings.agents.projectHint)
+            Text(
+                L.dsh.settings.newChatsStartWith, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.DSH_PAGE, L.dsh.settings.newChatsStartWith, keywords = "approval mode ask auto permission", page = "PERMISSIONS"
+                )
             )
-        )
-        ai.antigem.data.agent.dsh.DshApprovals.MODES.forEach { m ->
-            ai.antigem.ui.claude.PickerOption(
-                title = ai.antigem.ui.dsh.dshApprovalLabel(m),
-                description = ai.antigem.ui.dsh.dshApprovalDescription(m),
-                color = ai.antigem.ui.dsh.dshApprovalColor(m),
-                selected = m == approvals.default,
-                icon = ai.antigem.ui.dsh.dshApprovalIcon(m),
-                onClick = { backend.setDefaultApprovalMode(m) }
-            )
+            ai.antigem.data.agent.dsh.DshApprovals.MODES.forEach { m ->
+                ai.antigem.ui.claude.PickerOption(
+                    title = ai.antigem.ui.dsh.dshApprovalLabel(m),
+                    description = ai.antigem.ui.dsh.dshApprovalDescription(m),
+                    color = ai.antigem.ui.dsh.dshApprovalColor(m),
+                    selected = m == approvals.default,
+                    icon = ai.antigem.ui.dsh.dshApprovalIcon(m),
+                    onClick = { backend.setDefaultApprovalMode(m) }
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Muted(L.dsh.settings.permissionsExplain)
+            Muted(L.dsh.settings.permissionsAlways)
         }
-        Spacer(Modifier.height(4.dp))
-        Muted(L.dsh.settings.permissionsExplain)
-        Muted(L.dsh.settings.permissionsAlways)
     }
 }

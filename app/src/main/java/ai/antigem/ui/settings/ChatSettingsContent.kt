@@ -9,7 +9,7 @@ import ai.antigem.i18n.L
 import ai.antigem.theme.AppFontScale
 import ai.antigem.ui.agents.AgentStatusEntry
 import ai.antigem.ui.chat.ChatViewModel
-import ai.antigem.ui.claude.ClaudeSettingsDeps
+import ai.antigem.ui.settings.agents.AgentDestination
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.home.SettingsHome
 import ai.antigem.ui.settings.terminal.*
@@ -46,7 +46,7 @@ internal fun ChatSettingsContent(
     terminalDrafts: MutableMap<Long, TerminalDraft>,
     windowVisible: Boolean,
     launch: SettingsLaunch?,
-    agyStatus: AgentStatusEntry?,
+    agentStatuses: List<AgentStatusEntry>,
     localInstalled: Boolean?,
     chatFontScale: Float,
     onInstallLocalTools: () -> Unit,
@@ -56,10 +56,6 @@ internal fun ChatSettingsContent(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val claude = remember(vm) {
-        ClaudeSettingsDeps(vm.claudeAccount, vm.claudeConfig, vm.claudeBackend, vm.claudePrefs)
-    }
-    // This VM constructs all four backend bindings. Enabled membership controls access.
     val pc = ai.antigem.data.pc.PcConnect
     val activePc = pc.activeId.homeValue()
     val installed = localInstalled ?: if (LocalSettingsReady.current)
@@ -84,7 +80,6 @@ internal fun ChatSettingsContent(
         val bg = ai.antigem.ui.settings.components.settingsCardColor()
         val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         val section = route.section
-        val rea = { nav.openPrerequisite(REA) }
         val groups = { nav.openPrerequisite(REA_GROUPS) }
         val adb = { nav.open(ADB_CONNECT) }
         val plugins = { nav.open(WEBVIEW_EXTENSIONS) }
@@ -161,7 +156,6 @@ internal fun ChatSettingsContent(
                 CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(onTerminal = onOpenTerminal)
                 WEBVIEW_EXTENSIONS -> WebViewExtensionsScreen(onChanged = { vm.refreshMcpServers() })
                 SLASH_COMMANDS -> CustomSlashCommandsScreen()
-                LOCAL -> ai.antigem.ui.local.LocalAgentSettingsScreen()
                 PROJECT_CHECKPOINTS -> ai.antigem.ui.checkpoint.ProjectCheckpointsScreen()
                 MCP -> LegacyMcpPage(vm, nav, bg, border)
                 SKILLS_PLUGINS -> LegacySkillsPage(vm, bg, border)
@@ -182,7 +176,6 @@ internal fun ChatSettingsContent(
                     onStopServer = { LocalServerManager.stopServer() }
                 )
                 DATA_PROTECTION -> DataProtectionSubScreen(cardBg = bg, cardBorder = border)
-                COMMANDS -> LegacyCommandsPage(vm, bg, border, active = LocalSettingsPresented.current)
                 DIAGNOSTICS -> DiagnosticsSubScreen(
                     isFloatingDiagnosticsEnabled = vm.isFloatingDiagnosticsEnabled.homeValue(),
                     onToggleFloatingDiagnostics = vm::setFloatingDiagnosticsEnabled,
@@ -194,16 +187,13 @@ internal fun ChatSettingsContent(
                     cardBg = bg,
                     cardBorder = border
                 )
-                AGENT_SELECTION -> ai.antigem.ui.agents.AgentsSettingsPage(
-                    enabled = access.agents,
-                    isApplying = vm.isApplyingAgents.homeValue(),
-                    onApply = vm::applyAgents,
-                )
-                GLOBAL_CONTEXT -> GlobalContextScreen()
-                EGM -> EgmScreen(bg, border)
+                AGENT_SELECTION, GLOBAL_CONTEXT, AGENT_MEMORY, MEMORY_LIST, AGENT_HISTORY,
+                EGM, EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS,
+                ANTIGRAVITY, AGY_CLI, AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY, AGY_VOICE, AGY_CLOUD,
+                COMMANDS, AGY_RULES, AGY_PROJECTS, AGY_APPROVAL, LOCAL, LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS,
+                CLAUDE, OPENCODE, CODEX, DSH, CLAUDE_PAGE, OPENCODE_PAGE, CODEX_PAGE, DSH_PAGE ->
+                    AgentDestination(vm, visit, nav, agentStatuses)
                 MESSAGE_QUEUE -> ai.antigem.ui.settings.chat.MessageQueueSettings(vm.messageQueue)
-                AGENT_MEMORY -> AgentMemoryScreen(onOpenHistory = { nav.open(AGENT_HISTORY) })
-                AGENT_HISTORY -> AgentHistoryScreen()
                 STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS -> StemRenderingScreen(section, nav::open)
                 TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(vm, Modifier.fillMaxSize(), onOpenTeams)
                 JARVIS -> ai.antigem.ui.jarvis.JarvisSettingsScreen(bg, border) { page ->
@@ -212,31 +202,10 @@ internal fun ChatSettingsContent(
                 JARVIS_AGENT, JARVIS_PERSONALITY, JARVIS_SETUP, JARVIS_WAKE, JARVIS_LISTEN,
                 JARVIS_VOICE, JARVIS_TASKS, JARVIS_APPROVALS, JARVIS_SCREEN, JARVIS_CHAT ->
                     ai.antigem.ui.jarvis.JarvisSettingsSectionPage(section.jarvisPage!!, bg, border)
-                ANTIGRAVITY -> AntigravitySettingsMenu(nav::open)
-                AGY_CLI -> LegacyCardColumn {
-                    ai.antigem.ui.agents.AgyCliCard()
-                    val auth = vm.agyAuthInfo.homeValue()
-                    ai.antigem.ui.agents.AgyAccountCard(agyStatus, auth, { vm.logoutFromAgyHub() }, { vm.cancelAgyLogin() })
-                    ai.antigem.ui.agents.AgyAccountsCard(agyStatus, auth)
-                    ai.antigem.ui.agents.AgyHubConnectionCard()
-                    ai.antigem.ui.agents.AgyTelemetryCard()
-                    ai.antigem.ui.agents.AgyBrowserAccessCard()
-                    ai.antigem.ui.agents.AgyUninstallCard()
-                }
-                AGY_CLOUD -> LegacyCardColumn { ai.antigem.ui.cloud.AgyCloudSettingsCard() }
-                AGY_VOICE -> LegacyCardColumn { ai.antigem.ui.voice.AgyVoiceCallSettingsCard() }
                 HOME_TERMINAL -> LegacyCardColumn { LauncherSettings() }
                 HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_SECURITY ->
                     LegacyCardColumn { ai.antigem.ui.homescreen.HomeScreenSettingsCard(section, nav::open) }
                 FILE_PICKER -> LegacyCardColumn { ai.antigem.ui.files.FilePickerSettingsCard() }
-                CLAUDE -> ai.antigem.ui.claude.ClaudeSettingsGroup { nav.open(SettingsRoute.Claude(it)) }
-                OPENCODE -> ai.antigem.ui.opencode.OpenCodeSettingsGroup { nav.open(SettingsRoute.OpenCode(it)) }
-                CODEX -> ai.antigem.ui.codex.CodexSettingsGroup { nav.open(SettingsRoute.Codex(it)) }
-                DSH -> ai.antigem.ui.dsh.DshSettingsGroup { nav.open(SettingsRoute.Dsh(it)) }
-                CLAUDE_PAGE -> ai.antigem.ui.claude.ClaudeSettingsScreen(claude, (route as SettingsRoute.Claude).page, rea, groups)
-                OPENCODE_PAGE -> ai.antigem.ui.opencode.OpenCodeSettingsScreen(vm.openCodeBackend, (route as SettingsRoute.OpenCode).page, rea, groups)
-                CODEX_PAGE -> ai.antigem.ui.codex.CodexSettingsScreen(vm.codexBackend, (route as SettingsRoute.Codex).page, rea, groups)
-                DSH_PAGE -> ai.antigem.ui.dsh.DshSettingsScreen(vm.dshBackend, (route as SettingsRoute.Dsh).page, rea, groups)
                 UTILITIES -> Unit // Empty compatibility ID, excluded by SettingsAvailability.
                 GITHUB, GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS -> GitHubScreen(section, nav::open) { project ->
                     if (nav.visit.id != visit.id || nav.searchOpen) return@GitHubScreen
@@ -315,15 +284,17 @@ private fun SettingsDestination(
             TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD, TERMINAL_KEYS,
             TERMINAL_CONNECTION, TERMINAL_GESTURES, TERMINAL_LINUX, X11_DESKTOP,
             LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, REA_GROUPS, ANDROID_DEV, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
+            AGENT_SELECTION, GLOBAL_CONTEXT, AGENT_MEMORY, MEMORY_LIST, AGENT_HISTORY,
+            EGM, EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS,
+            LOCAL, LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS, AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY,
+            AGY_RULES, AGY_PROJECTS, AGY_APPROVAL,
             ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
             SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
             else -> {
                 val customScroll = when (route) {
                     is SettingsRoute.Claude -> route.page != ai.antigem.ui.claude.ClaudeSettingsPage.PLUGINS
-                    is SettingsRoute.Codex -> route.page !in listOf(ai.antigem.ui.codex.CodexSettingsPage.PLUGINS,
-                        ai.antigem.ui.codex.CodexSettingsPage.PROVIDERS)
-                    is SettingsRoute.Dsh -> route.page !in listOf(ai.antigem.ui.dsh.DshSettingsPage.PLUGINS,
-                        ai.antigem.ui.dsh.DshSettingsPage.PROVIDERS)
+                    is SettingsRoute.Codex -> route.page != ai.antigem.ui.codex.CodexSettingsPage.PLUGINS
+                    is SettingsRoute.Dsh -> route.page != ai.antigem.ui.dsh.DshSettingsPage.PLUGINS
                     else -> false
                 }
                 if (customScroll) render(target, chroot) else LegacySettingsBody { render(target, chroot) }

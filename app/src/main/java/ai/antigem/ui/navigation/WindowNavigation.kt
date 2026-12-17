@@ -62,7 +62,7 @@ internal class WindowNavigation(
     private val rootBack: () -> Unit,
 ) {
     val preview = BackPreview()
-    var agyStatus by mutableStateOf<AgentStatusEntry?>(null)
+    var agentStatuses by mutableStateOf<List<AgentStatusEntry>>(emptyList())
     var prepareHome by mutableStateOf(false)
     var installed by mutableStateOf<Boolean?>(null)
     var chatScale by mutableFloatStateOf(1f)

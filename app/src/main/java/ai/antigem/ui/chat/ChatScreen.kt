@@ -3586,7 +3586,7 @@ fun ChatScreen(
     // The window owns presentation. Chat contributes the live account action and drawer readiness.
     val overlaysForSettings = ai.antigem.ui.components.LocalChatOverlays.current
     SideEffect {
-        navigation.agyStatus = agyEntry
+        navigation.agentStatuses = agentEntries
         navigation.installed = localInstallation
         navigation.chatScale = chatFontScale
         navigation.prepareHome = windowVisible && !showArtifactsDrawer && !showAccountsDialog &&

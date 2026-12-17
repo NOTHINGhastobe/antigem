@@ -136,41 +136,22 @@ private fun OnAppResume(onResume: () -> Unit) {
  * and the connections the cloud agent may use (GitHub, Drive, …).
  */
 @Composable
-fun AgyCloudSettingsCard(modifier: Modifier = Modifier) {
+fun AgyCloudSettingsCard(modifier: Modifier = Modifier, onStart: (String) -> Unit) {
     val enabled by AgyCloud.enabled.collectAsState()
     ai.antigem.ui.settings.search.searchDependency(!enabled, "cloud.agyCloudUi.cloudAgents", L.cloud.agyCloudUi.cloudAgents) {
         it.startsWith("cloud.agyCloudUi.")
     }
-    val projects by AgyCloud.projects.collectAsState()
-    val loading by AgyCloud.loading.collectAsState()
-    val cloudError by AgyCloud.error.collectAsState()
-    var github by remember { mutableStateOf<AgyCloud.CloudPlugin?>(null) }
-    var githubChecked by remember { mutableStateOf(false) }
-    /** The projects dialog on screen: its tab (0 projects, 1 connections), or null. */
-    var dialogTab by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(enabled) {
-        if (!enabled) {
-            github = null
-            githubChecked = false
-        }
+    var dialogTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
+    if (enabled) dialogTab?.let { tab ->
+        CloudProjectsDialog(initialTab = tab, onStartChatIn = {
+            dialogTab = null
+            onStart(it)
+        }, startAfterCreate = false, onDismiss = { dialogTab = null })
     }
-    // on open, after switching on, and after the dialog closes (something may have changed there)
-    LaunchedEffect(enabled, dialogTab) {
-        if (enabled && dialogTab == null) {
-            coroutineScope {
-                val projectsDeferred = async { AgyCloud.refreshProjects() }
-                val pluginsDeferred = async { AgyCloud.plugins() }
-                projectsDeferred.await()
-                github = pluginsDeferred.await().getOrNull()?.firstOrNull { it.id == "github" }
-                githubChecked = true
-            }
-        }
-    }
-    dialogTab?.let { CloudProjectsDialog(initialTab = it, onStartChatIn = null, onDismiss = { dialogTab = null }) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+            shape = RoundedCornerShape(16.dp),
+            color = ai.antigem.ui.settings.components.settingsCardColor(),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp)) {
@@ -199,64 +180,12 @@ fun AgyCloudSettingsCard(modifier: Modifier = Modifier) {
             }
         }
         if (enabled) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column {
-                    SearchableSetting(SettingsSection.AGY_CLOUD, L.cloud.agyCloudUi.cloudProjectsRepos, keywords = "repositories github vm") {
-                        CloudSettingsRow(
-                            icon = Icons.Outlined.Cloud,
-                            title = L.cloud.agyCloudUi.cloudProjectsRepos,
-                            value = when {
-                                loading && projects.isEmpty() -> L.common.loading
-                                cloudError != null && projects.isEmpty() -> L.cloud.agyCloudUi.notReady
-                                projects.size == 1 -> "1 project"
-                                else -> "${projects.size} projects"
-                            },
-                            onClick = { dialogTab = 0 }
-                        )
-                    }
-                    HorizontalDivider(Modifier.padding(start = 48.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
-                    SearchableSetting(SettingsSection.AGY_CLOUD, L.cloud.agyCloudUi.connectionsGithubDrive, keywords = "link accounts google plugins") {
-                        CloudSettingsRow(
-                            icon = Icons.Outlined.Link,
-                            title = L.cloud.agyCloudUi.connectionsGithubDrive,
-                            value = when {
-                                !githubChecked -> "…"
-                                github == null -> ""
-                                github!!.connected -> L.cloud.agyCloudUi.githubConnected
-                                github!!.expired -> L.cloud.agyCloudUi.githubExpired
-                                else -> L.cloud.agyCloudUi.githubNotConnected
-                            },
-                            onClick = { dialogTab = 1 }
-                        )
-                    }
-                }
-            }
-            cloudError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+            val colors = ai.antigem.ui.settings.home.homeAccents()
+            ai.antigem.ui.settings.SettingsRowGroup(listOf(
+                ai.antigem.ui.settings.SettingsRowItem(Icons.Outlined.Cloud, colors[0], L.cloud.agyCloudUi.cloudProjectsRepos) { dialogTab = 0 },
+                ai.antigem.ui.settings.SettingsRowItem(Icons.Outlined.Link, colors[1], L.cloud.agyCloudUi.connectionsGithubDrive) { dialogTab = 1 }
+            ))
         }
-    }
-}
-
-@Composable
-private fun CloudSettingsRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, null, tint = GeminiBlue, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (value.isNotBlank()) {
-            Spacer(Modifier.width(8.dp))
-            Text(value, fontSize = 12.5.sp, color = subtle(), maxLines = 1)
-        }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-            modifier = Modifier.padding(start = 2.dp).size(20.dp)
-        )
     }
 }
 
@@ -324,7 +253,8 @@ fun CloudProjectsDialog(
     startWithCreate: Boolean = false,
     /** 0 = Projects, 1 = Connections. */
     initialTab: Int = 0,
-    /** Starts a chat in a project; null (from Settings): manage only, no chat buttons. */
+    /** Settings offers New chat here explicitly after creating a project. */
+    startAfterCreate: Boolean = true,
     onStartChatIn: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -415,7 +345,7 @@ fun CloudProjectsDialog(
             askName = true,
             confirm = L.common.create,
             onSave = { name, repos ->
-                AgyCloud.createProject(name, repos).map { id -> editor = null; onStartChatIn?.invoke(id) }
+                AgyCloud.createProject(name, repos).map { id -> editor = null; if (startAfterCreate) onStartChatIn?.invoke(id) }
             },
             onDismiss = { editor = null }
         )

@@ -38,7 +38,10 @@ internal class SettingsNavigation(
     val serversUnsaved get() = current.section.serverEditor && drafts[visit.editor]?.dirty == true
     var terminals: MutableMap<Long, ai.antigem.ui.settings.terminal.TerminalDraft> = mutableStateMapOf()
     val terminalDraft get() = terminals[visit.id]
-    val unsaved get() = serversUnsaved || terminalDraft?.dirty == true
+    // Keep only the live editor callbacks here. No draft content enters a route or saved Bundle.
+    val agentEdits = mutableStateMapOf<Long, () -> Unit>()
+    val agentUnsaved get() = agentEdits.containsKey(visit.id)
+    val unsaved get() = serversUnsaved || terminalDraft?.dirty == true || agentUnsaved
     val saving get() = (current.section.serverEditor && drafts[visit.editor]?.saving == true) ||
         terminalDraft?.saving == true
     fun serverPage(section: SettingsSection) {
@@ -70,6 +73,7 @@ internal class SettingsNavigation(
     fun discard() {
         val action = pendingLeave ?: return
         pendingLeave = null
+        agentEdits.remove(visit.id)?.invoke()
         terminalDraft?.discard()
         drafts.remove(visit.editor)
         action()

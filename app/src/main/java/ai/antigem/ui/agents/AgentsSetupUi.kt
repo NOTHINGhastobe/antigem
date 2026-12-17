@@ -1,6 +1,11 @@
 package ai.antigem.ui.agents
 
-import ai.antigem.ui.components.bouncyVerticalScroll
+import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.agents.AgentEditGuard
+import ai.antigem.ui.settings.agents.AgentCard
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -132,6 +137,7 @@ fun AgentSelector(
     onSelect: (Set<AgentKind>) -> Unit,
     modifier: Modifier = Modifier,
     allowEmpty: Boolean = false,
+    settings: Boolean = false,
     panel: (@Composable () -> Modifier)? = null
 ) {
     var explain by remember { mutableStateOf<Pair<String, Unavailable>?>(null) }
@@ -143,8 +149,9 @@ fun AgentSelector(
             confirmButton = { TextButton(onClick = { explain = null }) { Text(L.common.ok) } }
         )
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AGENT_OPTIONS.forEach { option ->
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (settings) 0.dp else 10.dp)) {
+        val options = AGENT_OPTIONS
+        options.forEachIndexed { index, option ->
             val target = when (option.agent) {
                 AgentKind.AGY -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.antigravity, keywords = "enable disable")
                 AgentKind.CLAUDE -> Modifier.searchableSetting(SettingsSection.AGENT_SELECTION, L.common.claudeCode, keywords = "enable disable")
@@ -156,14 +163,32 @@ fun AgentSelector(
             val isOn = option.agent in selected
             val accent = option.agent.accent()
             val blocked = unavailable(option.agent)?.takeIf { !isOn }
-            Surface(
-                onClick = {
-                    if (blocked != null) explain = option.title to blocked
-                    else {
-                        val next = if (isOn) selected - option.agent else selected + option.agent
-                        if (allowEmpty || next.isNotEmpty()) onSelect(next)
+            val select: () -> Unit = {
+                if (blocked != null) explain = option.title to blocked
+                else {
+                    val next = if (isOn) selected - option.agent else selected + option.agent
+                    if (allowEmpty || next.isNotEmpty()) onSelect(next)
+                }
+            }
+            if (settings) {
+                SettingsCardRow(index, options.size, separatorStart = 56.dp) {
+                    Row(target.fillMaxWidth().settingsFocusRing().clickable(
+                        enabled = !isOn || selected.size > 1, role = Role.Checkbox, onClick = select
+                    ).semantics { toggleableState = ToggleableState(isOn) }.heightIn(min = 52.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        ai.antigem.ui.components.AgentLogo(option.agent, Modifier.size(24.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(option.title, style = MaterialTheme.typography.titleMedium)
+                            blocked?.let { Text(it.label, style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Checkbox(isOn, onCheckedChange = null, enabled = blocked == null && (!isOn || selected.size > 1))
                     }
-                },
+                }
+                return@forEachIndexed
+            }
+            Surface(
+                onClick = select,
                 shape = RoundedCornerShape(if (panel == null) 16.dp else 22.dp),
                 color = when {
                     isOn -> accent.copy(alpha = .08f)
@@ -202,7 +227,7 @@ fun AgentSelector(
                 }
             }
         }
-        if (selected.size > 1) {
+        if (!settings && selected.size > 1) {
             Text(
                 L.agents.setupUi.withSeveralAgentsOnPickThe,
                 fontSize = 11.5.sp,
@@ -223,35 +248,33 @@ fun AgentsSettingsPage(
 ) {
     var selected by androidx.compose.runtime.saveable.rememberSaveable(enabled) { mutableStateOf(HashSet(enabled)) }
     var confirm by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text(
-            L.agents.setupUi.agentsYouTurnOffDoNot,
-            fontSize = 12.5.sp,
-            lineHeight = 17.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-        )
-        Spacer(Modifier.height(14.dp))
-        AgentSelector(selected, { selected = HashSet(it) })
-        Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = { confirm = true },
-            enabled = selected != enabled && !isApplying,
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(vertical = 12.dp),
-            modifier = Modifier.fillMaxWidth().searchableSetting(
-                SettingsSection.AGENT_SELECTION, L.agents.setupUi.applyAndRestartApp, keywords = "enable disable agents")
-        ) {
-            if (isApplying) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                Spacer(Modifier.width(10.dp))
-                Text(L.common.restarting)
-            } else {
-                Text(L.agents.setupUi.applyAndRestartApp, fontWeight = FontWeight.SemiBold)
+    AgentEditGuard(selected != enabled && !isApplying) { selected = HashSet(enabled) }
+    Column(modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsGap)) {
+        AgentSelector(selected, { if (!isApplying) selected = HashSet(it) }, settings = true)
+        AgentCard {
+            Text(L.agents.setupUi.agentsYouTurnOffDoNot, style = MaterialTheme.typography.bodySmall)
+            if (selected.size > 1) Text(L.agents.setupUi.withSeveralAgentsOnPickThe, style = MaterialTheme.typography.bodySmall)
+            Button(
+                onClick = { confirm = true },
+                enabled = selected != enabled && !isApplying,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().searchableSetting(
+                    SettingsSection.AGENT_SELECTION, L.agents.setupUi.applyAndRestartApp, keywords = "enable disable agents")
+            ) {
+                if (isApplying) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(10.dp))
+                    Text(L.common.restarting)
+                } else {
+                    Text(L.agents.setupUi.applyAndRestartApp, fontWeight = FontWeight.SemiBold)
+                }
             }
-        }
-        if (selected == enabled && !isApplying) {
-            Text(L.agents.setupUi.noChanges, Modifier.padding(top = 6.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selected == enabled && !isApplying) {
+                Text(L.agents.setupUi.noChanges, Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
     if (confirm) {

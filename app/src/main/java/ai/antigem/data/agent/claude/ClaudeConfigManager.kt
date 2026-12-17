@@ -85,23 +85,36 @@ class ClaudeConfigManager(
         _settingsError.value = if (response.success) null else response.error
     }
 
-    fun saveSettings(newSettings: JsonObject, feedback: String = L.agent.claudeConfigManager.saved) =
-        updateSettings(feedback) { newSettings }
+    /** Compare inside the same lock used by Defaults and Permissions. */
+    fun saveEditedSettings(expected: JsonObject, edited: JsonObject, done: (String?) -> Unit) {
+        scope.launch {
+            val problem = settingsMutex.withLock {
+                if (_settings.value != expected) L.settings.agents.overwritten
+                else writeSettings(edited, L.claude.settings.settingsJsonSaved)
+            }
+            done(problem)
+        }
+    }
+
+    private suspend fun writeSettings(next: JsonObject, feedback: String): String? =
+        client.saveSettings(next).fold(
+            onSuccess = {
+                if (it.success) {
+                    _settings.value = next
+                    _settingsError.value = null
+                    _messages.tryEmit(feedback)
+                    onSettingsChanged()
+                    null
+                } else L.agent.claudeConfigManager.saveFailedError(it.error)
+            },
+            onFailure = { L.agent.claudeConfigManager.saveFailedMessage(it.message) }
+        )
 
     private fun updateSettings(feedback: String = L.agent.claudeConfigManager.saved, change: (JsonObject) -> JsonObject) {
         scope.launch {
             settingsMutex.withLock {
                 val next = change(_settings.value ?: JsonObject(emptyMap()))
-                client.saveSettings(next)
-                    .onSuccess {
-                        if (it.success) {
-                            _settings.value = next
-                            _settingsError.value = null
-                            _messages.tryEmit(feedback)
-                            onSettingsChanged()
-                        } else _messages.tryEmit(L.agent.claudeConfigManager.saveFailedError(it.error))
-                    }
-                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.saveFailedMessage(it.message)) }
+                writeSettings(next, feedback)?.let { _messages.tryEmit(it) }
             }
         }
     }
@@ -182,54 +195,63 @@ class ClaudeConfigManager(
 
     // ---------------------------------------------------------------- memory (CLAUDE.md)
 
-    private val _memory = MutableStateFlow<ClaudeMemoryResponse?>(null)
-    val memory: StateFlow<ClaudeMemoryResponse?> = _memory.asStateFlow()
+    /** A visit has its own project, scope and responses, even when two windows share this manager. */
+    inner class Instructions {
+        private var lastRequest = 0L
+        private val _memory = MutableStateFlow<ClaudeMemoryResponse?>(null)
+        val memory: StateFlow<ClaudeMemoryResponse?> = _memory.asStateFlow()
 
-    fun loadMemory(scopeName: String, cwd: String?) {
-        scope.launch {
+        fun loadMemory(scopeName: String, cwd: String?) {
+            val request = ++lastRequest
             _memory.value = null
-            client.memory(scopeName, cwd)
-                .onSuccess { _memory.value = it }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.couldNotReadClaudeMdMessage(it.message)) }
+            scope.launch {
+                client.memory(scopeName, cwd)
+                    .onSuccess { if (request == lastRequest) _memory.value = it }
+                    .onFailure {
+                        if (request == lastRequest) _memory.value = ClaudeMemoryResponse(
+                            error = L.agent.claudeConfigManager.couldNotReadClaudeMdMessage(it.message))
+                    }
+            }
         }
-    }
 
-    fun saveMemory(scopeName: String, cwd: String?, content: String) {
-        scope.launch {
-            client.saveMemory(scopeName, cwd, content)
-                .onSuccess {
-                    if (it.success) {
-                        _messages.tryEmit(L.agent.claudeConfigManager.claudeMdSaved)
-                        _memory.value = _memory.value?.copy(content = content, exists = true)
-                    } else _messages.tryEmit(L.agent.claudeConfigManager.saveFailedError(it.error))
-                }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.saveFailedMessage(it.message)) }
+        fun saveMemory(scopeName: String, cwd: String?, content: String) {
+            val request = lastRequest
+            scope.launch {
+                client.saveMemory(scopeName, cwd, content)
+                    .onSuccess {
+                        if (it.success) {
+                            _messages.tryEmit(L.agent.claudeConfigManager.claudeMdSaved)
+                            if (request == lastRequest) _memory.value = _memory.value?.copy(content = content, exists = true)
+                        } else _messages.tryEmit(L.agent.claudeConfigManager.saveFailedError(it.error))
+                    }
+                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.saveFailedMessage(it.message)) }
+            }
         }
-    }
 
-    private val _autoMemory = MutableStateFlow<ClaudeAutoMemoryResponse?>(null)
-    /** Notes Claude saved by itself for the project (null while loading). */
-    val autoMemory: StateFlow<ClaudeAutoMemoryResponse?> = _autoMemory.asStateFlow()
+        private val _autoMemory = MutableStateFlow<ClaudeAutoMemoryResponse?>(null)
+        /** Notes Claude saved by itself for the project (null while loading). */
+        val autoMemory: StateFlow<ClaudeAutoMemoryResponse?> = _autoMemory.asStateFlow()
 
-    fun loadAutoMemory(cwd: String?) {
-        scope.launch {
-            _autoMemory.value = null
-            client.autoMemory(cwd)
-                .onSuccess { _autoMemory.value = it }
-                .onFailure { _autoMemory.value = ClaudeAutoMemoryResponse(error = it.message ?: L.agent.claudeConfigManager.cannotReachTheBridge) }
+        fun loadAutoMemory(cwd: String?) {
+            scope.launch {
+                _autoMemory.value = null
+                client.autoMemory(cwd)
+                    .onSuccess { _autoMemory.value = it }
+                    .onFailure { _autoMemory.value = ClaudeAutoMemoryResponse(error = it.message ?: L.agent.claudeConfigManager.cannotReachTheBridge) }
+            }
         }
-    }
 
-    fun deleteAutoMemory(cwd: String?, name: String) {
-        scope.launch {
-            client.deleteAutoMemory(cwd, name)
-                .onSuccess {
-                    if (it.success) {
-                        _messages.tryEmit(L.agent.claudeConfigManager.deletedName(name))
-                        _autoMemory.value = _autoMemory.value?.let { m -> m.copy(files = m.files.filter { f -> f.name != name }) }
-                    } else _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedError(it.error))
-                }
-                .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedMessage(it.message)) }
+        fun deleteAutoMemory(cwd: String?, name: String) {
+            scope.launch {
+                client.deleteAutoMemory(cwd, name)
+                    .onSuccess {
+                        if (it.success) {
+                            _messages.tryEmit(L.agent.claudeConfigManager.deletedName(name))
+                            _autoMemory.value = _autoMemory.value?.let { m -> m.copy(files = m.files.filter { f -> f.name != name }) }
+                        } else _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedError(it.error))
+                    }
+                    .onFailure { _messages.tryEmit(L.agent.claudeConfigManager.deleteFailedMessage(it.message)) }
+            }
         }
     }
 

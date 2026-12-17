@@ -98,6 +98,14 @@ fun ClaudeNavCard(
 /** Plain content card. */
 @Composable
 fun ClaudeCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (ai.antigem.ui.settings.components.inSettingsPage()) {
+        androidx.compose.foundation.layout.Box(modifier.fillMaxWidth()) {
+            ai.antigem.ui.settings.components.SettingsCardRow {
+                Column(Modifier.padding(16.dp)) { content() }
+            }
+        }
+        return
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -120,7 +128,7 @@ fun UsageBar(label: String, usedFraction: Double, resetText: String?, modifier: 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, fontSize = if (compact) 10.5.sp else 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
             Text(
-                "${(usedFraction * 100).toInt()}% used" + (resetText?.let { " · resets $it" } ?: ""),
+                L.settings.agents.percent((usedFraction * 100).toInt()) + (resetText?.let { " · " + L.settings.agents.resetInfo(it) } ?: ""),
                 fontSize = if (compact) 10.sp else 11.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
             )
@@ -187,7 +195,7 @@ fun formatReset(iso: String?, epochSeconds: Long? = null): String? {
     val millis = epochSeconds?.let { it * 1000 } ?: iso?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
     ?: return null
     val diff = millis - System.currentTimeMillis()
-    if (diff <= 0) return "now"
+    if (diff <= 0) return L.settings.agents.now
     val mins = diff / 60_000
     return when {
         mins < 60 -> L.claude.uiKit.inMinsM(mins)

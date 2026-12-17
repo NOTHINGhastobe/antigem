@@ -115,7 +115,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
                                         terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableStateMapOf() } },
                                         windowVisible = active,
                                         launch = session?.settings,
-                                        agyStatus = nav.agyStatus,
+                                        agentStatuses = nav.agentStatuses,
                                         localInstalled = nav.installed,
                                         chatFontScale = nav.chatScale,
                                         onInstallLocalTools = { if (active) install = true },

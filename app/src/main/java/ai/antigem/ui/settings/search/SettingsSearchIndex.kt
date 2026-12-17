@@ -47,7 +47,9 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
 
     private val items = entries.map { Item(it) }
     // Retain row IDs for older recents while showing a single result for a page and its matching title.
-    private val sharedTitles = setOf(SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE, SettingsSection.GITHUB_ACCOUNT, SettingsSection.GITHUB_IDENTITY, SettingsSection.GITHUB_REPOS, SettingsSection.STEM_BUNDLE, SettingsSection.AGENT_PICKER, SettingsSection.PILL_OVERVIEW, SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
+    private val sharedTitles = setOf(SettingsSection.AGY_ACCOUNTS, SettingsSection.AGY_CLOUD,
+        SettingsSection.LOCAL_RUNTIME, SettingsSection.LOCAL_MODELS, SettingsSection.EGM_INSTRUCTIONS,
+        SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE, SettingsSection.GITHUB_ACCOUNT, SettingsSection.GITHUB_IDENTITY, SettingsSection.GITHUB_REPOS, SettingsSection.STEM_BUNDLE, SettingsSection.AGENT_PICKER, SettingsSection.PILL_OVERVIEW, SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
         SettingsSection.HOME_LOOK, SettingsSection.HOME_MENU)
     private val pageTitles = entries.filter { it.kind == SettingsIndexEntry.Kind.PAGE && it.page == null }
         .associate { it.section to it.title }
@@ -66,10 +68,16 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
             }
             if (page != null) return items.firstOrNull { it.e.id == "page:$page" }?.e
         }
+        if (id.startsWith("AGY_CLOUD/cloud.agyCloudUi.")) return byId("page:AGY_CLOUD")
         if (id == "TERMINAL/settings.extraKeys.extraKeysAndShortcuts") return byId("page:TERMINAL_KEYS")
         if (id == "TERMINAL/settings.dialog.terminalCustomization") return byId("page:TERMINAL_TEXT")
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
+            "EGM" -> listOf("EGM_SETUP", "EGM_REVIEW", "EGM_REPORTS", "EGM_INSTRUCTIONS")
+            "COMMANDS" -> listOf("AGY_RULES", "AGY_PROJECTS", "AGY_APPROVAL")
+            "AGY_CLI" -> listOf("AGY_ACCOUNT", "AGY_ACCOUNTS", "AGY_PRIVACY")
+            "AGENT_MEMORY" -> listOf("MEMORY_LIST")
+            "LOCAL" -> listOf("LOCAL_DEFAULTS")
             "SERVERS" -> listOf("SERVER_ADDRESSES", "SERVER_SSH", "SERVER_CONTROL", "SERVER_FORWARDS", "SERVER_SECURITY", "SERVER_PATHS", "APP_RESET")
             "UBUNTU_CHROOT" -> listOf("UBUNTU_SESSION", "UBUNTU_STORAGE", "UBUNTU_NETWORK", "UBUNTU_PACKAGES", "UBUNTU_BACKUP", "UBUNTU_MAINTENANCE")
             "GITHUB" -> listOf("GITHUB_ACCOUNT", "GITHUB_IDENTITY", "GITHUB_REPOS")

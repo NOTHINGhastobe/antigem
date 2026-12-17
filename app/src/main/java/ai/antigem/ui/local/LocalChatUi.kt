@@ -74,6 +74,9 @@ import ai.antigem.ui.claude.PickerOption
 import ai.antigem.ui.components.LocalAccent
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.agents.AgentEditGuard
+import ai.antigem.ui.settings.components.SettingsSlider
 import ai.antigem.ui.settings.search.searchableSetting
 
 /** 8192 → "8K", 32000 → "32K", 2140 → "2.1K", 512 → "512". */
@@ -231,6 +234,14 @@ private fun SamplingRow(
     format: (Float) -> String,
     onChange: (Float?) -> Unit
 ) {
+    if (ai.antigem.ui.settings.components.inSettingsPage()) {
+        SettingsSlider(title, value ?: range.start, range, steps,
+            format = { if (value == null) L.common.default else format(it) },
+            onChange = { onChange(it) }, onReset = if (value == null) null else ({ onChange(null) }),
+            adjustment = (range.endInclusive - range.start) / (steps + 1))
+        Note(detail)
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
         Text(
@@ -251,6 +262,10 @@ private fun SamplingRow(
 
 @Composable
 private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    if (ai.antigem.ui.settings.components.inSettingsPage()) {
+        ai.antigem.ui.settings.components.SettingsSwitch(title, checked, onChange, hint = detail)
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
@@ -268,50 +283,80 @@ private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange:
 @Composable
 fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, onContextSize: ((Int) -> Unit)? = null) {
     val s by prefs.settings.collectAsState()
-    var draft by remember { mutableStateOf(s.systemPrompt) }
-    LaunchedEffect(s.systemPrompt) { draft = s.systemPrompt }
-    var advanced by remember { mutableStateOf(false) }
+    var draft by remember(s.systemPrompt) { mutableStateOf(s.systemPrompt) }
+    val settingsPage = ai.antigem.ui.settings.components.inSettingsPage()
+    AgentEditGuard(draft.trim() != s.systemPrompt) { draft = s.systemPrompt }
+    var advanced by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     fun set(change: (LocalChatSettings) -> LocalChatSettings) = prefs.update(change)
-    val divider = @Composable { HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        // ---- what the model is told
-        SectionTitle(L.local.chatUi.systemPrompt, L.local.chatUi.whatTheModelReadsBeforeEvery)
-        OutlinedTextField(
-            value = draft, onValueChange = { draft = it },
-            modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 8, textStyle = MaterialTheme.typography.bodySmall
-        )
-        Row {
-            TextButton(enabled = draft.trim() != s.systemPrompt, onClick = { set { it.copy(systemPrompt = draft.trim()) } }) { Text(L.local.chatUi.save) }
-            TextButton(enabled = s.systemPrompt != LocalChatSettings.DEFAULT_SYSTEM_PROMPT, onClick = {
-                set { it.copy(systemPrompt = LocalChatSettings.DEFAULT_SYSTEM_PROMPT) }
-            }) { Text(L.local.chatUi.resetToDefault) }
+    if (settingsPage) {
+        ai.antigem.ui.settings.search.searchDependency(!s.autoCompact, "local.chatUi.autoCompact", L.local.chatUi.autoCompact) {
+            it == "settings.agents.compactAt"
         }
-        divider()
+        Text(L.local.chatUi.chatSettings, modifier = Modifier.searchableSetting(
+            SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.chatSettings, keywords = "system prompt reply length temperature compact"
+        ), style = MaterialTheme.typography.titleMedium)
+    }
+    LocalGroup(settingsPage) {
+        SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.systemPrompt) {
+            Column {
+                // ---- what the model is told
+                SectionTitle(L.local.chatUi.systemPrompt, L.local.chatUi.whatTheModelReadsBeforeEvery)
+                OutlinedTextField(
+                    value = draft, onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 8, textStyle = MaterialTheme.typography.bodySmall
+                )
+                Row {
+                    TextButton(modifier = Modifier.searchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.save), enabled = draft.trim() != s.systemPrompt, onClick = { set { it.copy(systemPrompt = draft.trim()) } }) { Text(L.local.chatUi.save) }
+                    TextButton(modifier = Modifier.searchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.resetToDefault), enabled = s.systemPrompt != LocalChatSettings.DEFAULT_SYSTEM_PROMPT, onClick = {
+                        set { it.copy(systemPrompt = LocalChatSettings.DEFAULT_SYSTEM_PROMPT) }
+                    }) { Text(L.local.chatUi.resetToDefault) }
+                }
+            }
+        }
+    }
+    LocalGroup(settingsPage) {
+        SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.replyLength) {
+            Column {
+                // ---- how much it holds and writes
+                if (model != null && onContextSize != null) {
+                    ContextSizePicker(model, onContextSize)
+                    Spacer(Modifier.height(4.dp))
+                }
+                SectionTitle(L.local.chatUi.replyLength, L.local.chatUi.theLongestAnswerTheModelWrites)
+                ChoiceChips(REPLY_SIZES.map { it to if (it == 0) L.local.chatUi.noLimit else short(it) }, s.maxOutput) { v -> set { it.copy(maxOutput = v) } }
 
-        // ---- how much it holds and writes
-        if (model != null && onContextSize != null) {
-            ContextSizePicker(model, onContextSize)
-            Spacer(Modifier.height(4.dp))
+                // ---- thinking and compaction
+            }
         }
-        SectionTitle(L.local.chatUi.replyLength, L.local.chatUi.theLongestAnswerTheModelWrites)
-        ChoiceChips(REPLY_SIZES.map { it to if (it == 0) L.local.chatUi.noLimit else short(it) }, s.maxOutput) { v -> set { it.copy(maxOutput = v) } }
-        divider()
-
-        // ---- thinking and compaction
-        if (model == null || model.thinking) {
-            SwitchRow(
-                L.local.chatUi.thinking,
-                L.local.chatUi.theModelReasonsStepByStep,
-                s.thinking
-            ) { v -> set { it.copy(thinking = v) } }
+        SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.thinking) {
+            Column {
+                if (model == null || model.thinking) {
+                    SwitchRow(
+                        L.local.chatUi.thinking,
+                        L.local.chatUi.theModelReasonsStepByStep,
+                        s.thinking
+                    ) { v -> set { it.copy(thinking = v) } }
+                }
+            }
         }
-        SwitchRow(
-            L.local.chatUi.autoCompact,
-            L.local.chatUi.whenTheChatFillsCompactatpercentOf(s.compactAtPercent),
-            s.autoCompact
-        ) { v -> set { it.copy(autoCompact = v) } }
-        if (s.autoCompact) {
+    }
+    LocalGroup(settingsPage) {
+        SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.autoCompact) {
+            Column {
+                SwitchRow(
+                    L.local.chatUi.autoCompact,
+                    L.local.chatUi.whenTheChatFillsCompactatpercentOf(s.compactAtPercent),
+                    s.autoCompact
+                ) { v -> set { it.copy(autoCompact = v) } }
+            }
+        }
+        if (s.autoCompact && settingsPage) {
+            SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.settings.agents.compactAt) {
+                SettingsSlider(L.settings.agents.compactAt, s.compactAtPercent.toFloat(), 50f..95f, 8,
+                    { "${it.toInt()}%" }, { v -> set { it.copy(compactAtPercent = v.toInt()) } }, adjustment = 5f)
+            }
+        } else if (s.autoCompact) {
             Slider(
                 value = s.compactAtPercent.toFloat(),
                 onValueChange = { v -> set { it.copy(compactAtPercent = v.toInt()) } },
@@ -319,11 +364,12 @@ fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, 
                 colors = SliderDefaults.colors(thumbColor = LocalAccent, activeTrackColor = LocalAccent)
             )
         }
-        divider()
 
-        // ---- sampling: most people never change it, so it stays folded
+
+    }
+    LocalGroup(settingsPage) {
         val custom = s.temperature != null || s.topK != null || s.topP != null
-        Row(
+        if (!settingsPage) Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { advanced = !advanced }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -336,28 +382,47 @@ fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, 
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
         }
-        if (advanced) {
-            SamplingRow(
-                L.local.chatUi.temperature,
-                L.local.chatUi.howRandomTheWordsAreLow,
-                s.temperature?.toFloat(), model?.temperature?.toFloat()?.takeIf { it > 0f }, 0f..2f, 39, { "%.2f".format(it) }
-            ) { v -> set { it.copy(temperature = v?.toDouble()) } }
-            SamplingRow(
-                "Top-K",
-                L.local.chatUi.eachNextWordIsPickedFrom,
-                s.topK?.toFloat(), model?.top_k?.toFloat()?.takeIf { it > 0f }, 1f..100f, 98, { it.toInt().toString() }
-            ) { v -> set { it.copy(topK = v?.toInt()) } }
-            SamplingRow(
-                "Top-P",
-                L.local.chatUi.eachNextWordIsPickedFrom2,
-                s.topP?.toFloat(), model?.top_p?.toFloat()?.takeIf { it > 0f }, 0.05f..1f, 18, { "%.2f".format(it) }
-            ) { v -> set { it.copy(topP = v?.toDouble()) } }
+        if (settingsPage) Text(L.settings.agents.advanced, style = MaterialTheme.typography.titleMedium)
+        if (settingsPage || advanced) {
+            SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.temperature) {
+                Column {
+                    SamplingRow(
+                        L.local.chatUi.temperature,
+                        L.local.chatUi.howRandomTheWordsAreLow,
+                        s.temperature?.toFloat(), model?.temperature?.toFloat()?.takeIf { it > 0f }, 0f..2f, 39, { "%.2f".format(it) }
+                    ) { v -> set { it.copy(temperature = v?.toDouble()) } }
+                }
+            }
+            SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.settings.agents.topK) {
+                Column {
+                    SamplingRow(
+                        L.settings.agents.topK,
+                        L.local.chatUi.eachNextWordIsPickedFrom,
+                        s.topK?.toFloat(), model?.top_k?.toFloat()?.takeIf { it > 0f }, 1f..100f, 98, { it.toInt().toString() }
+                    ) { v -> set { it.copy(topK = v?.toInt()) } }
+                }
+            }
+            SearchableSetting(SettingsSection.LOCAL_DEFAULTS, L.settings.agents.topP) {
+                Column {
+                    SamplingRow(
+                        L.settings.agents.topP,
+                        L.local.chatUi.eachNextWordIsPickedFrom2,
+                        s.topP?.toFloat(), model?.top_p?.toFloat()?.takeIf { it > 0f }, 0.05f..1f, 18, { "%.2f".format(it) }
+                    ) { v -> set { it.copy(topP = v?.toDouble()) } }
+                }
+            }
             Note(L.local.chatUi.aChangeHereStartsTheModels)
-            if (custom) {
-                TextButton(onClick = { set { it.copy(temperature = null, topK = null, topP = null) } }) { Text(L.local.chatUi.resetAllToTheModelsDefaults) }
+            if (custom || settingsPage) {
+                TextButton(modifier = Modifier.searchableSetting(SettingsSection.LOCAL_DEFAULTS, L.local.chatUi.resetAllToTheModelsDefaults), enabled = custom, onClick = { set { it.copy(temperature = null, topK = null, topP = null) } }) { Text(L.local.chatUi.resetAllToTheModelsDefaults) }
             }
         }
     }
+}
+
+@Composable
+private fun LocalGroup(settings: Boolean, content: @Composable () -> Unit) {
+    if (settings) ClaudeCard { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
+    else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 /** What a model reads, in a few words ("Text, images"); audio is not used by the app yet. */
@@ -421,24 +486,14 @@ fun LocalModelPicker(backend: LocalChatBackend, onDismiss: () -> Unit) {
     }
 }
 
-/** Settings → On-device: the chat settings, then the runtime and the models. */
 @Composable
-fun LocalAgentSettingsScreen() {
+internal fun LocalAgentSettingsScreen(section: SettingsSection, open: (SettingsSection) -> Unit, refresh: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember { LocalAgentPreferences.get(context) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        ClaudeCard(Modifier.searchableSetting(
-            SettingsSection.LOCAL, L.local.chatUi.chatSettings, keywords = "system prompt reply length temperature compact"
-        )) {
-            Text(L.local.chatUi.chatSettings, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Spacer(Modifier.height(8.dp))
+    ai.antigem.ui.settings.agents.AgentColumn {
+        if (section == SettingsSection.LOCAL_DEFAULTS) {
+            val prefs = remember(context) { LocalAgentPreferences.get(context) }
             LocalChatSettingsPanel(prefs, model = null)
-        }
-        LocalModelsPage(onModelsChanged = { ai.antigem.ui.chat.ChatViewModelHolder.peek()?.localBackend?.refreshModels() })
-        Spacer(Modifier.height(24.dp))
+        } else LocalModelsPage(section == SettingsSection.LOCAL_RUNTIME, open, refresh)
     }
 }
 

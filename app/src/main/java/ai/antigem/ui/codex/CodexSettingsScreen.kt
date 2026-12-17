@@ -72,7 +72,7 @@ import ai.antigem.ui.settings.search.searchableSetting
 enum class CodexSettingsPage(private val titleText: () -> String, private val subtitleText: () -> String) {
     ACCOUNT({ L.common.accountCli }, { L.codex.settings.signInWithChatgptInstallUpdate }),
     USAGE({ L.codex.settings.usageLimits }, { L.codex.settings.howMuchOfYourPlansLimits }),
-    PROVIDERS({ L.codex.providers.customProviders }, { L.codex.providers.customProvidersSubtitle }),
+    PROVIDERS({ L.settings.agents.provider }, { L.codex.providers.customProvidersSubtitle }),
     PERMISSIONS({ L.common.permissions }, { L.codex.settings.whatCodexAsksBeforeActingIn }),
     MCP({ L.common.mcpServers }, { L.codex.settings.toolsCodexCanCallPresetsAnd }),
     PLUGINS({ L.common.plugins }, { L.codex.settings.installPluginsFromCodexCatalogOr }),
@@ -80,29 +80,6 @@ enum class CodexSettingsPage(private val titleText: () -> String, private val su
 ;
     val title: String get() = titleText()
     val subtitle: String get() = subtitleText()
-}
-
-/** Settings → Codex: one destination per page. */
-@Composable
-fun CodexSettingsGroup(onOpen: (CodexSettingsPage) -> Unit) {
-    val accents = ai.antigem.ui.settings.home.homeAccents()
-    fun row(page: CodexSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, accents[page.ordinal % accents.size], page.title, id = page.name) { onOpen(page) }
-    ai.antigem.ui.settings.SettingsRowList(
-        groups = listOf(
-            listOf(
-                row(CodexSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle),
-                row(CodexSettingsPage.USAGE, Icons.Outlined.DataUsage),
-                row(CodexSettingsPage.PROVIDERS, Icons.Outlined.Cloud)
-            ),
-            listOf(
-                row(CodexSettingsPage.PERMISSIONS, Icons.Outlined.Tune),
-                row(CodexSettingsPage.MCP, Icons.Outlined.Hub),
-                row(CodexSettingsPage.PLUGINS, Icons.Outlined.Extension),
-                row(CodexSettingsPage.SKILLS, Icons.Outlined.Psychology)
-            )
-        )
-    )
 }
 
 /** One page of Settings → Codex. */
@@ -127,7 +104,7 @@ fun CodexSettingsScreen(
     }
     if (page == CodexSettingsPage.SKILLS) {
         Column(
-            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
+            Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ai.antigem.ui.settings.AgentSkillsPanel(ai.antigem.domain.model.AgentKind.CODEX, CodexAccent)
@@ -154,18 +131,19 @@ fun CodexSettingsScreen(
         backend.refreshStatus()
         loading = false
     }
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
+    if (page == CodexSettingsPage.ACCOUNT && ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
         backend.refreshCliJob()
         reload()
     }
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
+    if (page == CodexSettingsPage.ACCOUNT && ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(jobRunning) { if (!jobRunning && job != null) reload() }
 
     fun open(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     Column(
-        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(SettingsGap),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (page == CodexSettingsPage.ACCOUNT) ai.antigem.ui.settings.agents.AgentTarget(L.common.codex)
         // ---- CLI (install, update, restart)
         if (page == CodexSettingsPage.ACCOUNT) ClaudeCard(Modifier.searchableSetting(
             SettingsSection.CODEX_PAGE, L.codex.settings.codexCli, hint = L.codex.settings.restartingEndsRepliesThatAreRunning,
@@ -173,7 +151,7 @@ fun CodexSettingsScreen(
         )) {
             Text(L.codex.settings.codexCli, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
-                listOfNotNull(status?.version?.let { L.codex.settings.codexValue(it) }, if (status?.running == true) "running" else if (status?.installed == true) L.codex.settings.startsWhenNeeded else null)
+                listOfNotNull(status?.version?.let { L.codex.settings.codexValue(it) }, if (status?.running == true) L.common.running else if (status?.installed == true) L.codex.settings.startsWhenNeeded else null)
                     .joinToString(" · ").ifBlank { state.label },
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
@@ -196,7 +174,7 @@ fun CodexSettingsScreen(
                         onClick = { backend.startCliJob("install") },
                         enabled = !jobRunning,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = CodexAccent, contentColor = Color.White)
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                     ) { Text(if (jobRunning) L.common.installing else L.codex.settings.installCodex) }
                 } else {
                     OutlinedButton(onClick = { backend.startCliJob("update") }, enabled = !jobRunning, shape = RoundedCornerShape(12.dp)) {
@@ -223,24 +201,7 @@ fun CodexSettingsScreen(
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
                 }
             }
-            job?.let { j ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    (when (j.kind) { "update" -> L.common.update; "uninstall" -> L.common.uninstall; else -> L.common.install }) + ": " + when {
-                        j.running -> "running…"
-                        j.exit_code == 0 -> "done"
-                        else -> "failed"
-                    },
-                    fontSize = 12.sp,
-                    color = if (!j.running && j.exit_code != 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-                Text(
-                    j.log.trim().lines().takeLast(14).joinToString("\n"),
-                    fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(8.dp)
-                )
-            }
+            job?.let { j -> ai.antigem.ui.settings.agents.AgentJob(j.kind, j.running, j.exit_code, j.log) }
             Text(
                 L.codex.settings.restartingEndsRepliesThatAreRunning,
                 fontSize = 11.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), modifier = Modifier.padding(top = 8.dp)
@@ -263,7 +224,7 @@ fun CodexSettingsScreen(
                     Text(
                         when {
                             apiKeyAuth -> L.codex.settings.openaiApiKey
-                            account != null -> listOfNotNull(account?.email, account?.plan?.replaceFirstChar { it.uppercase() }?.let { "$it plan" }).joinToString(" · ").ifBlank { L.common.signedIn }
+                            account != null -> listOfNotNull(account?.email, account?.plan?.replaceFirstChar { it.uppercase() }?.let { L.settings.agents.plan(it) }).joinToString(" · ").ifBlank { L.common.signedIn }
                             usingCustomApi -> L.common.notSignedInCustomApiConfigured
                             else -> state.label
                         },
@@ -295,7 +256,7 @@ fun CodexSettingsScreen(
                         Button(
                             onClick = { open(l.url) },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CodexAccent, contentColor = Color.White)
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) { Text(L.codex.settings.openSignInPage) }
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { backend.cancelLogin() }) { Text(L.common.cancel) }
@@ -322,7 +283,7 @@ fun CodexSettingsScreen(
                             modifier = signInModifier,
                             onClick = { backend.startLogin(deviceCode = remote) },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CodexAccent, contentColor = Color.White)
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                         ) { Text(if (apiKeyAuth) L.codex.settings.switchToChatgpt else L.codex.settings.signInWithChatgpt) }
                         Spacer(Modifier.width(8.dp))
                         if (!remote) TextButton(onClick = { backend.startLogin(deviceCode = true) }) { Text(L.codex.settings.useACode) }
@@ -365,7 +326,7 @@ fun CodexSettingsScreen(
 
         // ---- usage
         if (page == CodexSettingsPage.USAGE) {
-            LaunchedEffect(Unit) { backend.refreshRateLimits() }
+            if (page == CodexSettingsPage.ACCOUNT && ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { backend.refreshRateLimits() }
             ClaudeCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -422,10 +383,10 @@ private fun LimitRow(w: CodexLimitWindow) {
     val used = (w.usedPercent / 100.0).coerceIn(0.0, 1.0).toFloat()
     val window = w.windowMinutes?.let { m ->
         when {
-            m >= 60 * 24 * 7 && m % (60 * 24) == 0L -> "${m / (60 * 24)}-day limit"
-            m >= 60 * 24 -> "${m / (60 * 24)}-day limit"
-            m >= 60 -> "${m / 60}-hour limit"
-            else -> "$m-minute limit"
+            m >= 60 * 24 * 7 && m % (60 * 24) == 0L -> L.settings.agents.dayLimit(m / (60 * 24))
+            m >= 60 * 24 -> L.settings.agents.dayLimit(m / (60 * 24))
+            m >= 60 -> L.settings.agents.hourLimit(m / 60)
+            else -> L.settings.agents.minuteLimit(m)
         }
     } ?: L.codex.settings.limit
     val resets = w.resetsAt?.let { s ->
@@ -437,7 +398,7 @@ private fun LimitRow(w: CodexLimitWindow) {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(window, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("${w.usedPercent.toInt()}% used", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        Text(L.settings.agents.percent(w.usedPercent.toInt()), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
     }
     Spacer(Modifier.height(4.dp))
     LinearProgressIndicator(
