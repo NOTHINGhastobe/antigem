@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.ui.settings.components.*
+import ai.antigem.ui.settings.home.HomeChevron
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -48,11 +49,11 @@ fun SettingsRowList(
 }
 
 internal fun LazyListScope.navigationGroup(
-    group: String, rows: List<SettingsRowItem>, color: Color, showIconBackground: Boolean = true
+    group: String, rows: List<SettingsRowItem>, color: Color, home: Boolean = false
 ) {
     itemsIndexed(rows, key = { index, row -> "nav:$group:${row.id ?: index}" },
         contentType = { _, _ -> "navigation" }) { index, item ->
-        SettingsRow(item, index, rows.size, color, showIconBackground)
+        SettingsRow(item, index, rows.size, color, home)
         if (rows.size == 1) Spacer(Modifier.height(SettingsGap))
     }
 }
@@ -65,18 +66,26 @@ fun SettingsRowGroup(items: List<SettingsRowItem>, cardBg: Color) {
 
 @Composable
 private fun SettingsRow(
-    item: SettingsRowItem, index: Int, count: Int, color: Color, showIconBackground: Boolean = true
+    item: SettingsRowItem, index: Int, count: Int, color: Color, home: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
-    SettingsCardRow(index, count, color, separatorStart = 60.dp) {
+    val inset = 16.dp
+    val iconSize = if (home) 24.dp else 32.dp
+    val gap = if (home) 16.dp else 12.dp
+    SettingsCardRow(
+        index, count, color, separatorStart = inset + iconSize + gap,
+        corner = if (home) 16.dp else SettingsCorner,
+        separatorColor = if (home) scheme.onSurface.copy(alpha = .20f) else scheme.outlineVariant.copy(alpha = .55f)
+    ) {
         Row(
             Modifier.fillMaxWidth().settingsFocusRing().clickable(role = Role.Button, onClick = item.onClick)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 16.dp, vertical = if (item.value.isNullOrBlank()) 12.dp else 14.dp),
+                .heightIn(min = if (home) 52.dp else 56.dp)
+                .padding(horizontal = inset, vertical = if (item.value.isNullOrBlank()) 12.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(gap)
         ) {
-            SettingsTile(item.tint.takeIf { showIconBackground }, item.icon)
+            if (home) item.icon(Modifier.size(iconSize))
+            else SettingsTile(item.tint, Modifier.size(iconSize), item.icon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp,
                     fontWeight = FontWeight.Medium, color = scheme.onSurface)
@@ -85,7 +94,8 @@ private fun SettingsRow(
                         color = item.valueColor ?: scheme.onSurfaceVariant)
                 }
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
+            if (home) HomeChevron()
+            else Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
                 tint = scheme.onSurfaceVariant.copy(alpha = .72f))
         }
     }

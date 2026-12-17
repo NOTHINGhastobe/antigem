@@ -2,7 +2,7 @@
 package ai.antigem.ui.settings.home
 
 import ai.antigem.i18n.L
-import ai.antigem.theme.AppColors
+import ai.antigem.theme.isAppInDarkTheme
 import ai.antigem.ui.settings.SettingsRowItem
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.SettingsSection.*
@@ -10,8 +10,9 @@ import ai.antigem.ui.settings.components.SettingsGroupLabel
 import ai.antigem.ui.settings.components.SettingsList
 import ai.antigem.ui.settings.navigation.SettingsAvailability
 import ai.antigem.ui.settings.navigationGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -20,45 +21,56 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** No runtime, account or package reads in the drawer's preparation slot. */
 @Composable
 internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) -> Unit) {
+    val dark = isAppInDarkTheme()
     val colors = MaterialTheme.colorScheme
-    val c = AppColors
-    fun row(section: SettingsSection, icon: ImageVector, tint: Color) =
-        SettingsRowItem(icon, tint, section.title, section.homeSummary, id = section.name) { open(section) }
+    // Preserve tinted surfaces for custom themes and use charcoal on the black canvas.
+    val card = if (dark && colors.surface == Color.Black) Color(0xFF1B1B1B) else colors.surfaceContainer
+    val blue = if (dark) Color(0xFF3287FF) else Color(0xFF1264D5)
+    val green = if (dark) Color(0xFF28BC4B) else Color(0xFF098340)
+    val amber = if (dark) Color(0xFFECA900) else Color(0xFF996200)
+    val orange = if (dark) Color(0xFFFF850D) else Color(0xFFC45300)
+    val violet = if (dark) Color(0xFFA388FF) else Color(0xFF7651C7)
+    val icons = SettingsHomeIcons
+    fun row(section: SettingsSection, icon: ImageVector, tint: Color, title: String = section.title) =
+        SettingsRowItem(icon, tint, title, id = section.name) { open(section) }
     val personal = listOf(
-        row(CHAT_NAVIGATION, Icons.Outlined.Forum, c.info),
-        row(NOTIFICATIONS, Icons.Outlined.Notifications, c.warning)
+        row(APPEARANCE, icons.Appearance, green),
+        row(CHAT_NAVIGATION, icons.Chat, blue),
+        row(NOTIFICATIONS, icons.Alerts, amber, L.settings.home.notifications),
+        row(LANGUAGE, icons.Language, violet, L.settings.home.language),
+        row(HOME_SCREEN, icons.Home, orange)
     )
     val ai = listOf(
-        row(AGENTS, Icons.Outlined.SmartToy, c.accentIndigo),
-        row(JARVIS, Icons.Outlined.GraphicEq, c.accentTeal),
-        row(TEAMS, Icons.Outlined.Groups, c.info)
+        row(AGENTS, icons.Agents, blue),
+        row(JARVIS, icons.Voice, violet),
+        row(TEAMS, icons.Teams, green)
     )
     val workspace = listOf(
-        row(TERMINAL, Icons.Outlined.Terminal, c.accentTeal),
-        row(CONNECTIONS, Icons.Outlined.Devices, c.info),
-        row(DEVICE_TOOLS, Icons.Outlined.PhonelinkSetup, c.accentIndigo),
-        row(EXTENSIONS, Icons.Outlined.Extension, c.accentAlt)
+        row(TERMINAL, icons.Terminal, green),
+        row(CONNECTIONS, icons.Connections, blue),
+        row(DEVICE_TOOLS, icons.Device, green),
+        row(EXTENSIONS, icons.Extensions, orange)
     )
     val app = buildList {
-        add(row(LANGUAGE, Icons.Outlined.Translate, c.info))
-        add(row(HOME_SCREEN, Icons.Outlined.Widgets, c.accentPink))
-        add(row(DATA_RECOVERY, Icons.Outlined.FolderShared, c.accentTeal))
-        add(row(ABOUT_HELP, Icons.Outlined.Info, colors.primary))
-        if (access.allows(DEVELOPER)) add(row(DEVELOPER, Icons.Outlined.DeveloperMode, c.accentAlt))
+        add(row(DATA_RECOVERY, icons.Recovery, green))
+        add(row(ABOUT_HELP, icons.Info, blue))
+        if (access.allows(DEVELOPER)) add(row(DEVELOPER, icons.Developer, violet))
     }
-    SettingsList {
-        item("nav:personal:APPEARANCE", "appearance") { AppearanceCard { open(APPEARANCE) } }
+    // The shared list already supplies 12 dp on each side.
+    SettingsList(Modifier.padding(horizontal = 4.dp)) {
+        item("nav:personal:THEMES", "theme") { ThemeCard(orange) { open(THEMES) } }
         item("personal", "heading") { SettingsGroupLabel(L.settings.home.personalize) }
-        navigationGroup("personal", personal, colors.surfaceContainer, showIconBackground = false)
+        navigationGroup("personal", personal, card, home = true)
         item("ai", "heading") { SettingsGroupLabel(L.browser.screen.ai) }
-        navigationGroup("ai", ai, colors.surfaceContainer, showIconBackground = false)
+        navigationGroup("ai", ai, card, home = true)
         item("workspace", "heading") { SettingsGroupLabel(L.common.workspace) }
-        navigationGroup("workspace", workspace, colors.surfaceContainer, showIconBackground = false)
+        navigationGroup("workspace", workspace, card, home = true)
         item("app", "heading") { SettingsGroupLabel(L.components.interactiveUiView.app) }
-        navigationGroup("app", app, colors.surfaceContainer, showIconBackground = false)
+        navigationGroup("app", app, card, home = true)
     }
 }
 
+/** Search results keep the extra context omitted from the main list. */
 internal val SettingsSection.homeSummary: String
     get() = when (this) {
         SettingsSection.APPEARANCE -> L.settings.home.appearanceHint

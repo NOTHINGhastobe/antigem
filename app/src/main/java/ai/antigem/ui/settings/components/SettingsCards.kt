@@ -34,10 +34,9 @@ internal fun Modifier.settingsFocusRing(): Modifier {
 }
 
 @Composable
-internal fun SettingsTile(tint: Color?, icon: @Composable (Modifier) -> Unit) {
-    val slot = Modifier.size(32.dp)
+internal fun SettingsTile(tint: Color, modifier: Modifier, icon: @Composable (Modifier) -> Unit) {
     Box(
-        if (tint == null) slot else slot.background(tint.copy(alpha = .12f), RoundedCornerShape(9.dp)),
+        modifier.background(tint.copy(alpha = .12f), RoundedCornerShape(9.dp)),
         contentAlignment = Alignment.Center
     ) { icon(Modifier.size(20.dp)) }
 }
@@ -55,15 +54,17 @@ internal fun SettingsCardRow(
     count: Int = 1,
     color: Color = MaterialTheme.colorScheme.surfaceContainer,
     separatorStart: Dp = 16.dp,
+    corner: Dp = SettingsCorner,
+    separatorColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f),
     content: @Composable () -> Unit
 ) {
-    val top = if (index == 0) SettingsCorner else 0.dp
-    val bottom = if (index == count - 1) SettingsCorner else 0.dp
+    val top = if (index == 0) corner else 0.dp
+    val bottom = if (index == count - 1) corner else 0.dp
     val shape = RoundedCornerShape(top, top, bottom, bottom)
     Column(Modifier.fillMaxWidth().padding(bottom = if (index == count - 1 && count > 1) SettingsGap else 0.dp)
         .clip(shape).background(color)) {
         if (index > 0) HorizontalDivider(Modifier.padding(start = separatorStart, end = 16.dp), thickness = .5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+            color = separatorColor)
         content()
     }
 }

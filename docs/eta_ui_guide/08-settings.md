@@ -20,13 +20,16 @@ Someone changing chat text should see it change in a sample message. Someone set
 
 ## Home at a glance
 
-This is the full proposed order. Group headings are labels and cost no extra tap. The short second line helps people recognize a destination without opening it. Use localized equivalents. These are examples of product copy.
+Group headings are labels and cost no extra tap. The main page shows titles only. Keep supporting text in search results and use localized titles throughout.
 
-| Group | Row | Second line | Visual cue |
+| Group | Row | Search context | Visual cue |
 | --- | --- | --- | --- |
-| Personalize | **Appearance** | Theme, text size, glass and pets | A small stack of surfaces in the current colors with an Aa sample |
+| Featured | **Theme** | Theme & colors | Palette and day or night landscape |
+| Personalize | **Appearance** | Theme, text size, glass and pets | Adjustment sliders |
 | | **Chat & navigation** | Messages, sidebar and floating controls | Two dialogue shapes |
-| | **Notifications** | Chat alerts, sound and vibration | Bell |
+| | **Notifications & alerts** | Chat alerts, sound and vibration | Bell |
+| | **Languages** | App language, AI replies and translations | Translate |
+| | **Home screen** | Widgets, shortcuts and launcher icons | Grid |
 | AI | **Agents** | Choose agents, accounts, models and tools | Agent symbol |
 | | **Jarvis** | Voice, tasks and approvals | Waveform |
 | | **Teams** | Team chats, schedules and limits | People |
@@ -34,13 +37,11 @@ This is the full proposed order. Group headings are labels and cost no extra tap
 | | **Connections** | Where agents run, PCs and GitHub | Connected screens |
 | | **Device tools** | ADB, Android automation, REA and development | Phone with tools |
 | | **Extensions** | Chat commands, app plugins and agent tools | Puzzle piece |
-| App | **Language** | App language, AI replies and translations | Translate |
-| | **Home screen** | Widgets, shortcuts and launcher icons | Grid |
-| | **Data & recovery** | Files, backups, checkpoints and protection | Folder with shield |
+| App | **Data & recovery** | Files, backups, checkpoints and protection | Folder with shield |
 | | **About & help** | Updates, troubleshooting and support | Information |
 | | **Developer options** | Diagnostics, logs and runtime | Only after unlock |
 
-The Appearance row is the first item in Personalize. Give it a slightly taller, softly tinted background and a trailing miniature preview. Its title and chevron use the same alignment as its neighbors. No promotional banner, account dashboard, animated wallpaper or active services on home. Keep the first AI rows easy to reach on a compact phone. At large font scales remove decorative art before shortening important labels.
+Theme opens Theme & colors directly. Appearance remains the first row in Personalize. Keep the tinted landscape and announce the resolved mode to screen readers. Home uses 16 dp outer margins and corners. Use 24 dp unboxed line icons, a 16 dp gap, 16 sp medium titles and a slim mirrored chevron. Align separators with the title 56 dp from the card edge. Grouped rows have a 52 dp minimum height and grow with the text. Use charcoal cards on pure black and retain theme surfaces elsewhere. At large font scales remove decorative art before shortening important labels.
 
 ### First opening and scroll
 

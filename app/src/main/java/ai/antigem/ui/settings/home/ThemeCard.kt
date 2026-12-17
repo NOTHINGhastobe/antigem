@@ -8,8 +8,6 @@ import ai.antigem.ui.settings.components.settingsFocusRing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -33,30 +33,31 @@ import androidx.compose.ui.unit.sp
 
 /** A single navigation action. The illustration follows the resolved app mode, including System. */
 @Composable
-internal fun AppearanceCard(onOpen: () -> Unit) {
+internal fun ThemeCard(iconTint: Color, onOpen: () -> Unit) {
     val dark = isAppInDarkTheme()
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale
-        val art = if (maxWidth >= 300.dp && scale <= 1.3f)
-            (maxWidth * .35f).coerceAtMost(160.dp) else 0.dp
+        val availableArt = maxWidth - 96.dp - 164.dp * scale
+        val art = if (availableArt >= 60.dp && scale <= 1.3f)
+            minOf(maxWidth * .26f, availableArt, 144.dp) else 0.dp
         val sky = lerp(colors.surfaceContainer, colors.primary, if (dark) .09f else .07f)
-        Column(
-            Modifier.fillMaxWidth().heightIn(min = 112.dp)
-                .clip(RoundedCornerShape(20.dp))
+        val mode = if (dark) L.settings.home.darkMode else L.settings.home.lightMode
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 84.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .landscape(sky, colors.primary, dark, with(LocalDensity.current) { art.toPx() })
+                .semantics { stateDescription = mode }
                 .settingsFocusRing().clickable(role = Role.Button, onClick = onOpen)
-                .padding(start = 20.dp, end = art + 12.dp, top = 20.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+                .padding(start = 16.dp, end = art + 12.dp, top = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(L.settings.home.themeAppearance, color = colors.onSurface, fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp, lineHeight = 23.sp, letterSpacing = 0.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (dark) L.settings.home.darkMode else L.settings.home.lightMode,
-                    Modifier.weight(1f, fill = false), color = colors.primary,
-                    fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.primary)
-            }
+            Icon(SettingsHomeIcons.Theme, null, Modifier.size(24.dp), tint = iconTint)
+            Text(L.common.theme, Modifier.weight(1f, fill = false),
+                color = colors.onSurface, fontWeight = FontWeight.Medium,
+                fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp)
+            HomeChevron()
         }
     }
 }

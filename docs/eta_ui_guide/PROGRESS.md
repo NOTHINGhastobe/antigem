@@ -967,6 +967,32 @@ Source changes only. No build, generated index, compile, test, lint, install, em
 
 **Next action.** Await phone feedback and explicit verification requests before 8.5. Prior phone and performance checks remain open.
 
+### 2026-12-17 · 8.2 · Title-only Settings home
+
+At the user's request, captured the installed main Settings screen on the physical CPH2487 before editing. The unboxed 20 dp icons still occupied 32 dp slots. The second lines pushed Workspace near the bottom of the first screen.
+
+`SettingsHome.kt`, `SettingsRows.kt` and `SettingsCards.kt` use titles only, 24 dp unboxed symbols, a 12 dp gap, dividers aligned to the 52 dp title inset and 50% chevron tint on home. Nested tiles, search summaries, route titles and availability rules stay unchanged. `en.json` adds Notifications & alerts and Language & AI replies for home. `AppearanceCard.kt` keeps the landscape and spoken mode on a shorter title-only card.
+
+Compared the grouped cards and title-only ArrowPreference in Mangi-11’s [Eta SettingsScreen.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt), GPLv3. Icon sizing and the theme card are AntiGem adaptations to the phone screenshot.
+
+Only the requested pre-change screenshot was taken. No builds, installs or tests. On the next authorized phone pass, compare the first screen in light and dark, check wrapped titles at large text sizes and confirm TalkBack announces the current mode. Phase 8.5 remains paused.
+
+### 2026-12-17 · 8.2 · Home spacing and icon color
+
+The user chose the phone's native Settings screenshot as the reference for row density, accents and alignment. Compared Mangi-11’s [Eta SettingsScreen.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt) and [ChatActionIcons.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/ChatActionIcons.kt), GPLv3. Kept Eta’s grouped cards and uniform rounded strokes. The approved phone layout supersedes the previous 12 dp icon gap and Eta’s 12 dp outer inset on this page.
+
+`SettingsHomeIcons.kt` supplies original 24 dp outlines with 1.7 dp strokes and a slim mirrored chevron. `SettingsHome.kt` and `AppearanceCard.kt` use five accent families with light and dark variants, the existing landscape and 16 dp margins. Black surfaces use #1B1B1B cards. `SettingsRows.kt` and `SettingsCards.kt` align separators with the text and keep a 52 dp minimum on home. Nested lists retain their existing defaults.
+
+Source only. No build, install or device verification. Compare the next installed version against the reference on the phone, including dark and light colors, large text, RTL and wrapped titles. Check a nested list for its original spacing. 8.5 remains paused.
+
+### 2026-12-17 · 8.2 · Theme shortcut and Personalize
+
+`ThemeCard.kt` now opens the existing Theme & colors page directly. `SettingsHome.kt` groups Appearance, Chat & navigation, Notifications & alerts, Languages and Home screen in that order. Home screen is the fifth row because widgets and shortcuts personalize the launcher. `SettingsHomeIcons.kt` distinguishes the palette from the new Appearance sliders. The shorter Languages label in `en.json` leaves the reply language controls and search context intact.
+
+Compared Mangi-11’s [Eta settings screens](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings), GPLv3, for grouped navigation and theme choices. The featured shortcut and five-row group are AntiGem adaptations.
+
+Source changes only. No verification commands. On the next authorized phone pass, check that Back from the shortcut returns to Settings home and Back from Appearance → Theme & colors returns to Appearance.
+
 ### Entry template
 
 - **Date and phase** — …
