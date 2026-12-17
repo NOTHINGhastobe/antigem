@@ -15,6 +15,7 @@ internal fun ExtensionDestination(vm: ChatViewModel, nav: SettingsNavigation, se
         PLUGIN_AUTHORS -> PluginAuthors()
         SLASH_COMMANDS -> CustomSlashCommandsScreen()
         MCP -> AntigravityServers(vm, nav)
+        AGY_MCP_CATALOG -> CascadeMcpCatalog(vm)
         SKILLS_PLUGINS, AGY_PLUGINS -> AntigravityTools(vm, section == AGY_PLUGINS)
         else -> error("Unexpected extension section $section")
     }
@@ -35,11 +36,6 @@ private fun AntigravityServers(vm: ChatViewModel, nav: SettingsNavigation) {
         onToggleServer = { name, enabled -> vm.toggleMcpServer(name, enabled) },
         onSaveServer = { spec, json -> vm.saveMcpServer(spec, json) },
         onDeleteServer = { vm.deleteMcpServer(it) },
-        availableCascadePlugins = vm.availableCascadePlugins.collectAsState().value,
-        isCascadePluginsLoading = vm.isCascadePluginsLoading.collectAsState().value,
-        installingCascadePluginId = vm.installingCascadePluginId.collectAsState().value,
-        onSearchCascadePlugins = { vm.loadAvailableCascadePlugins(it) },
-        onInstallCascadePlugin = { vm.installCascadeMcpPlugin(it) },
         onOpenRea = { nav.openPrerequisite(SettingsSection.REA) },
         onOpenReaGroups = { nav.openPrerequisite(SettingsSection.REA_GROUPS) }
     )

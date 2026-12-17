@@ -74,6 +74,11 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
         if (id == "TERMINAL/settings.extraKeys.extraKeysAndShortcuts") return byId("page:TERMINAL_KEYS")
         if (id == "TERMINAL/settings.dialog.terminalCustomization") return byId("page:TERMINAL_TEXT")
         if (id == "WEBVIEW_EXTENSIONS/settings.webViewExtensions.repositories") return byId("page:PLUGIN_REPOSITORIES")
+        if (id == "MCP/settings.dialog.browseMcpCatalogMarketplace1Click") return byId("page:AGY_MCP_CATALOG")
+        if (id == "CHAT_HEADER/settings.dialog.chatMenuHeaderItem") return byId("page:CHAT_HEADER")
+        if (id == "LANGUAGE/settings.language.appLanguage" || id == "LANGUAGE/settings.personal.installed")
+            return byId("page:LANGUAGE")
+        if (id == "ABOUT/settings.dialog.softwareUpdates") return byId("UPDATES/settings.dialog.checkForUpdates")
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
             "JARVIS_LISTEN" -> listOf("JARVIS_SEND", "JARVIS_FOLLOW_UP", "JARVIS_INTERRUPTIONS", "JARVIS_RECOGNITION", "JARVIS_SHORTCUTS")
@@ -85,6 +90,7 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
             "JARVIS" -> listOf("JARVIS_VISIBILITY")
             "WEBVIEW_EXTENSIONS" -> listOf("PLUGIN_REPOSITORIES", "PLUGIN_AUTHORS")
             "SKILLS_PLUGINS" -> listOf("AGY_PLUGINS")
+            "MCP" -> listOf("AGY_MCP_CATALOG")
             "EGM" -> listOf("EGM_SETUP", "EGM_REVIEW", "EGM_REPORTS", "EGM_INSTRUCTIONS")
             "COMMANDS" -> listOf("AGY_RULES", "AGY_PROJECTS", "AGY_APPROVAL")
             "AGY_CLI" -> listOf("AGY_ACCOUNT", "AGY_ACCOUNTS", "AGY_PRIVACY")

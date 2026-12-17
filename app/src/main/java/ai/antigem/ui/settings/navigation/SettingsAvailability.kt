@@ -25,7 +25,7 @@ internal data class SettingsAvailability(
         SettingsSection.ANTIGRAVITY, SettingsSection.AGY_CLI, SettingsSection.AGY_CLOUD,
         SettingsSection.AGY_ACCOUNT, SettingsSection.AGY_ACCOUNTS, SettingsSection.AGY_PRIVACY,
         SettingsSection.AGY_RULES, SettingsSection.AGY_PROJECTS, SettingsSection.AGY_APPROVAL,
-        SettingsSection.AGY_VOICE, SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS, SettingsSection.AGY_PLUGINS,
+        SettingsSection.AGY_VOICE, SettingsSection.MCP, SettingsSection.AGY_MCP_CATALOG, SettingsSection.SKILLS_PLUGINS, SettingsSection.AGY_PLUGINS,
         SettingsSection.COMMANDS -> AgentKind.AGY in agents
         SettingsSection.DEVELOPER, SettingsSection.DIAGNOSTICS,
         SettingsSection.DEV_LOGS, SettingsSection.DEV_RUNTIME -> developer
@@ -33,7 +33,8 @@ internal data class SettingsAvailability(
         SettingsSection.ANDROID_DEV -> BuildConfig.TARGET_ABI != "x86_64"
         SettingsSection.UBUNTU_CHROOT, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE -> BuildConfig.HAS_CHROOT && !pcActive
         SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS -> !pcActive
-        SettingsSection.BACKUPS -> !remote && localInstalled == true
+        SettingsSection.BACKUPS -> !remote && !pcActive && localInstalled == true
+        SettingsSection.APP_RESET -> !remote && !pcActive
         SettingsSection.JARVIS_SETUP -> jarvisEnabled
         SettingsSection.JARVIS_WAKE, SettingsSection.JARVIS_LISTEN, SettingsSection.JARVIS_VOICE,
         SettingsSection.JARVIS_SEND, SettingsSection.JARVIS_FOLLOW_UP, SettingsSection.JARVIS_INTERRUPTIONS, SettingsSection.JARVIS_RECOGNITION,

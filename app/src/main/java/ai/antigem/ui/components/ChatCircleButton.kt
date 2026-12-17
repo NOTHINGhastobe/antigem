@@ -64,6 +64,7 @@ internal fun ChatCircleButton(
 internal val ChatActionSlot = 48.dp
 internal val ChatActionCircle = 40.dp
 internal val ChatActionIcon = 24.dp
+internal val NewChatIconSize = 22.dp
 internal val ChatTitleGap = 4.dp
 
 /** Reserve the full Compose minimum touch area without enlarging the painted
@@ -119,6 +120,6 @@ internal val NewChatIcon: ImageVector get() = Icons.Outlined.AddComment
 @Composable
 internal fun NewChatButton(onClick: () -> Unit, backdrop: Backdrop? = LocalChatPage.current) {
     ChatHeaderButton(onClick, backdrop) {
-        Icon(NewChatIcon, L.chat.screen.newChat, Modifier.size(ChatActionIcon), tint = MaterialTheme.colorScheme.onSurface)
+        Icon(NewChatIcon, L.chat.screen.newChat, Modifier.size(NewChatIconSize), tint = MaterialTheme.colorScheme.onSurface)
     }
 }

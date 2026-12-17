@@ -1,5 +1,7 @@
 package ai.antigem.ui.dsh
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -249,6 +251,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
         }
     }
 
+    val serverList = remember { BringIntoViewRequester() }
     val deviceId = currentMcpDeviceId()
     val deviceHeaders = mapOf(McpDeviceId.HEADER to deviceId)
     val bridge = ai.antigem.data.remote.AndroidLocalBridgeServer
@@ -337,14 +340,14 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
                 else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
             }
             Spacer(Modifier.height(10.dp))
-            ai.antigem.ui.settings.McpPresets(presets, { it.icon }, L.common.quickPresets,
+            ai.antigem.ui.settings.McpPresets(presets, servers.size, serverList, L.common.quickPresets,
                 Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.common.quickPresets,
                     keywords = "add mcp server browser terminal custom local remote headers", page = "MCP")) { p ->
                 val d = p.draft
                 val name = d?.name.orEmpty()
                 val added = if (p.rea) reaServers.isNotEmpty()
                     else name.isNotBlank() && servers.any { it.name == name || (bridge.isDeveloperMcpName(name) && bridge.isDeveloperMcpName(it.name)) }
-                ai.antigem.ui.settings.McpPresetRow(
+                ai.antigem.ui.settings.McpPresetCell(
                     tag = p.tag,
                     name = p.name, subtitle = p.subtitle, icon = p.icon,
                     added = added, addedLabel = L.common.added,
@@ -361,7 +364,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
         }
 
         ClaudeCard {
-            Text(L.codex.mcp.serversCount(servers.size), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(L.codex.mcp.serversCount(servers.size), Modifier.bringIntoViewRequester(serverList), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             if (restartPending) {
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Info, null, tint = AppColors.warning, modifier = Modifier.size(15.dp))
@@ -405,6 +408,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
                 if (deviceIdOutdated) McpDeviceIdWarning(Modifier.padding(top = 4.dp))
             }
         }
+        ai.antigem.ui.settings.McpSetupLinks()
     }
 
     toRemove?.let { srv ->

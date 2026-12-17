@@ -100,7 +100,7 @@ fun MessageBubble(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
             if (message.isStreaming) {
                 LiveSummarizingCard(
@@ -1043,65 +1043,12 @@ fun ContextSummaryCheckpointBanner(
     summaryText: String,
     modifier: Modifier = Modifier
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            // TalkBack: "Expanded" / "Collapsed"
-            .semantics { stateDescription = if (expanded) L.components.a11y.expanded else L.components.a11y.collapsed }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = if (expanded) L.common.hide else L.common.show
-            ) { expanded = !expanded },
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.35f))
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = L.components.messageBubble.contextCompactedHistorySummarized,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ClaudeTerracotta,
-                    // read without the 🧠 ("brain")
-                    modifier = Modifier.weight(1f).clearAndSetSemantics {
-                        contentDescription = L.components.messageBubble.contextCompactedHistorySummarized.replace("🧠", "").trim()
-                    }
-                )
-                Text(
-                    text = if (expanded) "Hide ▲" else L.components.messageBubble.showDetails,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                    // read without the ▲ / ▼
-                    modifier = Modifier.clearAndSetSemantics {
-                        contentDescription = if (expanded) L.common.hide else L.components.messageBubble.showDetails.replace("▼", "").trim()
-                    }
-                )
-            }
-
-            if (expanded) {
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                Spacer(modifier = Modifier.height(8.dp))
-                SelectionContainer {
-                    Text(
-                        text = summaryText,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                    )
-                }
-            }
-        }
-    }
+    ActiveContextSummaryCard(
+        summaryText = summaryText,
+        onEditSummary = null,
+        onDeleteSummary = null,
+        modifier = modifier.padding(bottom = 8.dp)
+    )
 }
 
 private fun formatUserDisplayContent(content: String): String = content.trim()

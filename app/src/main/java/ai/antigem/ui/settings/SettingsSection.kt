@@ -58,7 +58,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     /** Settings → Pets → Pet Store: pets published on GitHub. */
     PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
     HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
-    FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
+    FILE_PICKER({ L.settings.systemPages.filePicker }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
     STEM_BUNDLE({ L.settings.stemRendering.offlineBundle }, { L.settings.stemRendering.smilesdrawerFunctionPlotJsxgraphMatterJs }),
     STEM_INSTRUCTIONS({ L.settings.alpha.instructions }, { L.settings.stemRendering.globalContextFirstMessageOfEach }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
@@ -86,6 +86,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     WEBVIEW_EXTENSIONS({ L.settings.extensions.appPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
     SLASH_COMMANDS({ L.settings.dialog.slashCommands }, { L.settings.dialog.yourOwnCommandsAndWhatThey }),
     MCP({ L.settings.dialog.mcpServers }, { L.settings.dialog.modelContextProtocolToolsIntegrations }),
+    AGY_MCP_CATALOG({ L.settings.cascadeMcpCatalog.cascadeMcpCatalog }, { L.settings.dialog.browseMcpCatalogMarketplace1Click }),
     SKILLS_PLUGINS({ L.common.skills }, { L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate }),
     AGY_PLUGINS({ L.common.plugins }, { L.settings.dialog.agentCapabilitiesGooglePluginsAnd }),
     TERMINAL({ L.common.terminal }, { L.settings.dialog.fontCursorAndColorsAndSsh }),
@@ -99,8 +100,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     UBUNTU_CHROOT({ L.common.ubuntuChroot }, { L.settings.dialog.statusMountsSharedFoldersStoragePackages }),
     /** Not a page: shown in place of a Termux-only page while the Ubuntu chroot is the phone's runtime. */
     TERMUX_ONLY({ L.settings.dialog.termuxOnly }, { L.settings.dialog.worksWithTheTermuxEnvironment }),
-    BACKUPS({ L.settings.dialog.backupsRestore }, { L.settings.dialog.backUpTheLinuxEnvironmentAgent }),
-    DATA_PROTECTION({ L.settings.dialog.dataLossProtection }, { L.settings.dialog.uninstallShieldAppInfoClearData }),
+    BACKUPS({ L.settings.systemPages.backups }, { L.settings.dialog.backUpTheLinuxEnvironmentAgent }),
+    DATA_PROTECTION({ L.settings.systemPages.protection }, { L.settings.dialog.uninstallShieldAppInfoClearData }),
     PROJECT_CHECKPOINTS({ L.settings.dialog.projectCheckpoints }, { L.settings.dialog.goBackToBeforeAnyChat }),
     COMMANDS({ L.settings.dialog.commandsPermissions }, { L.settings.dialog.autoRunPolicySandboxModeAnd }),
     ANTIGRAVITY({ L.common.antigravity }, { L.settings.dialog.accountCliMcpServersSkillsPlugins }),
@@ -195,9 +196,9 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     DEV_LOGS({ L.settings.developer.logsTitle }, { L.settings.developer.logsSubtitle }),
     DEV_RUNTIME({ L.settings.developer.runtimeTitle }, { L.settings.developer.runtimeSubtitle }),
     TROUBLESHOOT({ L.settings.dialog.troubleshoot }, { L.settings.dialog.troubleshootSubtitle }),
-    DONATE({ L.settings.dialog.donate }, { L.settings.dialog.donateSubtitle }),
+    DONATE({ L.settings.systemPages.support }, { L.settings.dialog.donateSubtitle }),
     CHANGELOG({ L.settings.dialog.whatsNew }, { L.settings.dialog.everyAntigemVersionAndWhatChanged }),
-    ABOUT({ L.settings.dialog.aboutInfo }, { L.settings.dialog.appVersionPackageDetailsAndBridge });
+    ABOUT({ L.settings.systemPages.appInfo }, { L.settings.dialog.appVersionPackageDetailsAndBridge });
     val title: String get() = titleText()
     val subtitle: String get() = subtitleText()
 
@@ -265,7 +266,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         TERMUX_SUPPORT -> TERMINAL_LINUX
         LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS -> LOCAL
         AGY_RULES, AGY_PROJECTS, AGY_APPROVAL -> COMMANDS
-        AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY, AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, SKILLS_PLUGINS, AGY_PLUGINS, COMMANDS -> ANTIGRAVITY
+        AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY, AGY_CLI, AGY_CLOUD, AGY_VOICE, MCP, AGY_MCP_CATALOG, SKILLS_PLUGINS, AGY_PLUGINS, COMMANDS -> ANTIGRAVITY
         CLAUDE_PAGE -> CLAUDE
         OPENCODE_PAGE -> OPENCODE
         CODEX_PAGE -> CODEX
@@ -280,7 +281,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         GLOBAL_CONTEXT, AGENT_MEMORY, EGM -> AGENTS
         MEMORY_LIST, AGENT_HISTORY -> AGENT_MEMORY
         EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS -> EGM
-        CHANGELOG -> ABOUT
+        CHANGELOG -> ABOUT_HELP
         LANGUAGE_TEXTS -> LANGUAGE
         PET_EDIT -> MY_PETS
         MY_PETS, PET_STORE, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER -> PETS

@@ -1385,15 +1385,18 @@ class AuthPreferences(private val context: Context) {
         context.dataStore.edit { it[FLOATING_SWITCHER_ITEMS] = raw }
     }
 
-    /** Only an absent preference gets the default More button. Keep saved order, including an empty list. */
+    /** More is fixed in the header. Only configurable shortcuts belong in the ordered list. */
     val chatHeaderItems: Flow<List<String>> = context.dataStore.data
         .map { prefs -> prefs[CHAT_HEADER_ITEMS]?.let(::parseChatHeaderItems) ?: getChatHeaderItemsSync() }
 
     fun getChatHeaderItemsSync(): List<String> =
-        parseChatHeaderItems(syncPrefs.getString("chat_header_items", null) ?: "more")
+        parseChatHeaderItems(syncPrefs.getString("chat_header_items", null) ?: "newchat")
 
-    private fun parseChatHeaderItems(raw: String): List<String> =
-        raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    private fun parseChatHeaderItems(raw: String): List<String> {
+        val items = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        // Migrate the old More-only default, but keep an explicitly empty selection empty.
+        return if (items == listOf("more")) listOf("newchat") else items - "more"
+    }
 
     suspend fun saveChatHeaderItems(items: List<String>) {
         val raw = items.joinToString(",")

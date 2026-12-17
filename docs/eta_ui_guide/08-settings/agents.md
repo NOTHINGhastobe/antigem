@@ -8,7 +8,7 @@
 
 Use `agents/AgentsSetupUi.kt`, `AntigravitySettingsMenu` and the current enabled-agent predicates. **Manage agents** shows the enabled selection and opens the existing chooser. Follow it with one row per enabled agent, then **Shared across agents**. Avoid account probes, provider catalogs and token calculations on the Settings root. For a disabled or unsupported choice give the actual reason at the chooser, including the existing DeepSeek Harness architecture and chroot constraints. Preserve the pending selection, Apply and restart confirmation, local server stop and applying state.
 
-A configured agent row opens the same layout regardless of vendor. Show its logo, name, current location and one useful status such as “Sign in required” or “Ready with a custom provider”. Separate account sign-in from API readiness. The first incomplete prerequisite gets one clear action. A working account never sees a permanent setup checklist. Use common headings **Setup**, **How it answers**, **Tools** and **Advanced** only when supported. Preserve the selected project and show it near every scoped editor. Identify the agent in the compact title or first group when titles like “Permissions” repeat.
+Give each agent a separate card for its logo, name, current location and cached status. Below it, group account, provider and behavior settings together. Start the second group at MCP Servers. Leave a 12 dp gap between groups without headings. Keep the three on-device links together. Move a missing prerequisite to the first position without duplicating it. Separate account sign-in from API readiness. Preserve the selected project and show it near every scoped editor. Identify the agent in the compact title or first group when titles like “Permissions” repeat.
 
 ### Shared across agents
 
@@ -37,7 +37,8 @@ Use `ANTIGRAVITY` and keep these current IDs as launch targets. Split the stacke
 | `AGY_CLOUD` | **Cloud agents** switch and availability. **Projects** with list, create, rename, repository picker, refresh, private-repository constraints, delete consequence and New chat here. **Connections** lists GitHub/Drive status, browser handoff, expired connection, reconnect and disconnect. Keep this account separate from Connections → GitHub. |
 | `AGY_VOICE` | **Voice calls** shows quick settings tile, home shortcut fallback and floating call window permission. Differentiate Antigravity calls from Jarvis. |
 | `COMMANDS` | **Review & execution** for artifact review and security presets. Custom controls expose terminal execution, outside-workspace files, sandbox and file review. **Permission rules** lists filters, allow/ask/deny and add/edit where supported for command, MCP and read/write targets. **Projects** shows inheritance or override per project. **Approval duration** covers current scope choices. Preserve live daemon sync, refresh, unavailable, retry and deletion. |
-| `MCP` and `SKILLS_PLUGINS` | Follow [8.9](#89--extensions-and-agent-tools). Keep installed status, project scope, global scope, catalog and preset entry points. |
+| `MCP` and `AGY_MCP_CATALOG` | **MCP Servers** shows built-in presets and configured servers. **Cascade MCP Catalog** is a sibling for custom servers, installed app plugins and marketplace packages. Expose both through Agent tools as well. |
+| `SKILLS_PLUGINS` and `AGY_PLUGINS` | Follow [8.9](#89--extensions-and-agent-tools). Keep installed status, project scope, global scope and the Google plugin store. |
 
 ### Claude Code
 
@@ -90,8 +91,10 @@ The home destination **Extensions** is a directory with three clear routes. **Cu
 
 ### MCP servers
 
+Keep Quick presets visible on arrival for all five supported agents. Use a compact grid with two columns on a typical phone, one on narrow windows or with large type, and more where space allows. Give each preset an outline symbol, name and short hint or checked Added state. The server count jumps to configured servers. Put setup links after the list.
+
 1. **Configured** — current agent and project, refresh/test where supported, connection state, enabled state, transport and known tool count. Loading, signed out, unavailable, no servers and disabled are different states. Open details for discovered tools and errors. Keep edit and confirmed removal on the item.
-2. **Add** — presets grouped by purpose, a custom server and catalog where available. Preserve supported built-in integrations, app plugin picker, REA, Jarvis, device and browser tools. If a prerequisite is missing, go to its real setup flow and return to this draft. Preserve existing device-ID and remote warnings.
+2. **Add** — preserve supported built-in integrations, app plugin picker, REA, Jarvis, device and browser tools. Antigravity places custom server creation, app plugin selection and marketplace installs in Cascade MCP Catalog. Other agents keep their own custom server and app plugin presets. If a prerequisite is missing, go to its real setup flow and return to this draft. Preserve existing device-ID and remote warnings.
 3. **Editor** — select supported local command or remote transport. Show only relevant command, arguments, working folder, environment, URL, headers, name and scope. Keep agent-specific fields and storage. Antigravity keeps raw JSON, formatting/validation, catalog and README preview. Claude retains its own scope choices. Keep distinct constraints and apply/restart behavior for Codex, OpenCode and DSH.
 4. **Finish** — distinguish saved, starting, enabled for next chat, pending restart, failed and connected. A probe or refresh must never overwrite unsaved changes. Return to the exact server after refresh. Existing dynamic Antigravity server results land on that server.
 

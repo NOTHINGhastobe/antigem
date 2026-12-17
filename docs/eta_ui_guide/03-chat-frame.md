@@ -44,9 +44,9 @@ The diagram shows the default hierarchy. The project chevron only appears when i
 | Slot | Dimensions and behavior |
 | --- | --- |
 | Frame | Safe top inset, then a 60 dp row. Horizontal padding 12 dp plus applicable side cutouts. Progressive band from [Phase 2](02-glass-and-interactions.md). |
-| Start | 44 dp glass circle, 28 dp three-line Menu icon per user preference. Use Back in a nested conversation. |
+| Start | 40 dp glass circle, 24 dp three-line Menu icon and 48 dp touch slot. Use Back in a nested conversation. |
 | Center | 8 dp side clearance. Title 15.5/19 sp SemiBold, then 1 dp gap and project row 11.5/14 sp. |
-| End | 44 dp circle with 28 dp More symbol. Use Eta’s New Message symbol wherever New chat appears. |
+| End | Keep More last. Show at most one shortcut immediately before it. Use 40 dp circles and 48 dp touch slots with 24 dp icons, except the 22 dp New chat icon. |
 
 1. Measure both action groups. Reserve the larger width on both sides so the title stays centered in the pane. Use one line per label and end ellipsis. Collapse surplus shortcuts into More before reducing the text area. Let the header grow for large fonts. Keep visual sizes and accessible hit areas separate.
 2. Reuse `displayedChatTitle` and its transition from draft to real title. Preserve long-press **Add to home screen** under its existing eligibility rules. Keep the title readable and stable while tokens stream.
@@ -56,12 +56,12 @@ The diagram shows the default hierarchy. The project chevron only appears when i
 
 ## 3. Match Eta navigation and New chat
 
-Eta’s phone header puts **New chat first in More**. Its sidebar has a direct New Message button. Reproduce both. AntiGem also supports user-pinned header actions.
+AntiGem defaults to New chat beside More. The sidebar also has a direct New chat button. Both use the outlined AddComment symbol.
 
 1. Start opens history and dismisses the first-setup tip. A nonempty conversation back stack takes priority and shows Back. Preserve existing task and drawer back handling.
-2. Open More with an anchored transform. Use New Message for the first row and route it to the same callback as the sidebar. Clear the conversation back stack and start a fresh draft once. Do not delete the previous draft, interrupt the running agent or carry its attachments into an unrelated conversation.
+2. Open More with an anchored transform. Include New chat there only when it is absent from the header. Route it to the same callback as the sidebar. Clear the conversation back stack and start a fresh draft once. Do not delete the previous draft, interrupt the running agent or carry its attachments into an unrelated conversation.
 3. Keep New chat available even with an empty feed. Separate global actions from [chat-specific actions](../../app/src/main/java/ai/antigem/ui/drawer/ChatHistoryDrawer.kt), which require an eligible conversation. Preserve rename, share, export, pin, handoff and delete eligibility and confirmation dialogs.
-4. Distinguish the absence of a saved shortcut list from a user’s explicit `newchat` selection in [AuthPreferences](../../app/src/main/java/ai/antigem/data/preferences/AuthPreferences.kt). Use Eta’s layout by default. Honor explicitly pinned New chat as a direct glass button. Preserve the order and enabled conditions of IDE, terminal, browser, notes, files, run and More. Reuse the existing destination checks and running indicator. Avoid duplicate overflow buttons.
+4. In [AuthPreferences](../../app/src/main/java/ai/antigem/data/preferences/AuthPreferences.kt), default absent and legacy More-only lists to New chat. Retain other saved orders and explicit empty lists. Show the first eligible shortcut directly when space allows and put the rest in More, preserving order. Keep the running indicator and destination checks. An otherwise empty menu opens the Header shortcuts settings through a single link.
 5. Retain minimize and open-full-screen in floating chat, telemetry where enabled, the artifacts drawer and Teams navigation. During expanded editing hide the header, keep the feed state alive and restore its position on collapse.
 
 ## 4. Cover the other states

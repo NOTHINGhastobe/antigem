@@ -13,7 +13,7 @@ import androidx.compose.material.icons.outlined.*
 import ai.antigem.ui.components.NewChatIcon
 import top.yukonga.miuix.kmp.icon.symbol.More
 
-/** Picks which shortcut icons the chat's top bar shows (none is fine) and their order, like the floating switcher. */
+/** The preview includes the fixed More button as well as the configurable shortcuts. */
 @Composable
 internal fun headerShortcutIcon(itemId: String) = when (itemId) {
     "newchat" -> NewChatIcon
@@ -47,9 +47,9 @@ internal fun shortcutLabel(itemId: String) = when (itemId) {
 
 @Composable
 internal fun ChatHeaderIconsCard(items: List<String>, onSetItems: (List<String>) -> Unit) {
-    val all = listOf("newchat", "ide", "terminal", "browser", "notes", "files", "run", "more")
+    val all = listOf("newchat", "ide", "terminal", "browser", "notes", "files", "run")
     Column(Modifier.searchableSetting(SettingsSection.CHAT_HEADER, L.settings.dialog.chatHeaderIcons,
-        hint = L.settings.dialog.shortcutButtonsInTheChatsTop, keywords = "top bar toolbar buttons shortcuts")) {
+        hint = L.settings.dialog.shortcutButtonsInTheChatsTop, keywords = "top bar toolbar buttons shortcuts more chat menu overflow")) {
         ai.antigem.ui.settings.components.SettingsGroupLabel(L.settings.dialog.chatHeaderIcons)
         OrderGroups(items.filter { it in all }, all, false, onSetItems) { itemId ->
                 val target = when (itemId) {
@@ -60,7 +60,6 @@ internal fun ChatHeaderIconsCard(items: List<String>, onSetItems: (List<String>)
                     "notes" -> Modifier.searchableSetting(SettingsSection.CHAT_HEADER, L.common.notesToDos)
                     "files" -> Modifier.searchableSetting(SettingsSection.CHAT_HEADER, L.settings.dialog.filesFileExplorer)
                     "run" -> Modifier.searchableSetting(SettingsSection.CHAT_HEADER, L.settings.dialog.runBuildRunCommands)
-                    "more" -> Modifier.searchableSetting(SettingsSection.CHAT_HEADER, L.settings.dialog.chatMenuHeaderItem)
                     else -> Modifier
                 }
             OrderItem(shortcutLabel(itemId), headerShortcutIcon(itemId), target)

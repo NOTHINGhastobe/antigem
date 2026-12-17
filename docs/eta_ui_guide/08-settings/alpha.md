@@ -143,7 +143,7 @@ Every editing page below gets an example. Start `CHAT_NAVIGATION` with the links
 
 ### Layout
 
-**Header shortcuts · CHAT_HEADER.** Keep the old route and all eight actions. In `ChatHeaderIconsCard.kt` replace the little outlined checkbox boxes and paired arrow buttons with the same reorder rows as Pages & order. One card for shown items, one for available items. Enable, hide and reorder via touch, keyboard and accessible actions. Keep the live saved order independent of which items happen to fit.
+**Header shortcuts · CHAT_HEADER.** More is fixed at the end and excluded from the reorder list. New chat is the default shortcut. Only the first eligible shortcut can sit beside More. Put the remaining enabled actions in More in order, with New chat always available there when absent from the header. Retain the shown and available cards, touch, keyboard and accessible reordering. Keep the saved order independent of screen width.
 
 The preview contains a menu glyph, title, project and agent context, and only the shortcuts that fit. Extract the pure sizing and overflow decision from [ChatHeader.kt](../../../app/src/main/java/ai/antigem/ui/chat/ChatHeader.kt) and the eligibility rules in `ChatScreen.kt`. Compute at the actual target window width and scale the miniature to fit. Respect Notes/Files availability, floating Run restrictions, compact and TalkBack layouts, explicit New chat, More and overflow. Show overflowed names as a read-only legend when needed. No real project menu or running task.
 

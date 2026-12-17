@@ -1290,7 +1290,6 @@ internal fun ChatHeaderActionsMenu(
         Column(Modifier.fillMaxWidth().heightIn(min = minimum)) {
             globalActions()
             if (conv != null) {
-                ChatMenuDivider()
                 val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
                 val isPinned = topLevel && conv.id in pinnedIds
                 val groups = chatActionGroups(

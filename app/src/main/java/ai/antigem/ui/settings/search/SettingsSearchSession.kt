@@ -58,6 +58,7 @@ private data class IndexInputs(
     val access: SettingsAvailability,
     val servers: List<String>,
     val chroot: Boolean,
+    val termux: Boolean,
     val packs: List<ai.antigem.ui.components.pet.pack.PackInfo>
 )
 
@@ -76,6 +77,7 @@ internal fun rememberSettingsIndex(
     // but re-evaluate runtime and entity availability before exposing it again.
     var cache by remember { mutableStateOf<Pair<IndexInputs, SettingsSearchIndex>?>(null) }
     if (!requested) return IndexLoad()
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val language = LanguageManager.currentId
     val version = LanguageManager.version
     val languages = LanguageManager.languages
@@ -88,11 +90,18 @@ internal fun rememberSettingsIndex(
             val input = withContext(Dispatchers.IO) {
                 val installed = languages.ifEmpty { LanguageManager.refreshList() }
                 val chroot = !access.remote && ai.antigem.data.local.chroot.ChrootManager.isActiveNow()
-                IndexInputs(language, version, installed, access, servers, chroot, packs)
+                IndexInputs(language, version, installed, access, servers, chroot,
+                    ai.antigem.data.local.LocalEnvironmentManager.isTermuxInstalled(app), packs)
             }
             val index = cache?.takeIf { it.first == input }?.second ?: withContext(Dispatchers.Default) {
                 val data = SettingsSearchData.dynamic(servers, input.languages, input.packs)
-                SettingsSearchData.build(access::allows, data, input.chroot, access.pcActive)
+                SettingsSearchData.build({ section ->
+                    access.allows(section) && when (section) {
+                        SettingsSection.APP_RESET -> input.termux
+                        SettingsSection.BACKUPS -> input.termux || input.chroot
+                        else -> true
+                    }
+                }, data, input.chroot, access.pcActive)
             }
             cache = input to index
             result = IndexLoad(index)

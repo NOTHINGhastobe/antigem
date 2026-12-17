@@ -1,9 +1,12 @@
 package ai.antigem.ui.settings
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.data.remote.McpDeviceId
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
-import ai.antigem.ui.components.toggleRowSemantics
+import ai.antigem.domain.model.McpServerState
+import ai.antigem.domain.model.McpServerSpec
 import ai.antigem.ui.settings.agents.AgentCard
 import ai.antigem.ui.settings.agents.AgentColumn
 import ai.antigem.ui.settings.components.*
@@ -15,20 +18,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private data class McpPreset(
     val tag: Modifier,
     val name: String,
     val subtitle: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val spec: ai.antigem.domain.model.McpServerSpec?,
+    val spec: McpServerSpec?,
     /** Opens its own flow instead of the server editor (REA's tool group picker). */
     val onClick: (() -> Unit)? = null,
     val added: Boolean = false
@@ -36,7 +39,7 @@ private data class McpPreset(
 
 @Composable
 internal fun AntigravityMcp(
-    mcpServers: List<ai.antigem.domain.model.McpServerState>,
+    mcpServers: List<McpServerState>,
     isLoading: Boolean,
     isRefreshing: Boolean = false,
     refreshingServerName: String? = null,
@@ -46,13 +49,8 @@ internal fun AntigravityMcp(
     onRefreshAll: () -> Unit,
     onRefreshServer: (String) -> Unit,
     onToggleServer: (String, Boolean) -> Unit,
-    onSaveServer: (ai.antigem.domain.model.McpServerSpec, String?) -> Unit,
+    onSaveServer: (McpServerSpec, String?) -> Unit,
     onDeleteServer: (String) -> Unit,
-    availableCascadePlugins: List<ai.antigem.data.remote.dto.AvailableCascadePluginDto> = emptyList(),
-    isCascadePluginsLoading: Boolean = false,
-    installingCascadePluginId: String? = null,
-    onSearchCascadePlugins: (String) -> Unit = {},
-    onInstallCascadePlugin: (ai.antigem.data.remote.dto.AvailableCascadePluginDto) -> Unit = {},
     onOpenRea: () -> Unit = {},
     onOpenReaGroups: () -> Unit = {}
 ) {
@@ -60,11 +58,10 @@ internal fun AntigravityMcp(
     val wantedServer = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.id
     ai.antigem.ui.settings.search.missingSearchItem(!isLoading && wantedServer?.startsWith("mcp:") == true &&
         mcpServers.none { "mcp:${it.name}" == wantedServer })
-    var chooseWebViewExtension by rememberSaveable { mutableStateOf(false) }
     var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
-    var showCascadeCatalogDialog by remember { mutableStateOf(false) }
-    var serverToEdit by remember { mutableStateOf<ai.antigem.domain.model.McpServerSpec?>(null) }
+    var serverToEdit by remember { mutableStateOf<McpServerSpec?>(null) }
     var serverToDelete by remember { mutableStateOf<String?>(null) }
+    val serverList = remember { BringIntoViewRequester() }
     val deviceId = currentMcpDeviceId()
     if (LocalSettingsReady.current) LaunchedEffect(Unit) {
         if (mcpServers.isEmpty() && !isLoading && !isRefreshing) onRefreshAll()
@@ -73,114 +70,21 @@ internal fun AntigravityMcp(
         AgentCard {
             ToolTarget(AgentKind.AGY)
             Text(L.settings.dialog.globalConfigGeminiConfigMcpConfig, style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(L.claude.settings.configuredServersCount(mcpServers.size), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onRefreshAll, enabled = !isLoading && !isRefreshing,
-                    modifier = Modifier.searchableSetting(SettingsSection.MCP, L.settings.dialog.testRefresh,
-                        keywords = "reload reconnect servers tools")) { Text(L.settings.dialog.testRefresh) }
-            }
             if (isLoading || isRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val notice = errorMessage ?: statusMessage
-            if (!notice.isNullOrBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(notice, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = if (errorMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                TextButton(onClick = onClearStatus) { Text(L.common.dismiss) }
-            }
-            if (mcpServers.isEmpty() && !isLoading && !isRefreshing && errorMessage == null)
-                Text(L.settings.dialog.noMcpServersConfigured)
-            TextButton(onClick = { serverToEdit = null; showDialog = true },
-                modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.MCP, L.settings.dialog.addServer,
-                    keywords = "custom stdio command cwd environment remote SSE headers JSON")) { Text(L.settings.dialog.addServer) }
-        }
-        mcpServers.forEach { server ->
-            key(server.name) {
-                val spec = server.spec
-                val stale = McpDeviceId.needsUpdate(spec?.serverUrl, spec?.headers.orEmpty(), deviceId)
-                val failed = !server.error.isNullOrBlank() || server.status.contains("ERROR", true) || stale
-                val testing = isRefreshing && refreshingServerName == server.name
-                val status = when {
-                    !server.isEnabled -> L.common.disabled
-                    testing -> L.settings.dialog.testing
-                    failed -> L.common.failed
-                    server.status.contains("RUNNING", true) || server.status.endsWith("_OK") || server.tools.isNotEmpty() -> L.common.ready
-                    server.status.contains("START", true) -> L.common.connecting
-                    else -> server.status.removePrefix("MCP_SERVER_STATUS_")
-                }
-                var expanded by rememberSaveable { mutableStateOf(wantedServer == "mcp:${server.name}") }
-                Box(Modifier.searchTarget(SettingsSection.MCP, server.name, "mcp:${server.name}")) {
-                    AgentCard {
-                        Row(Modifier.fillMaxWidth().toggleRowSemantics(server.isEnabled,
-                            { onToggleServer(server.name, it) }, enabled = !isLoading), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(server.name, style = MaterialTheme.typography.titleMedium)
-                                Text(listOfNotNull(status, spec?.let { if (it.serverUrl.isBlank()) L.settings.dialog.stdio else L.settings.dialog.sse })
-                                    .joinToString(" · "), color = if (failed && server.isEnabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(L.settings.dialog.discoveredTools(server.tools.size), style = MaterialTheme.typography.bodySmall)
-                            }
-                            Switch(checked = server.isEnabled, enabled = !isLoading, onCheckedChange = null)
-                        }
-                        if (stale) McpDeviceIdWarning()
-                        TextButton({ expanded = !expanded }) { Text(if (expanded) L.common.hide else L.common.details) }
-                        if (expanded) {
-                            spec?.let {
-                                Text(it.serverUrl.ifBlank { (listOf(it.command) + it.args).joinToString(" ") }, fontFamily = FontFamily.Monospace)
-                                if (it.cwd.isNotBlank()) Text(L.settings.dialog.cwdCwd(it.cwd))
-                                if (it.headers.isNotEmpty()) Text(L.settings.dialog.headersValue(it.headers.keys.joinToString(", ")))
-                            }
-                            server.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            server.tools.forEach { tool ->
-                                SettingsRule(0.dp)
-                                Text(tool.name, fontFamily = FontFamily.Monospace)
-                                if (tool.description.isNotBlank()) Text(tool.description, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth()) {
-                            TextButton({ onRefreshServer(server.name) }, enabled = !isRefreshing && !isLoading, modifier = Modifier.weight(1f)) {
-                                Text(if (testing) L.settings.dialog.testing else L.common.refresh)
-                            }
-                            TextButton({
-                                serverToEdit = spec ?: ai.antigem.domain.model.McpServerSpec(serverName = server.name)
-                                showDialog = true
-                            }, Modifier.weight(1f)) { Text(L.common.edit) }
-                            IconButton({ serverToDelete = server.name }, enabled = !isLoading) {
-                                Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        AgentCard {
-            TextButton(onClick = { showCascadeCatalogDialog = true }, modifier = Modifier.fillMaxWidth().searchableSetting(
-                SettingsSection.MCP, L.settings.dialog.browseMcpCatalogMarketplace1Click, keywords = "store install servers"
-            )) { Text(L.settings.dialog.browseMcpCatalogMarketplace1Click) }
+            McpNotice(errorMessage, statusMessage, onClearStatus)
             val deviceHeaders = mapOf(McpDeviceId.HEADER to deviceId)
-            val extensionManager = remember { ai.antigem.ui.browser.BrowserExtensionManager.instance }
-            if (chooseWebViewExtension) WebViewExtensionMcpPicker(onDismiss = { chooseWebViewExtension = false }) { extension ->
-                serverToEdit = ai.antigem.domain.model.McpServerSpec(
-                    serverName = extensionManager.mcpServerName(extension.id),
-                    serverUrl = extensionManager.mcpUrl(extension.id),
-                    headers = deviceHeaders
-                )
-                chooseWebViewExtension = false
-                showDialog = true
-            }
             val bridge = ai.antigem.data.remote.AndroidLocalBridgeServer
             val local = "http://127.0.0.1:${bridge.DEFAULT_PORT}"
             fun localSpec(name: String, path: String) =
-                ai.antigem.domain.model.McpServerSpec(serverName = name, serverUrl = "$local$path", headers = deviceHeaders)
+                McpServerSpec(serverName = name, serverUrl = "$local$path", headers = deviceHeaders)
             // Already added (the plugin developer also under its old name): edit that one instead of adding a duplicate
-            fun existing(spec: ai.antigem.domain.model.McpServerSpec) = mcpServers.firstOrNull {
+            fun existing(spec: McpServerSpec) = mcpServers.firstOrNull {
                 it.name == spec.serverName || (bridge.isDeveloperMcpName(spec.serverName) && bridge.isDeveloperMcpName(it.name))
             }
             // the Network Interceptor preset only while it is on (Settings → Network Interceptor)
             val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
             ai.antigem.ui.settings.search.searchDependency(!netcapOn, "settings.dialog.quickPresetsTemplates", L.settings.dialog.quickPresetsTemplates) { it == "netcap.preset.title" }
             val presets = listOfNotNull(
-                // No spec: opens the picker for an installed plugin's own MCP
-                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.customPluginMcp),
-                    L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, null),
                 McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.pluginDeveloper),
                     L.common.pluginDeveloper, L.settings.dialog.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode,
                     localSpec(bridge.DEVELOPER_MCP_NAME, "/extension_developer")),
@@ -209,26 +113,57 @@ internal fun AntigravityMcp(
                     L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, localSpec(bridge.PET_MCP_NAME, "/pet")),
                 McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.stitch),
                     L.common.stitch, L.settings.dialog.googleStitchUiDesignApiKey, Icons.Outlined.Palette,
-                    ai.antigem.domain.model.McpServerSpec(serverName = "stitch", serverUrl = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to ""))),
+                    McpServerSpec(serverName = "stitch", serverUrl = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to ""))),
                 // REA runs in the terminal's proot-distro Ubuntu; the tile picks its tool groups
                 McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.settings.extensions.rea),
                     L.settings.extensions.rea, L.settings.dialog.reverseEngineeringApkNative, Icons.Outlined.BugReport, null,
                     onClick = { showReaDialog = true },
                     added = mcpServers.any { it.spec?.serverUrl.isNullOrBlank() && ai.antigem.data.rea.ReaManager.isReaCommand(it.spec?.command) })
             ).filterNotNull()
-            McpPresets(presets, { it.icon }, L.settings.dialog.quickPresetsTemplates,
+            McpPresets(presets, mcpServers.size, serverList, L.settings.dialog.quickPresetsTemplates,
                 Modifier.searchableSetting(SettingsSection.MCP, L.settings.dialog.quickPresetsTemplates,
                     keywords = "browser terminal notes stitch built-in")) { p ->
                 val found = p.spec?.let { existing(it) }
-                McpPresetRow(p.tag, p.name, p.subtitle, p.icon, added = found != null || p.added) {
+                McpPresetCell(p.tag, p.name, p.subtitle, p.icon, added = found != null || p.added,
+                    addedLabel = if (found != null) L.settings.dialog.addedTapToEdit else L.common.added,
+                    enabled = !isLoading) {
                     when {
                         p.onClick != null -> p.onClick.invoke()
-                        p.spec == null -> chooseWebViewExtension = true
                         else -> { serverToEdit = found?.spec ?: p.spec; showDialog = true }
                     }
                 }
             }
         }
+        AgentCard {
+            Row(Modifier.fillMaxWidth().bringIntoViewRequester(serverList), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.claude.settings.configuredServersCount(mcpServers.size),
+                        fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+                    if (mcpServers.isNotEmpty()) Text(L.settings.dialog.totaltoolsToolsAvailable(mcpServers.sumOf { it.tools.size }),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onRefreshAll, enabled = !isLoading && !isRefreshing,
+                    modifier = Modifier.searchableSetting(SettingsSection.MCP, L.settings.dialog.testRefresh,
+                        keywords = "reload reconnect servers tools")) { Text(L.settings.dialog.testRefresh) }
+            }
+            if (mcpServers.isEmpty() && !isLoading && !isRefreshing && errorMessage == null)
+                Text(L.settings.dialog.noMcpServersConfigured, style = MaterialTheme.typography.bodySmall)
+            mcpServers.forEach { server ->
+                key(server.name) {
+                    HorizontalDivider(thickness = .5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .2f))
+                    AntigravityServer(
+                        server, deviceId, isLoading, isRefreshing, refreshingServerName == server.name,
+                        onToggleServer, onRefreshServer,
+                        edit = {
+                            serverToEdit = server.spec ?: McpServerSpec(serverName = server.name)
+                            showDialog = true
+                        },
+                        remove = { serverToDelete = server.name }
+                    )
+                }
+            }
+        }
+        McpSetupLinks()
     }
     if (!LocalSettingsPresented.current) return
     // Delete confirmation dialog
@@ -271,7 +206,7 @@ internal fun AntigravityMcp(
             canReplace = true,
             onDismiss = { showReaDialog = false },
             onSave = { name, env ->
-                val base = reaServers[name] ?: ai.antigem.domain.model.McpServerSpec(serverName = name)
+                val base = reaServers[name] ?: McpServerSpec(serverName = name)
                 onSaveServer(base.copy(serverName = name, command = ai.antigem.data.rea.ReaManager.LAUNCHER, args = emptyList(), env = env), null)
                 showReaDialog = false
             },
@@ -295,18 +230,73 @@ internal fun AntigravityMcp(
             }
         )
     }
+}
 
-    // Cascade Marketplace Dialog
-    if (showCascadeCatalogDialog) {
-        CascadeMcpCatalogDialog(
-            availablePlugins = availableCascadePlugins,
-            isLoading = isCascadePluginsLoading,
-            installingPluginId = installingCascadePluginId,
-            existingServers = mcpServers,
-            onSearch = onSearchCascadePlugins,
-            onInstallPlugin = onInstallCascadePlugin,
-            onDismiss = { showCascadeCatalogDialog = false }
-        )
+@Composable
+internal fun McpNotice(error: String?, status: String?, dismiss: () -> Unit) {
+    val notice = error ?: status
+    if (notice.isNullOrBlank()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(notice, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        TextButton(onClick = dismiss) { Text(L.common.dismiss) }
     }
 }
 
+@Composable
+private fun AntigravityServer(
+    server: McpServerState, deviceId: String, loading: Boolean, refreshing: Boolean, selected: Boolean,
+    toggle: (String, Boolean) -> Unit, refresh: (String) -> Unit, edit: () -> Unit, remove: () -> Unit
+) {
+    val spec = server.spec
+    val stale = McpDeviceId.needsUpdate(spec?.serverUrl, spec?.headers.orEmpty(), deviceId)
+    val failed = !server.error.isNullOrBlank() || server.status.contains("ERROR", true) ||
+        server.status.contains("FAIL", true) || stale
+    val testing = refreshing && selected
+    val scheme = MaterialTheme.colorScheme
+    val (status, color) = when {
+        !server.isEnabled -> L.common.disabled to scheme.onSurfaceVariant
+        testing -> L.settings.dialog.testing to scheme.primary
+        failed -> L.common.failed to scheme.error
+        server.status.endsWith("_STOPPED") -> L.common.stopped to scheme.onSurfaceVariant
+        server.status.endsWith("_UNKNOWN") && server.tools.isEmpty() -> L.claude.settings.unknown to scheme.onSurfaceVariant
+        server.status.contains("RUNNING", true) || server.status.endsWith("_OK") || server.tools.isNotEmpty() ->
+            L.common.ready to scheme.primary
+        server.status.contains("START", true) -> L.common.connecting to scheme.tertiary
+        else -> server.status.removePrefix("MCP_SERVER_STATUS_") to scheme.onSurfaceVariant
+    }
+    val local = spec != null && spec.serverUrl.isBlank()
+    val address = spec?.let { it.serverUrl.ifBlank { (listOf(it.command) + it.args).joinToString(" ").trim() } }
+    Column(Modifier.searchTarget(SettingsSection.MCP, server.name, "mcp:${server.name}")) {
+        ConfiguredServer(
+            server.name, local, server.isEnabled, "$status · ${L.settings.dialog.discoveredTools(server.tools.size)}",
+            color, address, server.error, changing = false, enabled = !loading,
+            toggle = { toggle(server.name, it) },
+            transport = spec?.let { if (local) L.settings.dialog.stdio else L.settings.dialog.sse },
+            extraDetails = {
+                if (spec != null) {
+                    if (spec.cwd.isNotBlank()) Text(L.settings.dialog.cwdCwd(spec.cwd), style = MaterialTheme.typography.bodySmall)
+                    if (spec.headers.isNotEmpty()) Text(L.settings.dialog.headersValue(spec.headers.keys.joinToString(", ")),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                server.tools.forEach { tool ->
+                    Text(tool.name, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold)
+                    if (tool.description.isNotBlank()) Text(tool.description, style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant)
+                }
+            }
+        ) {
+            IconButton({ refresh(server.name) }, enabled = !refreshing && !loading) {
+                if (testing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Outlined.Refresh, L.common.refresh)
+            }
+            TextButton(edit, enabled = !loading) { Text(L.common.edit) }
+            IconButton(remove, enabled = !loading) {
+                Icon(Icons.Outlined.Delete, L.common.remove, tint = scheme.error)
+            }
+        }
+        if (stale) McpDeviceIdWarning()
+    }
+}

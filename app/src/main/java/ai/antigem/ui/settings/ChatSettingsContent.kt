@@ -88,11 +88,14 @@ internal fun ChatSettingsContent(
         val plugins = { nav.open(WEBVIEW_EXTENSIONS) }
         SettingsDestination(route, access.remote, reaPresetVisit == visit.id, agentStatuses, nav::openPrerequisite) { destination, chroot ->
             when (destination) {
-                TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
+                TERMUX_ONLY -> if (section == BACKUPS && access.allows(UBUNTU_BACKUP)) {
+                    UbuntuBackupLink { nav.open(UBUNTU_BACKUP) }
+                } else ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
                     section.title, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
                 ) { nav.open(SERVERS) }
                 MAIN -> SettingsHome(access, nav::open)
-                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, AGENT_TOOLS, DATA_RECOVERY, ABOUT_HELP,
+                DATA_RECOVERY -> DataRecovery(access, nav::open)
+                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, AGENT_TOOLS,
                 CHAT_NAVIGATION, HOME_SCREEN, FLOATING_PILLS ->
                     ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open) {
                         if (section == CONNECTIONS) ai.antigem.ui.settings.connections.RuntimeSummary(vm.isBridgeOnline.homeValue(), vm.isServerOnline.homeValue())
@@ -158,7 +161,7 @@ internal fun ChatSettingsContent(
                 )
                 CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(onTerminal = onOpenTerminal)
                 WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES, PLUGIN_AUTHORS, SLASH_COMMANDS,
-                MCP, SKILLS_PLUGINS, AGY_PLUGINS -> ExtensionDestination(vm, nav, section)
+                MCP, AGY_MCP_CATALOG, SKILLS_PLUGINS, AGY_PLUGINS -> ExtensionDestination(vm, nav, section)
                 PROJECT_CHECKPOINTS -> ai.antigem.ui.checkpoint.ProjectCheckpointsScreen()
                 TERMINAL, TERMINAL_TEXT, TERMINAL_SESSIONS, TERMINAL_KEYBOARD, TERMINAL_KEYS,
                 TERMINAL_CONNECTION, TERMINAL_GESTURES -> TerminalPage(
@@ -169,24 +172,19 @@ internal fun ChatSettingsContent(
                 TERMUX_SUPPORT -> TermuxSupport(nav::open)
                 TERMUX_API -> TermuxApiPage(nav::open)
                 X11_DESKTOP -> X11DesktopPage(nav::open)
-                BACKUPS -> BackupsSubScreen(
-                    isServerOnline = vm.isServerOnline.homeValue() == true,
-                    isBridgeOnline = vm.isBridgeOnline.homeValue() == true,
-                    cardBg = bg,
-                    cardBorder = border,
-                    onStopServer = { LocalServerManager.stopServer() }
-                )
-                DATA_PROTECTION -> DataProtectionSubScreen(cardBg = bg, cardBorder = border)
+                BACKUPS -> when {
+                    access.allows(BACKUPS) && ai.antigem.data.local.LocalEnvironmentManager.isTermuxInstalled(context) -> BackupsSubScreen({ nav.open(SERVERS) }) { LocalServerManager.stopServer() }
+                    access.localInstalled == null && !access.remote && !access.pcActive -> LegacySettingsBody { androidx.compose.material3.Text(L.common.loading) }
+                    else -> BackupUnavailable { nav.open(SERVERS) }
+                }
+                DATA_PROTECTION -> DataProtectionSubScreen()
                 DIAGNOSTICS -> DiagnosticsSubScreen(
                     isFloatingDiagnosticsEnabled = vm.isFloatingDiagnosticsEnabled.homeValue(),
                     onToggleFloatingDiagnostics = vm::setFloatingDiagnosticsEnabled,
                     isNetworkInspectorEnabled = vm.isNetworkInspectorEnabled.homeValue(),
-                    onToggleNetworkInspector = vm::setNetworkInspectorEnabled,
                     isFloatingNetworkInspectorEnabled = vm.isFloatingNetworkInspectorEnabled.homeValue(),
                     onToggleFloatingNetworkInspector = vm::setFloatingNetworkInspectorEnabled,
-                    onOpenNetworkInspector = onOpenNetworkInspector,
-                    cardBg = bg,
-                    cardBorder = border
+                    onOpenNetworkInspector = onOpenNetworkInspector
                 )
                 AGENT_SELECTION, GLOBAL_CONTEXT, AGENT_MEMORY, MEMORY_LIST, AGENT_HISTORY,
                 EGM, EGM_SETUP, EGM_REVIEW, EGM_REPORTS, EGM_INSTRUCTIONS,
@@ -234,20 +232,19 @@ internal fun ChatSettingsContent(
                     editing = (route as? SettingsRoute.ReaGroup)?.id,
                     onOpenGroup = { nav.open(SettingsRoute.ReaGroup(it)) },
                     onMissingGroup = { if (nav.visit.id == visit.id) nav.back() })
-                ABOUT -> AboutSubScreen(bg, border) { nav.open(CHANGELOG) }
-                CHANGELOG -> ChangelogScreen(bg, border)
-                UPDATES -> UpdateSettingsScreen(bg, border)
+                ABOUT_HELP -> AboutHelp(access.allows(DONATE), nav::open)
+                ABOUT -> AppInformation()
+                CHANGELOG -> ChangelogScreen()
+                UPDATES -> UpdateSettingsScreen()
                 DEVELOPER -> DeveloperOptionsScreen(
-                    cardBg = bg,
-                    cardBorder = border,
                     onNavigate = nav::open,
                     onTurnedOff = { nav.open(MAIN) },
                     onCloseSettings = nav::done
                 )
-                DEV_LOGS -> DeveloperLogScreen(bg, border)
-                DEV_RUNTIME -> DeveloperRuntimeScreen(bg, border)
-                TROUBLESHOOT -> TroubleshootScreen(bg, border, nav::open)
-                DONATE -> ai.antigem.ui.donate.DonatePage(cardBg = bg, cardBorder = border)
+                DEV_LOGS -> DeveloperLogScreen()
+                DEV_RUNTIME -> DeveloperRuntimeScreen()
+                TROUBLESHOOT -> TroubleshootScreen(nav::open)
+                DONATE -> ai.antigem.ui.donate.DonatePage()
             }
         }
     }
@@ -309,7 +306,8 @@ private fun SettingsDestination(
             LOCAL, LOCAL_RUNTIME, LOCAL_MODELS, LOCAL_DEFAULTS, AGY_ACCOUNT, AGY_ACCOUNTS, AGY_PRIVACY,
             AGY_RULES, AGY_PROJECTS, AGY_APPROVAL,
             ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
-            WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES, PLUGIN_AUTHORS, MCP, SKILLS_PLUGINS, AGY_PLUGINS,
+            WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES, PLUGIN_AUTHORS, MCP, AGY_MCP_CATALOG, SKILLS_PLUGINS, AGY_PLUGINS,
+            UPDATES, DONATE, DEVELOPER, DEV_RUNTIME, DEV_LOGS, PROJECT_CHECKPOINTS, CHANGELOG,
             SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
             CLAUDE_PAGE, CODEX_PAGE, DSH_PAGE -> render(target, chroot)
             else -> LegacySettingsBody { render(target, chroot) }

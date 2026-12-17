@@ -1151,7 +1151,7 @@ fun ChatScreen(
     openVoiceTranscript?.let { rec ->
         ai.antigem.ui.voice.AgyVoiceTranscriptSheet(rec) { openVoiceTranscript = null }
     }
-    // Keep explicit open and closed choices for this chat. Absent keys follow active work.
+    // Keep manual choices for this chat. Newly grouped steps start folded, even during a reply.
     // (back from a chat opened from this one, the pills that were open are open again: see ChatViewStash)
     val openStepGroups = remember(currentConv?.id) {
         mutableStateMapOf<String, Boolean>().apply {
@@ -1843,6 +1843,7 @@ fun ChatScreen(
                 onNewChat = newChat,
                 onShortcut = { id ->
                     when (id) {
+                        "headerSettings" -> navigation.settings(SettingsLaunch(SettingsSection.CHAT_HEADER))
                         "ide" -> onNavigateToIde()
                         "browser" -> onNavigateToBrowser()
                         "notes" -> onNavigateToNotes?.invoke()

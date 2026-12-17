@@ -1,10 +1,7 @@
 package ai.antigem.ui.settings
 
-import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -23,162 +20,129 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ai.antigem.data.remote.dto.AvailableCascadePluginDto
-import ai.antigem.domain.model.McpServerState
-import ai.antigem.theme.*
+import ai.antigem.data.remote.McpDeviceId
+import ai.antigem.domain.model.McpServerSpec
+import ai.antigem.ui.chat.ChatViewModel
+import ai.antigem.ui.settings.agents.AgentCard
 import ai.antigem.ui.settings.components.SettingsCardRow
+import ai.antigem.ui.settings.components.SettingsForm
+import ai.antigem.ui.settings.search.searchableSetting
+import androidx.compose.runtime.saveable.rememberSaveable
 import ai.antigem.ui.components.MarkdownContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
 import ai.antigem.i18n.L
-import ai.antigem.ui.components.LocalTalkBackOn
-import ai.antigem.ui.components.a11yMinTouchTarget
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** AGY-only installation paths. The standard MCP page owns presets and configured servers. */
 @Composable
-fun CascadeMcpCatalogDialog(
-    availablePlugins: List<AvailableCascadePluginDto>,
-    isLoading: Boolean,
-    installingPluginId: String?,
-    existingServers: List<McpServerState>,
-    onSearch: (String) -> Unit,
-    onInstallPlugin: (AvailableCascadePluginDto) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedReadmeUrl by remember { mutableStateOf<Pair<String, String>?>(null) } // Pair(Title, URL)
-
-    LaunchedEffect(Unit) {
-        onSearch("")
+internal fun CascadeMcpCatalog(vm: ChatViewModel) {
+    val plugins by vm.availableCascadePlugins.collectAsState()
+    val loading by vm.isCascadePluginsLoading.collectAsState()
+    val installing by vm.installingCascadePluginId.collectAsState()
+    val servers by vm.mcpServers.collectAsState()
+    val saving by vm.isMcpLoading.collectAsState()
+    val error by vm.mcpErrorMessage.collectAsState()
+    val status by vm.mcpStatusMessage.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    var readme by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var choosePlugin by rememberSaveable { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<McpServerSpec?>(null) }
+    val deviceId = currentMcpDeviceId()
+    if (LocalSettingsReady.current) {
+        LaunchedEffect(Unit) {
+            if (servers.isEmpty() && !saving && !vm.isMcpRefreshing.value) vm.loadMcpServers()
+        }
+        LaunchedEffect(query) {
+            if (query.isNotBlank()) kotlinx.coroutines.delay(250)
+            vm.loadAvailableCascadePlugins(query)
+        }
     }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.88f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(20.dp)
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+    val canAdd = !saving && installing == null
+    SettingsForm {
+        part("add", "actions", "settings.dialog.addServer", "common.customPluginMcp") {
+            SettingsCardRow {
+                TextButton(
+                    onClick = { draft = null; editing = true }, enabled = canAdd,
+                    modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.AGY_MCP_CATALOG,
+                        L.settings.dialog.addServer, keywords = "custom mcp stdio command cwd environment remote SSE headers JSON"),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Outlined.Storefront, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-                        Column {
-                            Text(
-                                text = L.settings.cascadeMcpCatalog.cascadeMcpCatalog,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = L.settings.cascadeMcpCatalog.n1ClickModelContextProtocolIntegrations,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = L.common.close)
-                    }
+                    Icon(Icons.Outlined.Add, null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text(L.settings.dialog.addServer, Modifier.weight(1f))
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        onSearch(it)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(L.settings.cascadeMcpCatalog.searchMcpPackagesEGFirebase, fontSize = 13.sp) },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = {
-                                searchQuery = ""
-                                onSearch("")
-                            }) {
-                                Icon(Icons.Default.Clear, contentDescription = L.common.clear, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Plugins List
-                if (isLoading && availablePlugins.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-                            Text(L.settings.cascadeMcpCatalog.loadingAvailableMcpCatalog, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                        }
-                    }
-                } else if (availablePlugins.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(L.settings.cascadeMcpCatalog.noMcpPackagesFoundMatchingSearchquery(searchQuery), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(availablePlugins.distinctBy { it.id.ifBlank { it.title } }, key = { it.id.ifBlank { it.title } }) { plugin ->
-                            val isAlreadyInstalled = existingServers.any {
-                                it.name.equals(plugin.id, ignoreCase = true) ||
-                                it.name.equals(plugin.title, ignoreCase = true)
-                            }
-                            val isInstalling = installingPluginId == plugin.id
-
-                            CascadePluginCard(
-                                plugin = plugin,
-                                isInstalled = isAlreadyInstalled,
-                                isInstalling = isInstalling,
-                                onInstall = { onInstallPlugin(plugin) },
-                                onViewReadme = {
-                                    if (plugin.readme.isNotBlank()) {
-                                        selectedReadmeUrl = plugin.title to plugin.readme
-                                    }
-                                }
-                            )
-                        }
-                    }
+                ai.antigem.ui.settings.components.SettingsRule(56.dp)
+                TextButton(
+                    onClick = { choosePlugin = true }, enabled = canAdd,
+                    modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.AGY_MCP_CATALOG,
+                        L.common.customPluginMcp, hint = L.common.pickAnInstalledPlugin),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(Icons.Outlined.Extension, null, Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Text(L.common.customPluginMcp, Modifier.weight(1f))
                 }
             }
         }
+        part("catalog", "search", "settings.cascadeMcpCatalog.searchMcpPackagesEGFirebase") {
+            AgentCard {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.AGY_MCP_CATALOG,
+                        L.settings.cascadeMcpCatalog.searchMcpPackagesEGFirebase, keywords = "marketplace install plugins"),
+                    placeholder = { Text(L.settings.cascadeMcpCatalog.searchMcpPackagesEGFirebase, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    trailingIcon = if (query.isNotEmpty()) {{
+                        IconButton({ query = "" }) { Icon(Icons.Outlined.Clear, L.common.clear) }
+                    }} else null,
+                    singleLine = true, shape = RoundedCornerShape(12.dp)
+                )
+                if (loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                McpNotice(error, status, vm::clearMcpStatus)
+                if (plugins.isEmpty() && error == null) {
+                    Text(if (loading) L.settings.cascadeMcpCatalog.loadingAvailableMcpCatalog
+                        else L.settings.cascadeMcpCatalog.noMcpPackagesFoundMatchingSearchquery(query),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        plugins.distinctBy { it.id.ifBlank { it.title } }.forEach { plugin ->
+            part("package:${plugin.id.ifBlank { plugin.title }}", "package") {
+                CascadePluginCard(
+                    plugin = plugin,
+                    isInstalled = servers.any { it.name.equals(plugin.id, true) || it.name.equals(plugin.title, true) },
+                    isInstalling = installing == plugin.id,
+                    canInstall = canAdd && !loading,
+                    onInstall = { vm.installCascadeMcpPlugin(plugin) },
+                    onViewReadme = { readme = plugin.title to plugin.readme }
+                )
+            }
+        }
     }
-
-    // Readme viewer dialog
-    selectedReadmeUrl?.let { (title, url) ->
-        ReadmePreviewDialog(
-            title = L.settings.cascadeMcpCatalog.titleDocumentation(title),
-            readmeUrl = url,
-            onDismiss = { selectedReadmeUrl = null }
+    if (!LocalSettingsPresented.current) return
+    if (choosePlugin) WebViewExtensionMcpPicker(onDismiss = { choosePlugin = false }) { plugin ->
+        val manager = ai.antigem.ui.browser.BrowserExtensionManager.instance
+        val name = manager.mcpServerName(plugin.id)
+        draft = servers.firstOrNull { it.name == name }?.spec ?: McpServerSpec(
+            serverName = name, serverUrl = manager.mcpUrl(plugin.id), headers = mapOf(McpDeviceId.HEADER to deviceId)
         )
+        choosePlugin = false
+        editing = true
+    }
+    if (editing) AddEditMcpServerDialog(
+        initialSpec = draft,
+        onDismiss = { editing = false; draft = null },
+        onSave = { spec, rawJson ->
+            vm.saveMcpServer(spec, rawJson)
+            editing = false
+            draft = null
+        }
+    )
+    readme?.let { (title, url) ->
+        ReadmePreviewDialog(L.settings.cascadeMcpCatalog.titleDocumentation(title), url) { readme = null }
     }
 }
 
@@ -187,6 +151,7 @@ private fun CascadePluginCard(
     plugin: AvailableCascadePluginDto,
     isInstalled: Boolean,
     isInstalling: Boolean,
+    canInstall: Boolean,
     onInstall: () -> Unit,
     onViewReadme: () -> Unit
 ) {
@@ -260,11 +225,11 @@ private fun CascadePluginCard(
                 } else {
                     Button(
                         onClick = onInstall,
-                        enabled = !isInstalling,
+                        enabled = canInstall && !isInstalling,
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         if (isInstalling) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)

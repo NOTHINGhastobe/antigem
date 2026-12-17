@@ -1,7 +1,16 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.i18n.L
-import ai.antigem.ui.components.toggleRowSemantics
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.agents.AgentStatusEntry
 import ai.antigem.ui.settings.agents.AgentTarget
@@ -54,39 +63,86 @@ internal fun ToolTarget(agent: AgentKind, project: String? = toolProject()) {
 @Composable
 internal fun <T> McpPresets(
     items: List<T>,
-    icon: (T) -> ImageVector,
+    count: Int,
+    serverList: BringIntoViewRequester,
     label: String,
     modifier: Modifier,
-    row: @Composable (T) -> Unit
+    cell: @Composable (T) -> Unit
 ) {
-    val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
-    var expanded by rememberSaveable { mutableStateOf(target != null && !target.startsWith("mcp:") && target !in setOf(
-        "settings.dialog.testRefresh", "settings.dialog.addServer", "settings.dialog.browseMcpCatalogMarketplace1Click")) }
-    TextButton(onClick = { expanded = !expanded }, modifier = modifier.fillMaxWidth()) {
-        Text(label, Modifier.weight(1f), fontSize = 16.sp)
-        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-            if (expanded) L.common.hide else L.common.show)
-    }
-    if (!expanded) return
-    val groups = items.groupBy {
-        when (icon(it)) {
-            Icons.Outlined.Extension, Icons.Outlined.DeveloperMode, Icons.Outlined.Apps -> L.settings.extensions.appPlugins
-            Icons.Outlined.Language, Icons.Outlined.Terminal, Icons.Outlined.PhoneAndroid,
-            Icons.Outlined.NetworkCheck, Icons.Outlined.BugReport -> L.settings.extensions.device
-            Icons.Outlined.Add, Icons.Outlined.Palette -> L.settings.extensions.services
-            else -> L.settings.extensions.personalTools
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier.weight(1f).semantics { heading() }, fontSize = 14.sp, lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold)
+        if (count > 0) {
+            val scope = rememberCoroutineScope()
+            val view = LocalView.current
+            // Bring the first records into view along with the heading.
+            TextButton(onClick = {
+                scope.launch { serverList.bringIntoView(Rect(0f, 0f, 1f, view.height * .55f)) }
+            }) {
+                Text(L.codex.mcp.serversCount(count), fontSize = 12.sp)
+                Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(16.dp))
+            }
         }
     }
-    groups.forEach { (group, entries) ->
-        Text(group, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        entries.forEachIndexed { index, preset ->
-            if (index > 0) SettingsRule(40.dp)
-            row(preset)
+    if (count == 0) Spacer(Modifier.height(6.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth / (132.dp * LocalDensity.current.fontScale)).toInt().coerceIn(1, 4)
+        val rule = MaterialTheme.colorScheme.onSurface.copy(alpha = .16f)
+        Column {
+            items.chunked(columns).forEachIndexed { index, group ->
+                if (index > 0) HorizontalDivider(thickness = .5.dp, color = rule)
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    group.forEachIndexed { column, preset ->
+                        if (column > 0) VerticalDivider(thickness = .5.dp, color = rule)
+                        Box(Modifier.weight(1f).fillMaxHeight(), propagateMinConstraints = true) {
+                            cell(preset)
+                        }
+                    }
+                    if (group.size < columns) Spacer(Modifier.weight((columns - group.size).toFloat()))
+                }
+            }
         }
     }
-    val setup = LocalToolSetup.current
-    if (setup != null) {
-        Text(L.settings.agents.setup, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+internal fun McpPresetCell(
+    tag: Modifier, name: String, subtitle: String, icon: ImageVector, added: Boolean,
+    enabled: Boolean = true, addedLabel: String = L.common.added,
+    onClick: () -> Unit
+) {
+    val accents = homeAccents()
+    val accent = when (icon) {
+        Icons.Outlined.Terminal, Icons.Outlined.PhoneAndroid -> accents[1]
+        Icons.Outlined.EditNote, Icons.Outlined.BugReport -> accents[2]
+        Icons.Outlined.Extension, Icons.Outlined.Pets -> accents[3]
+        Icons.Outlined.DeveloperMode, Icons.Outlined.Palette, Icons.Outlined.RecordVoiceOver -> accents[4]
+        else -> accents[0]
+    }
+    Row(tag.fillMaxWidth().settingsFocusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 60.dp).padding(horizontal = 8.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, null, Modifier.size(24.dp), tint = accent)
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
+            if (added) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = accents[1])
+                    Text(addedLabel, fontSize = 11.5.sp, lineHeight = 15.sp, color = accents[1])
+                }
+            } else {
+                Text(subtitle, fontSize = 11.5.sp, lineHeight = 15.sp, letterSpacing = 0.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun McpSetupLinks() {
+    val setup = LocalToolSetup.current ?: return
+    Column {
+        SettingsGroupLabel(L.settings.agents.setup)
         ai.antigem.ui.settings.home.DirectoryLinks(
             SettingsSection.ANDROID_AUTOMATION to Icons.Outlined.TouchApp,
             SettingsSection.NETWORK_INTERCEPTOR to Icons.Outlined.NetworkCheck,
@@ -133,30 +189,50 @@ internal fun PluginChoices(selected: Int, pick: (Int) -> Unit, titles: List<Stri
 internal fun ConfiguredServer(
     name: String, local: Boolean, checked: Boolean, status: String, color: androidx.compose.ui.graphics.Color,
     address: String?, error: String?, changing: Boolean, enabled: Boolean, toggle: (Boolean) -> Unit,
+    transport: String? = if (local) L.codex.mcp.localCommand else L.codex.mcp.remoteHttp,
+    extraDetails: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit
 ) {
     var details by rememberSaveable(name) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().toggleRowSemantics(checked, toggle, enabled = enabled)
-        .heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
-            Text(if (local) L.codex.mcp.localCommand else L.codex.mcp.remoteHttp,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(status, style = MaterialTheme.typography.bodyMedium, color = color)
+    val scheme = MaterialTheme.colorScheme
+    // The overview identifies the target without printing command arguments or URL credentials.
+    val summary = remember(address, local) {
+        if (local) address?.trim()?.substringBefore(' ')
+        else address?.let {
+            val uri = android.net.Uri.parse(it)
+            uri.encodedAuthority?.let { authority -> "${uri.scheme}://${authority.substringAfterLast('@')}" }
         }
-        if (changing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        else Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
-    FlowRow(Modifier.fillMaxWidth()) {
-        if (!address.isNullOrBlank() || !error.isNullOrBlank()) {
-            TextButton({ details = !details }) { Text(if (details) L.common.hide else L.common.details) }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().settingsFocusRing()
+            .toggleable(checked, enabled = enabled && !changing, role = Role.Switch, onValueChange = toggle)
+            .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (local) Icons.Outlined.Terminal else Icons.Outlined.Hub, null,
+                Modifier.size(24.dp), tint = if (checked) scheme.primary else scheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp)
+                Text(listOfNotNull(transport, status).joinToString(" · "), fontSize = 12.sp, lineHeight = 16.sp, color = color)
+                if (!summary.isNullOrBlank()) Text(summary, fontSize = 11.5.sp, lineHeight = 16.sp,
+                    fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (changing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Switch(checked = checked, enabled = enabled, onCheckedChange = null)
         }
-        actions()
-    }
-    if (details) {
-        if (!address.isNullOrBlank()) Text(address, style = MaterialTheme.typography.bodySmall,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(8.dp))
+        if (!error.isNullOrBlank()) Text(error, color = scheme.error, fontSize = 12.sp, lineHeight = 16.sp,
+            maxLines = if (details) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (!address.isNullOrBlank() || !error.isNullOrBlank() || extraDetails != null) {
+                TextButton({ details = !details }) { Text(if (details) L.common.hide else L.common.details) }
+            }
+            actions()
+        }
+        if (details) {
+            Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!address.isNullOrBlank()) Text(address, fontSize = 11.5.sp, lineHeight = 16.sp,
+                    fontFamily = FontFamily.Monospace)
+                extraDetails?.invoke()
+            }
+        }
     }
 }

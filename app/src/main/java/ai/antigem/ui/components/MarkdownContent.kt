@@ -1640,191 +1640,102 @@ private fun capErrorText(text: String, max: Int): String {
     return text.substring(0, cut).trimEnd() + "\n" + L.components.markdown.moreCharsHidden(text.length - cut)
 }
 
-/**
- * Polished Error Card rendering structured model/system/network/auth errors with user summary,
- * error code badges, and an expandable verbose/JSON stack trace accordion with copy-to-clipboard.
- */
+/** Keep the failure visible in the transcript without tinting the entire message. */
 @Composable
 fun AgentErrorCard(
     error: MarkdownBlock.AgentError,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var isExpanded by remember { mutableStateOf(false) }
-    val isDark = isAppInDarkTheme()
-
-    val cardBg = ai.antigem.theme.AppColors.dangerContainer
-    val cardBorder = if (LocalChatType.current != null) MaterialTheme.colorScheme.error.copy(alpha = .20f) else ai.antigem.theme.AppColors.dangerContainer
-    val errorColor = if (isDark) ai.antigem.theme.AppColors.danger else ai.antigem.theme.AppColors.danger
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .blockMargin(6.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = cardBg,
-        border = BorderStroke(if (LocalChatType.current == null) 1.dp else .5.dp, cardBorder)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
+    val colors = MaterialTheme.colorScheme
+    val work = LocalWorkContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val title = error.title.ifBlank { L.components.markdown.agentExecutionError }
+    val hasDetails = error.fullError.isNotBlank() || error.rawJson.isNotBlank() || error.errorId.isNotBlank()
+    val reconnect = error.action == ai.antigem.ui.opencode.OpenCodeUiEvents.ACTION_PROVIDERS
+    Column(modifier.fillMaxWidth().blockMargin(6.dp).messagePanel()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp).heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header Row: Icon, Title, Error Code pill, Copy Button
+            Icon(Icons.Outlined.ErrorOutline, L.components.markdown.error, Modifier.size(18.dp), tint = colors.error)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface)
+                error.errorCode?.takeIf { it != 0 }?.let { code ->
+                    Text(L.components.markdown.codeErrorcode(code), fontSize = 11.5.sp, lineHeight = 16.sp,
+                        fontFamily = FontFamily.Monospace, color = colors.onSurfaceVariant)
+                }
+            }
+            IconButton(
+                onClick = {
+                    val copyText = buildString {
+                        appendLine(L.components.markdown.errorTitle(error.title))
+                        if (error.userMessage.isNotBlank()) appendLine(L.components.markdown.messageUsermessage(error.userMessage))
+                        if (error.shortError.isNotBlank()) appendLine(L.components.markdown.detailShorterror(error.shortError))
+                        if (error.errorCode != null) appendLine(L.components.markdown.codeErrorcode(error.errorCode))
+                        if (error.errorId.isNotBlank()) appendLine("ID: ${error.errorId}")
+                        if (error.fullError.isNotBlank()) appendLine(L.components.markdown.fullTraceFullerror(error.fullError))
+                        if (error.rawJson.isNotBlank()) appendLine(L.components.markdown.rawJsonRawjson(error.rawJson))
+                    }.trim()
+                    if (SafeClipboard.copy(context, "Error Details", copyText)) Toast.makeText(context, L.components.markdown.errorDetailsCopiedToClipboard, Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(36.dp)
+            ) {
+                Icon(ChatActionIcons.Copy, L.components.markdown.copyErrorDetails,
+                    Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+            }
+        }
+        val message = error.userMessage.takeIf { it.isNotBlank() && it != title }
+        val detail = error.shortError.takeIf { it.isNotBlank() && it != title && it != message }
+        if (message != null || detail != null) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (message != null) Text(capErrorText(message, ERROR_TEXT_MAX_CHARS),
+                    fontSize = 13.5.sp, lineHeight = 20.sp, color = colors.onSurface)
+                if (detail != null) Text(capErrorText(detail, ERROR_TEXT_MAX_CHARS),
+                    fontSize = 12.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace,
+                    color = colors.onSurfaceVariant)
+            }
+        }
+        if (reconnect || hasDetails) {
+            HorizontalDivider(thickness = .5.dp, color = colors.onSurface.copy(alpha = .1f))
+        }
+        if (reconnect) {
+            TextButton(
+                onClick = { ai.antigem.ui.opencode.OpenCodeUiEvents.requestProviders() },
+                modifier = Modifier.padding(horizontal = 6.dp)
+            ) { Text(L.components.markdown.reconnectInSettings, fontSize = 13.sp) }
+        }
+        if (hasDetails) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth()
+                    .semantics { stateDescription = if (expanded) L.components.a11y.expanded else L.components.a11y.collapsed }
+                    .clickable(role = Role.Button) {
+                        if (!expanded) work?.onExpand?.invoke()
+                        expanded = !expanded
+                    }
+                    .a11yMinTouchTarget(LocalTalkBackOn.current).heightIn(min = 40.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.ErrorOutline,
-                    contentDescription = L.components.markdown.error,
-                    tint = errorColor,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = error.title.ifBlank { L.components.markdown.agentExecutionError },
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = errorColor
-                )
-                if (error.errorCode != null && error.errorCode != 0) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = errorColor.copy(alpha = 0.15f)
-                    ) {
-                        Text(
-                            text = L.components.markdown.codeErrorcode(error.errorCode),
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = errorColor,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.weight(1f))
-
-                IconButton(
-                    onClick = {
-                        val copyText = buildString {
-                            appendLine(L.components.markdown.errorTitle(error.title))
-                            if (error.userMessage.isNotBlank()) appendLine(L.components.markdown.messageUsermessage(error.userMessage))
-                            if (error.shortError.isNotBlank()) appendLine(L.components.markdown.detailShorterror(error.shortError))
-                            if (error.errorCode != null) appendLine(L.components.markdown.codeErrorcode(error.errorCode))
-                            if (error.errorId.isNotBlank()) appendLine("ID: ${error.errorId}")
-                            if (error.fullError.isNotBlank()) appendLine(L.components.markdown.fullTraceFullerror(error.fullError))
-                            if (error.rawJson.isNotBlank()) appendLine(L.components.markdown.rawJsonRawjson(error.rawJson))
-                        }.trim()
-                        if (SafeClipboard.copy(context, "Error Details", copyText)) Toast.makeText(context, L.components.markdown.errorDetailsCopiedToClipboard, Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = L.components.markdown.copyErrorDetails,
-                        tint = errorColor.copy(alpha = 0.7f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
+                Text(if (expanded) L.components.markdown.hideErrorDetailsStackTrace else L.components.markdown.viewErrorDetailsStackTrace,
+                    Modifier.weight(1f), fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium,
+                    color = colors.onSurfaceVariant)
+                WorkChevron(expanded)
             }
-
-            // User message / short error
-            if (error.userMessage.isNotBlank() && error.userMessage != error.title) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = capErrorText(error.userMessage, ERROR_TEXT_MAX_CHARS),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                    lineHeight = 18.sp
-                )
-            }
-
-            if (error.shortError.isNotBlank() && error.shortError != error.userMessage) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = capErrorText(error.shortError, ERROR_TEXT_MAX_CHARS),
-                    fontSize = 12.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                    lineHeight = 17.sp
-                )
-            }
-
-            // the fix, when the agent knows it (an account to reconnect)
-            if (error.action == ai.antigem.ui.opencode.OpenCodeUiEvents.ACTION_PROVIDERS) {
-                Spacer(modifier = Modifier.height(8.dp))
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { ai.antigem.ui.opencode.OpenCodeUiEvents.requestProviders() },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                ) { Text(L.components.markdown.reconnectInSettings, fontSize = 12.5.sp) }
-            }
-
-            // Full Error / Stack Trace / JSON Accordion if present
-            val hasVerboseDetails = error.fullError.isNotBlank() || error.rawJson.isNotBlank() || error.errorId.isNotBlank()
-            if (hasVerboseDetails) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        // TalkBack: "Expanded" / "Collapsed"
-                        .semantics { stateDescription = if (isExpanded) L.components.a11y.expanded else L.components.a11y.collapsed }
-                        .clickable { isExpanded = !isExpanded }
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ExpandMore,
-                        // the text next to it says View / Hide error details
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .size(16.dp)
-                            .rotate(if (isExpanded) 180f else 0f)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isExpanded) L.components.markdown.hideErrorDetailsStackTrace else L.components.markdown.viewErrorDetailsStackTrace,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = isExpanded,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(ai.antigem.theme.AppColors.dangerContainer)
-                            .padding(8.dp)
-                    ) {
-                        if (error.errorId.isNotBlank()) {
-                            Text(
-                                text = L.components.markdown.errorIdErrorid(error.errorId),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        val verboseText = capErrorText(error.fullError.ifBlank { error.rawJson }, ERROR_DETAILS_MAX_CHARS)
-                        SelectionContainer {
-                            Text(
-                                text = verboseText,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                            )
-                        }
+            AnimatedVisibility(visible = expanded, enter = WorkEnter, exit = WorkExit) {
+                val trace = error.fullError.ifBlank { error.rawJson }
+                SelectionContainer {
+                    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (error.errorId.isNotBlank()) Text(L.components.markdown.errorIdErrorid(error.errorId),
+                            fontSize = 11.5.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace,
+                            color = colors.onSurfaceVariant)
+                        if (trace.isNotBlank()) Text(capErrorText(trace, ERROR_DETAILS_MAX_CHARS),
+                            fontSize = 11.5.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace,
+                            color = colors.onSurface)
                     }
                 }
             }

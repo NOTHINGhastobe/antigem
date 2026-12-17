@@ -27,7 +27,7 @@ Read Eta’s [ConversationSidePaneScaffold](https://github.com/Mangi-11/Eta/blob
 
 | Region | Placement |
 | --- | --- |
-| Header | Safe top inset, 56 dp row, 16 dp side padding. AntiGem label at start and a plus symbol for New chat on a solid circular button at end, 44 dp with a 28 dp glyph. |
+| Header | Safe top inset, 56 dp row, 16 dp side padding. AntiGem label at start and New chat at end. Use the 22 dp outlined AddComment glyph in a solid 40 dp circle with a 48 dp touch slot. |
 | Shortcuts | 12 dp side margin, 16 dp card corners, 48 dp rows, 22 dp symbols and 13 dp icon-to-label gap. Use existing destinations. |
 | Filters | Use **All chats** for agents, Jarvis, Teams, grouping and archive. **All projects** filters by workspace folder independently. Scroll the shortcuts and both labels with the sessions. |
 | Sessions | Pinned first, then existing date sections or collapsible workspace groups. Preserve current project, active thread and nested subagents. |

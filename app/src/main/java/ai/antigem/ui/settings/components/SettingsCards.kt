@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,25 @@ internal fun settingsCardColor(): Color {
 internal fun SettingsRule(start: Dp = 16.dp) {
     HorizontalDivider(Modifier.padding(start = start, end = 16.dp), thickness = .5.dp,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = .20f))
+}
+
+/** Keep short readouts on one line. Long values can use the full width below their label. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SettingsDetailRow(
+    label: String, value: String, modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    FlowRow(
+        modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(label, Modifier.padding(end = 12.dp), fontSize = 12.5.sp, lineHeight = 17.sp,
+            letterSpacing = 0.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontSize = 12.5.sp, lineHeight = 17.sp, letterSpacing = 0.sp,
+            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, color = valueColor)
+    }
 }
 
 @Composable

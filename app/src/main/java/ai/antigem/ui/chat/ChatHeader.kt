@@ -107,8 +107,8 @@ internal fun ChatHeader(
             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
     ) {
         val minimumCenter = with(LocalDensity.current) { 112.sp.toDp().coerceAtLeast(112.dp) }
-        val (visible, hidden, compact, useMore) = headerLayout(shortcuts, floating, telemetry, maxWidth, minimumCenter, LocalTalkBackOn.current)
-        LaunchedEffect(useMore) { if (!useMore) menuOpen = false }
+        val (visible, hidden, compact) = headerLayout(shortcuts, floating, telemetry, maxWidth, minimumCenter, LocalTalkBackOn.current)
+        val compactActions = compact && (canChooseProject || showStatus || awakeReasons != null)
 
         Layout(
             content = {
@@ -176,20 +176,16 @@ internal fun ChatHeader(
             }
         }
         ChatHeaderActionsMenu(
-            anchor = more, conv = menuTarget, expanded = menuOpen && useMore, onDismiss = { menuOpen = false },
-            singleAction = menuTarget == null && hidden.isEmpty() && !compact,
+            anchor = more, conv = menuTarget, expanded = menuOpen, onDismiss = { menuOpen = false },
+            singleAction = menuTarget == null && hidden.size == 1 && !compactActions,
             globalActions = {
-                ChatMenuRow(L.chat.screen.newChat, NewChatIcon) {
-                    menuOpen = false
-                    onNewChat()
-                }
                 hidden.forEach { id ->
                     ChatMenuRow(label(id), shortcutIcon(id)) {
                         menuOpen = false
-                        onShortcut(id)
+                        if (id == "newchat") onNewChat() else onShortcut(id)
                     }
                 }
-                if (compact) {
+                if (compactActions) {
                     if (canChooseProject) ChatMenuRow(L.chat.screen.chooseProject, Icons.Outlined.FolderOpen) {
                         menuOpen = false
                         onProject()
@@ -203,6 +199,12 @@ internal fun ChatHeader(
                         awakeOpen = true
                     }
                 }
+                if (hidden.isEmpty() && !compactActions) {
+                    if (menuTarget == null) ChatMenuRow(L.settings.personal.chatHeader, Icons.Outlined.Tune) {
+                        menuOpen = false
+                        onShortcut("headerSettings")
+                    }
+                } else if (menuTarget != null) ChatMenuDivider()
             },
             claudeActions = drawerActions, onForkConversation = onFork, onDeleteConversation = onDelete
         )
@@ -226,6 +228,7 @@ internal fun ChatHeader(
 }
 
 private fun shortcutIcon(id: String): ImageVector = when (id) {
+    "newchat" -> NewChatIcon
     "ide" -> Icons.Outlined.Code
     "browser" -> Icons.Outlined.Language
     "notes" -> Icons.Outlined.EditNote
@@ -355,7 +358,7 @@ private fun ProjectLine(
 internal fun eligibleHeaderItems(items: List<String>, notes: Boolean, files: Boolean, floating: Boolean) =
     items.filter {
         when (it) {
-            "newchat", "ide", "terminal", "browser", "more" -> true
+            "newchat", "ide", "terminal", "browser" -> true
             "notes" -> notes
             "files" -> files
             "run" -> !floating
@@ -363,25 +366,20 @@ internal fun eligibleHeaderItems(items: List<String>, notes: Boolean, files: Boo
         }
     }
 
-internal data class HeaderLayout(val visible: List<String>, val hidden: List<String>, val compact: Boolean, val useMore: Boolean)
+internal data class HeaderLayout(val visible: List<String>, val hidden: List<String>, val compact: Boolean)
 
 internal fun headerLayout(shortcuts: List<String>, floating: Boolean, telemetry: Boolean,
     maxWidth: androidx.compose.ui.unit.Dp, minimumCenter: androidx.compose.ui.unit.Dp, talkBack: Boolean): HeaderLayout {
-    val actions = buildList {
-        addAll(shortcuts)
+    val space = (maxWidth - minimumCenter) / 2 - ChatTitleGap
+    val compact = space < ChatActionSlot || talkBack
+    // Reserve More at the end. Only an ordered shortcut may take the other slot.
+    val ordered = shortcuts.filterNot { it == "more" }.distinct()
+    val direct = if (space >= ChatActionSlot * 2) ordered.firstOrNull() else null
+    val hidden = buildList {
+        if ("newchat" !in ordered) add("newchat")
+        addAll(ordered.filterNot { it == direct })
         if (floating) addAll(listOf("minimize", "fullscreen"))
         if (telemetry) add("telemetry")
     }
-    val space = (maxWidth - minimumCenter) / 2 - ChatTitleGap
-    val capacity = (space / ChatActionSlot).toInt().coerceAtLeast(1)
-    val compact = space < ChatActionSlot || talkBack
-    // Respect a direct New chat without More if explicitly configured. Reserve
-    // one overflow slot before choosing the first shortcuts that fit.
-    val useMore = "more" in actions || "newchat" !in actions || actions.size > capacity || compact
-    val direct = actions.filterNot { it == "more" }.take(capacity - if (useMore) 1 else 0)
-    val visible = actions.filter { it in direct || it == "more" }.toMutableList()
-    if (useMore && "more" !in visible) visible.add("more")
-    val hidden = actions.filterNot { it in visible || it == "newchat" }
-
-    return HeaderLayout(visible, hidden, compact, useMore)
+    return HeaderLayout(listOfNotNull(direct, "more"), hidden, compact)
 }

@@ -44,7 +44,7 @@ internal fun ThemeCard(iconTint: Color, onOpen: () -> Unit) {
         val sky = lerp(colors.surfaceContainer, colors.primary, if (dark) .09f else .07f)
         val mode = if (dark) L.settings.home.darkMode else L.settings.home.lightMode
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 84.dp)
+            Modifier.fillMaxWidth().heightIn(min = 104.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .landscape(sky, colors.primary, dark, with(LocalDensity.current) { art.toPx() })
                 .semantics { stateDescription = mode }

@@ -43,12 +43,14 @@ internal fun SettingsScreen(
     val access by rememberUpdatedState(availability)
     val dismiss by rememberUpdatedState(onDismiss)
     val searchVisible = rememberSaveable { mutableStateOf(false) }
+    // A direct backup link can show the local setup requirement without mounting any runner.
+    fun canVisit(section: SettingsSection) = section == SettingsSection.BACKUPS || access.allows(section)
     val waitingForInstallState = launch?.route?.section == SettingsSection.BACKUPS &&
         !availability.remote && availability.localInstalled == null
     fun createNavigation() = SettingsNavigation(
-            initial = launch?.route?.takeIf { waitingForInstallState || availability.allows(it.section) } ?: SettingsRoute.Home,
+            initial = launch?.route?.takeIf { waitingForInstallState || canVisit(it.section) } ?: SettingsRoute.Home,
             searchVisible = searchVisible,
-            allowed = { access.allows(it) },
+            allowed = ::canVisit,
             unavailable = { Toast.makeText(context, L.settings.dialog.pageUnavailable, Toast.LENGTH_SHORT).show() },
             dismiss = { dismiss() }
         )
@@ -75,9 +77,7 @@ internal fun SettingsScreen(
         if (presented && launch != null && !waitingForInstallState && !nav.confirmingLeave) nav.receive(launch)
     }
     val current = nav.current
-    if (presented && !availability.allows(current.section) &&
-        !(current.section == SettingsSection.BACKUPS && !availability.remote && availability.localInstalled == null)
-    ) LaunchedEffect(current) { nav.invalidate() }
+    if (presented && !canVisit(current.section)) LaunchedEffect(current) { nav.invalidate() }
     if (presented && nav.confirmingLeave) SettingsLeaveDialog(nav)
     val window = ai.antigem.ui.navigation.LocalWindowNavigation.current
     val windowVisit = window.visitId
@@ -119,7 +119,7 @@ internal fun SettingsScreen(
                                 }
                             }
                         ) {
-                            if (availability.allows(page.route.section)) content(page, nav)
+                            if (canVisit(page.route.section)) content(page, nav)
                             else if (waitingForInstallState) LegacySettingsBody {
                                 androidx.compose.material3.Text(L.common.loading)
                             }

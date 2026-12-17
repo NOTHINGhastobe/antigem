@@ -1,5 +1,7 @@
 package ai.antigem.ui.claude
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import ai.antigem.ui.settings.components.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -115,6 +117,7 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
     }
 
     // quick presets, like the Antigravity MCP screen
+    val serverList = remember { BringIntoViewRequester() }
     val deviceId = currentMcpDeviceId()
     val bridge = ai.antigem.data.remote.AndroidLocalBridgeServer
     val deviceHeaders = mapOf(McpDeviceId.HEADER to deviceId)
@@ -190,7 +193,7 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
         ClaudeMcpPreset(Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.claude.settings.customServer, page = "MCP"),
             L.claude.settings.customServer, L.claude.settings.anyStdioHttpOrSseServer, Icons.Outlined.Add, null)
     ClaudeCard {
-        ai.antigem.ui.settings.McpPresets(tiles, { it.icon }, L.common.quickPresets,
+        ai.antigem.ui.settings.McpPresets(tiles, servers.size, serverList, L.common.quickPresets,
             Modifier.searchableSetting(SettingsSection.CLAUDE_PAGE, L.common.quickPresets,
                 keywords = "add mcp server browser terminal custom local remote headers", page = "MCP")) { p ->
             val req = p.request
@@ -199,7 +202,7 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
             val added = if (isRea) reaServers.isNotEmpty()
                 else req != null && servers.any { it.name == req.name || (bridge.isDeveloperMcpName(req.name) && bridge.isDeveloperMcpName(it.name)) }
             val busy = req != null && req.name in ops
-            ai.antigem.ui.settings.McpPresetRow(
+            ai.antigem.ui.settings.McpPresetCell(
                 tag = p.tag,
                 name = p.name,
                 subtitle = if (busy) L.claude.settings.adding else p.subtitle,
@@ -219,7 +222,7 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
         }
     }
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(serverList), verticalAlignment = Alignment.CenterVertically) {
         Text(L.claude.settings.configuredServersCount(servers.size), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (servers.isNotEmpty()) ToolHint(L.claude.settings.countTools(servers.sumOf { it.tools.size }))
     }
@@ -364,6 +367,8 @@ internal fun ClaudeMcpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOp
             }
         }
     }
+
+    ai.antigem.ui.settings.McpSetupLinks()
 
     addDraft?.let { draft ->
         AddMcpDialog(

@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Current implementation · [8.10 · Jarvis and Teams](08-settings/assistants.md) · source changes awaiting compilation and phone review.** See the [8.10 handoff](#2026-12-17--810--jarvis-and-teams). The user requested 8.10 while the [8.9 review](#2026-12-17--89--extensions-and-agent-tools) and [provider and repository compile follow-up](#2026-12-17--8889--provider-and-repository-compile-failure) remain open. Keep the [8.8 review](#2026-12-17--88--agents-and-shared-context), [8.7 checks](#2026-12-17--87--terminal) and [compile follow-up](#2026-12-17--87--terminal-compile-failure), [8.6 checklist](#2026-12-17--86--connections), [Ubuntu compile follow-up](#2026-12-17--86--ubuntu-compile-failure), [8.5 checks](#2026-12-17--85--installation-and-device-tools) and earlier outstanding checks. Hold 8.11.
+**Current implementation · [8.11 · Data, app and support](08-settings/system.md) · source changes awaiting compilation and phone review.** See the [8.11 handoff](#2026-12-17--811--data-app-and-support). The user requested 8.11 while the [8.10 review](#2026-12-17--810--jarvis-and-teams), [Jarvis compile follow-up](#2026-12-17--810--jarvis-context-compile-failure), [8.9 review](#2026-12-17--89--extensions-and-agent-tools) and [provider and repository compile follow-up](#2026-12-17--8889--provider-and-repository-compile-failure) remain open. Keep the [8.8 review](#2026-12-17--88--agents-and-shared-context), [8.7 checks](#2026-12-17--87--terminal) and [compile follow-up](#2026-12-17--87--terminal-compile-failure), [8.6 checklist](#2026-12-17--86--connections), [Ubuntu compile follow-up](#2026-12-17--86--ubuntu-compile-failure), [8.5 checks](#2026-12-17--85--installation-and-device-tools) and earlier outstanding checks. Hold 8.12.
 
 **[8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. α1–α8 implemented in source. Awaiting manual review.
 
@@ -18,7 +18,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.10 source passes | 8.2–8.10 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.11 source passes | 8.2–8.11 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 | [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
@@ -1263,6 +1263,102 @@ No verification commands run. Compilation remains pending. On the phone, open Op
 ### 2026-12-17 · 8.10 · Jarvis context compile failure
 
 The user’s `installDebug` stopped in `compileDebugKotlin` at `JarvisSettingsScreen.kt:78`. The Context & memory branch now passes the existing `open` callback to `JarvisContext` for its Agent memory link. No verification commands run. Compilation remains pending. On the phone, open Jarvis → Jarvis chat → Context & memory → Agent memory and check that Back restores Context & memory.
+
+### 2026-12-17 · 8.11 · Data, app and support
+
+**Reference and adaptation** · Compared the grouped backup, version and update entries in Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt) (GPLv3) in the pinned local checkout. Kept the single Settings header and 12 dp group spacing. AntiGem’s [shared rules](08-settings/design.md) supply the 16 dp gutters and corners, pure-black card fill, outline symbols and title-only navigation. Its backup formats, checkpoint history, developer tools and hidden gestures remain app-specific.
+
+**Ownership and behavior**
+
+- Retired `SettingsDialog.kt`. Both windows use `ChatSettingsContent`. The new files in `ui/settings/system` keep the Settings package. `DataProtection.kt` and `AboutHelp.kt` take the two directories out of `SettingsDirectories`. `SettingsSection`, `SettingsRoute`, `SettingsScreen`, `SettingsAvailability`, `SettingsSearchSession` and `SettingsSearchIndex` handle direct links, availability, search and the old manual update result. Labels and protected warnings live in `en.json` and `ProtectedTexts`.
+- `BACKUPS` uses `Backups.kt`, `ChatBackupsDialog`, `ProjectArchives` and `BackupRun`. Direct entry can show local setup or the selected Ubuntu backup route. The local scripts remain responsible for execution. Stop server still requires a separate retry. `ChatBackups` uses central directory flags to identify encryption before confirmation. Passwords stay out of navigation and command summaries. Project review distinguishes a plain ZIP from a manifest, shows destination conflicts, defaults to moving existing data aside and warns before overwrite. The runner uses `SettingsStatus` and `InstallationLog`.
+- `PROJECT_CHECKPOINTS` uses a lazy form, mode and retention choices and project records. History opens over the list. `CheckpointRestoreSheet` retains restore ownership. `FILE_PICKER` shows an example of exposed roots. `DATA_PROTECTION` reads administrator and component state on resume. The Android entry to `ManageSpaceActivity` keeps its own measurements, cache cleanup and typed wipe. `APP_RESET` keeps the separate `ResetPage` and `FactoryResetDialogs` guards, typed check and countdown. Search only navigates to Settings.
+- Legacy About launches open `ABOUT_HELP`. The version and product mark retain independent seven-tap and five-tap behavior. `ABOUT` owns package and device information, Bridge compatibility and external links. `UPDATES` owns the manual check, channel and schedule, retaining `AppUpdateDialog`. `CHANGELOG` keeps the installed preview and lazy timeline. `TROUBLESHOOT` allows cancellation and places actionable findings first. `DONATE` remains conditional on `Donate.enabled`.
+- `DEVELOPER` keeps the master switch, display and update choices, diagnostic links and app actions. `DIAGNOSTICS` uses separate Settings viewer and HUD ownership in `AntiGemLiveDiagnostics`. The intentional crash now requires confirmation. `DEV_LOGS` keeps a bounded selectable view and pauses following while reading. `DEV_RUNTIME` measures folders only on request.
+
+**Evidence and limitations** · Source work only. No compilation, build, test, lint, index generation, installation, emulator, phone or other verification commands. Archive previews reflect the files seen at inspection time. The scripts still determine integrity, password validity and final paths. A picker copy or draft held by a dialog can be lost if Android destroys its host. Cancellation can wait for a blocking read. Debug builds disable release checks in the existing updater.
+
+**Phone checklist** · Pending in main and floating windows, including [N08, N12 and N18](08-settings/navigation.md#return-cases).
+
+1. Open Data & recovery locally, with Ubuntu selected, from a PC connection and without installed tools. Try direct links and search. Check the selected Ubuntu instance and return to the original query. Stop a running server only in an authorized scenario and check that no backup starts automatically.
+2. Preview Linux secrets and folder choices, encrypted and plain chat archives, DeepSeek Harness, an invalid archive, nested workspaces, Git and full modes, custom targets and collisions. Cancel each picker and each review before making changes. Check long paths, keyboard clearance, accessible state and that passwords never enter summaries. Use separately authorized disposable data for execution, failures and recovery.
+3. Inspect checkpoints with the bridge offline and online. Compare missing and non-Git folders, all limits, undo points and cleanup cancellation. Check file picker roots, permission denial and revocation. Open the manager from Android and from Settings. Cancel both reset paths and rotate. Neither path should resume a confirmation automatically.
+4. Follow an old About link, open the timeline and return. Try both hidden gestures, reduced motion, Bridge mismatch, support disabled, update channels, invalid intervals and offline results. Check the debug restriction. Cancel Troubleshoot, rerun and inspect the privacy notice and return from each finding.
+5. Compare Diagnostics with and without the HUD in both windows. Cancel inspector restart and crash warnings. Read older log lines during incoming traffic, return to latest, filter, pause and clear. Check Runtime before and after Measure. Turn off developer options and check search, recents and direct links. Check that home starts no diagnostics or update requests.
+6. Repeat Back, predictive cancellation, Close, rotation and permission return with large text, RTL, TalkBack, narrow and wide layouts, light, dark, pure black and Monet.
+
+**User result** · The user reported lost donation animation and release colors, oversized technical details and an unwanted binary export card. See the follow-up below.
+
+### 2026-12-17 · 8.11 · About artwork and technical details
+
+Compared the grouped version, feedback and repository entries in Mangi-11’s [Eta SettingsScreen.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L693-L721) (GPLv3) with AntiGem’s pre-8.11 `DonatePage.kt`, `ChangelogScreen.kt` and `SettingsDialog.kt`. Kept the Settings groups and title-only links. The artwork and compact diagnostic readings come from AntiGem.
+
+- Support AntiGem brings back the steaming momo, floating hearts, moving border and press feedback. The animation follows visibility, foreground state and reduced motion. The support button uses the active theme.
+- What’s new and its installed preview share the colored release artwork. The three statistics stack for narrow windows and larger fonts.
+- App information separates the build and live IDE Bridge status from model, Android version, API and native architecture. Removed the AGY IDE Bridge Binary export card and its search targets. The server’s own binary handling is unchanged.
+- App information, Runtime and Diagnostics share compact label–value rows. Diagnostics highlights queues and lag and gives thread details a full line. Developer controls use smaller text and preserve touch targets.
+
+**Evidence and next action** · Source edits only. Compilation and phone review remain pending. Check animation on scroll and return, reduced motion, donation handoff, release stats, long device names, queue and latency colors, and search in both windows. Keep 8.12 on hold.
+
+### 2026-12-17 · 8.8–8.9 · Agent menus and MCP visibility
+
+Compared Mangi-11’s [Eta provider settings group at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L418-L448) (GPLv3) with AntiGem’s earlier MCP grids in `SettingsDialog.kt` and `CodexMcpPage.kt` at `9ee8defe`. The user requested a single card for each agent, visible presets and a separate AGY installation page.
+
+- The six agent directories keep identity, status and destinations in one card. An unmet prerequisite moves to the top of the links.
+- All five MCP pages show the presets immediately. The grid adjusts to width and font scale. The count jumps to the configured list. Setup links follow the list. AGY, Codex, OpenCode and DSH share compact server rows and a touch and accessibility handler for the switch. Claude keeps its project and user scopes.
+- `AGY_MCP_CATALOG` is a sibling of `MCP` in the Antigravity menu and Agent tools. It owns Add Server, Custom Plugin MCP, catalog search, package installation and README preview. Previous search entries redirect there. Configured servers, built-in presets, REA and dynamic server search stay on `MCP`.
+
+**Evidence and next action** · Source edits only. Compilation, generated search index and device review remain pending. Check narrow windows, larger fonts, touch and TalkBack, count jumps, old search entries, agent gates, saved and offline servers, REA and app plugin returns, and Back from the catalog. Retain the outstanding 8.11 review.
+
+### 2026-12-17 · 8.2, 8.8 and 8.11 · Settings card spacing
+
+Compared Mangi-11’s [Eta SettingsScreen.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L418-L459) and [AppearanceSettingsScreen.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt#L388-L450) at 0fbbd4b (GPLv3). AntiGem’s home Theme shortcut now has a 104 dp minimum height, up from 84 dp. Its illustration follows the measured height.
+
+The latest user feedback supersedes the single agent card and About preview above. Agent identity and status have a separate card. Two unlabeled groups split at MCP Servers with a 12 dp gap. On-device keeps its three links together. About & help retains the What’s new link and omits the bottom preview. The timeline keeps its colored header.
+
+Source edits only. Compilation and device review remain pending.
+
+### 2026-12-17 · Crash screen
+
+Compared the grouped actions in Mangi-11’s [Eta SettingsScreen.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L693-L721) (GPLv3). AntiGem keeps its interactive cat and separate crash process. The screen uses the shared card shape, spacing and separators with a standalone light and dark palette. Restart is primary. The report card groups the error, expandable selectable text, privacy notice, Copy, Share and GitHub handoff.
+
+Source edits only. Compilation and device review remain pending. No crash was triggered.
+
+### 2026-12-17 · Phase 4 · Errors, compacted context and submitted answers
+
+Compared Mangi-11’s [Eta context marker](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/ContextCompactionSheet.kt#L153-L255) and [system notices](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/ChatMessageItem.kt#L313-L350) at 0fbbd4b (GPLv3). AntiGem keeps summary details inline, with copy and owner-specific edit and delete controls. Both checkpoint paths use the same centered marker. Live compaction retains the model name and queued prompt.
+
+Model errors use the shared chat surface, a small error icon, copy, optional reconnect and expandable trace. Submitted answers use a single panel with one question above each answer. The docked question panel retains submission ownership. The crash report card adds Join Discord below GitHub, using the same invite as App information. The invite opens without report data.
+
+Source edits only. Compilation and device review are pending. Check long errors, reconnect, checkpoint actions, multiple answers, skipped items and the Discord handoff.
+
+### 2026-12-17 · Alpha onboarding · Rounded Allow buttons
+
+The user requested rounded corners on Choose what to allow. `PermissionAllowButton` now uses an 18 dp radius for its 36 dp visible height, following the capsule proportions in Mangi-11’s [Eta AgentModelPicker.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/AgentModelPicker.kt#L269-L292) (GPLv3). The 48 dp tap target, granted state, footer and permission callbacks remain unchanged. Source edit only, pending device review.
+
+### 2026-12-17 · Phase 4 · Fold live steps at the configured count
+
+The user reported that live tool groups stayed open until work ended. The active-work default in Mangi-11’s [Eta AgentWorkProcess.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentWorkProcess.kt#L100-L129) overrode AntiGem’s Fold after setting. `StepGroups.apply` now folds at the threshold during streaming. Live state still drives progress and timing. Manual expansion stays in effect as more steps arrive. The existing step exclusions and grouping-off behavior remain in place.
+
+Source edit only. Compilation and device review remain pending.
+
+### 2026-12-17 · Phases 3 and 6 · Fixed More and one direct shortcut
+
+Compared Mangi-11’s [Eta header](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L365-L412) and [pane controls](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L389-L410) at 0fbbd4b (GPLv3). AntiGem keeps More last. The first eligible shortcut appears beside it when it fits. New chat defaults on and uses a 22 dp glyph in the unchanged 40 dp circle and 48 dp touch slot. The header preview follows the same layout. An otherwise empty menu offers Header shortcuts.
+
+Source edits only. Check existing and empty chats, saved order, narrow layouts, floating actions and the Settings preview during the next authorized review.
+
+### 2026-12-17 · 8.4 · Languages and language menus
+
+Compared Mangi-11’s [Eta LanguagePreference.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/LanguagePreference.kt) (GPLv3) for native names and anchored selection. AntiGem keeps its installed records, translation coverage, author information and independent reply language.
+
+Installed language search and rows share the first card. The next card links to Download more languages and Create or import. AI replies comes last. The installed search field retains the app language binding and old search results redirect to it. The three-dot actions, import menu and text filters use the Settings menu host. Details use the shared sheet. The new-language dialog keeps its Start from popup in the dialog window with shared menu rows.
+
+Source changes only. Compilation and device review remain pending. Check selection during an update, search, menus in narrow windows, read-only packs, text filters, import and return from editing.
+
+### 2026-12-17 · 8.4 · Shorter language lists
+
+Following the native-name presentation in Mangi-11’s [Eta LanguagePreference.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/LanguagePreference.kt#L44-L54) (GPLv3), both lists now start with names. The user requested removal of the installed search field and the short codes in both lists. Download search and codes in details stay available. Settings search retains individual language targets. Older app language and installed search results open Languages. Source changes only, pending device review.
 
 ### Entry template
 

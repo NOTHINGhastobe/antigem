@@ -69,6 +69,12 @@ internal fun messageInk(): MessageInk? {
 }
 
 @Composable
+internal fun Modifier.messagePanel(): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return messagePanel(colors.surfaceContainer, messageInk()?.border ?: colors.onSurface.copy(alpha = .1f))
+}
+
+@Composable
 internal fun Modifier.messagePanel(background: Color, border: Color) =
     squircleSurface(color = background, cornerRadius = 12.dp)
         .squircleBorder(width = .5.dp, color = border, cornerRadius = 12.dp)

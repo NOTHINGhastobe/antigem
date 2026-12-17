@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun SettingsSwitch(
-    title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, hint: String? = null
+    title: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, hint: String? = null,
+    compact: Boolean = false
 ) {
     val feedback = LocalHapticFeedback.current
     Row(
@@ -37,12 +38,12 @@ internal fun SettingsSwitch(
             onChange(it)
             feedback.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         })
-            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
-            if (hint != null) Text(hint, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
+            Text(title, fontSize = if (compact) 14.sp else 16.sp, lineHeight = if (compact) 19.sp else 21.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
+            if (hint != null) Text(hint, fontSize = if (compact) 12.sp else 13.sp, lineHeight = if (compact) 16.sp else 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }

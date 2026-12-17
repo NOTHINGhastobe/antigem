@@ -2,10 +2,18 @@ package ai.antigem.ui.settings.language
 
 import ai.antigem.i18n.L
 import ai.antigem.i18n.LanguageManager
-import ai.antigem.ui.components.AppDropdownMenu
+import ai.antigem.ui.components.ChatDropdownMenu
+import ai.antigem.ui.components.ChatMenuRow
+import ai.antigem.ui.components.chatAnchor
+import ai.antigem.ui.components.rememberChatAnchor
+import ai.antigem.ui.settings.LocalSettingsPresented
 import ai.antigem.ui.settings.LocalSettingsReady
 import ai.antigem.ui.settings.SmallChip
+import ai.antigem.ui.settings.components.SettingsCardRow
+import ai.antigem.ui.settings.components.SettingsCorner
+import ai.antigem.ui.settings.components.SettingsGap
 import ai.antigem.ui.settings.components.SettingsList
+import ai.antigem.ui.settings.components.settingsCardColor
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -115,7 +123,6 @@ internal fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (S
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (editable) TextFilter.MISSING else TextFilter.ALL) }
     var area by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var areaMenu by remember { mutableStateOf(false) }
     val areas = remember(s) { s.keys.groupingBy { it.substringBefore('.') }.eachCount() }
     val rows = remember(s, b, query, filter, area) {
         val q = query.trim()
@@ -137,9 +144,10 @@ internal fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (S
     val primary = MaterialTheme.colorScheme.primary
 
     val listState = rememberLazyListState()
-    SettingsList(state = listState, spacing = 8.dp) {
+    SettingsList(state = listState, spacing = SettingsGap) {
         item(key = "head") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SettingsCorner)).background(settingsCardColor()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(l.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 if (!english) {
                     Text(
@@ -157,19 +165,17 @@ internal fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (S
                     Text(L.settings.languageTexts.englishAbout(info.total), fontSize = 12.5.sp, color = muted)
                 }
                 if (!editable && !english) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = ai.antigem.theme.AppColors.info.copy(alpha = 0.12f)) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (l.origin == LanguageManager.Origin.REPO) L.settings.languageTexts.communityReadOnly(l.name) else L.settings.languageTexts.builtInReadOnly(l.name),
-                                fontSize = 12.5.sp, modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = {
-                                scope.launch {
-                                    val copy = withContext(Dispatchers.IO) { LanguageManager.duplicate(l.id) }
-                                    copy?.let { onOpen(it.id) }
-                                }
-                            }) { Text(L.settings.languageTexts.duplicateToEdit) }
-                        }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (l.origin == LanguageManager.Origin.REPO) L.settings.languageTexts.communityReadOnly(l.name) else L.settings.languageTexts.builtInReadOnly(l.name),
+                            fontSize = 12.5.sp, modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            scope.launch {
+                                val copy = withContext(Dispatchers.IO) { LanguageManager.duplicate(l.id) }
+                                copy?.let { onOpen(it.id) }
+                            }
+                        }) { Text(L.settings.languageTexts.duplicateToEdit) }
                     }
                 }
                 if (editable) Text(L.settings.languageTexts.placeholdersNote, fontSize = 11.5.sp, lineHeight = 15.sp, color = muted)
@@ -177,6 +183,7 @@ internal fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (S
                     value = query, onValueChange = { query = it }, singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, null) },
                     placeholder = { Text(L.settings.languageTexts.search) },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,15 +200,30 @@ internal fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (S
                         }
                     } else Spacer(Modifier.weight(1f))
                     Box {
+                        val anchor = rememberChatAnchor(id)
+                        var areaMenu by remember(anchor) { mutableStateOf(false) }
+                        val presented = LocalSettingsPresented.current
+                        LaunchedEffect(presented) { if (!presented) areaMenu = false }
                         AssistChip(
                             onClick = { areaMenu = true },
+                            modifier = Modifier.chatAnchor(anchor, 12.dp),
                             label = { Text(area ?: L.settings.languageTexts.allParts, fontSize = 12.sp, maxLines = 1) },
                             leadingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) }
                         )
-                        AppDropdownMenu(expanded = areaMenu, onDismissRequest = { areaMenu = false }) {
-                            DropdownMenuItem(text = { Text(L.settings.languageTexts.allParts) }, onClick = { area = null; areaMenu = false })
-                            areas.forEach { (a, n) ->
-                                DropdownMenuItem(text = { Text(L.settings.targets.phraseCount(a, n)) }, onClick = { area = a; areaMenu = false; base = lang })
+                        ChatDropdownMenu(anchor, areaMenu && presented, { areaMenu = false },
+                            visual = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) }) {
+                            Column(Modifier.fillMaxWidth()) {
+                                ChatMenuRow(L.settings.languageTexts.allParts, active = area == null) {
+                                    area = null
+                                    areaMenu = false
+                                }
+                                areas.forEach { (a, n) ->
+                                    ChatMenuRow(L.settings.targets.phraseCount(a, n), active = area == a) {
+                                        area = a
+                                        areaMenu = false
+                                        base = lang
+                                    }
+                                }
                             }
                         }
                     }
@@ -210,7 +232,9 @@ internal fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (S
             }
         }
         if (rows.isEmpty()) item(key = "empty") {
-            Text(L.settings.languageTexts.nothingHere, fontSize = 13.sp, color = muted, modifier = Modifier.padding(vertical = 24.dp))
+            SettingsCardRow {
+                Text(L.settings.languageTexts.nothingHere, fontSize = 13.sp, color = muted, modifier = Modifier.padding(16.dp))
+            }
         }
         items(rows, key = { s.keys[it] }) { i ->
             val key = s.keys[i]
@@ -244,18 +268,18 @@ private fun TextRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val status = LanguageManager.status(lang, s, i)
     val statusColor = when (status) {
-        LanguageManager.Status.TRANSLATED -> ai.antigem.theme.AppColors.success
-        LanguageManager.Status.OUTDATED -> ai.antigem.theme.AppColors.warning
+        LanguageManager.Status.TRANSLATED -> ai.antigem.ui.settings.home.homeAccents()[1]
+        LanguageManager.Status.OUTDATED -> ai.antigem.ui.settings.home.homeAccents()[2]
         LanguageManager.Status.MISSING -> muted.copy(alpha = 0.5f)
     }
     val plural = s.isPlural(i)
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SettingsCardRow {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!english) Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(statusColor))
                 if (!english) Spacer(Modifier.width(6.dp))
                 Text(key, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (status == LanguageManager.Status.OUTDATED) SmallChip(L.settings.languageTexts.englishChanged, ai.antigem.theme.AppColors.warning)
+                if (status == LanguageManager.Status.OUTDATED) SmallChip(L.settings.languageTexts.englishChanged, statusColor)
             }
             SelectionContainer {
                 Text(
@@ -290,6 +314,7 @@ private fun TextRow(
                             save(map.isEmpty() || LanguageManager.checkText(s, i, map) == null, map.ifEmpty { null })
                         },
                         label = { Text(f) },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -303,7 +328,8 @@ private fun TextRow(
                         text = t
                         save(t.isEmpty() || LanguageManager.checkText(s, i, t) == null, t.ifEmpty { null })
                     },
-                    placeholder = { Text(L.settings.languageTexts.translationHint, color = muted.copy(alpha = 0.6f)) },
+                    placeholder = { Text(L.settings.languageTexts.translationHint, color = muted) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (text.isNotEmpty()) Problem(s, i, text)
@@ -326,7 +352,7 @@ private fun Problem(s: LanguageManager.Source, i: Int, value: Any) {
         )
         missing.isNotEmpty() -> Text(
             L.settings.languageTexts.leavesOut(missing.joinToString(" ") { "{$it}" }),
-            fontSize = 11.5.sp, color = ai.antigem.theme.AppColors.warning
+            fontSize = 11.5.sp, color = ai.antigem.ui.settings.home.homeAccents()[2]
         )
     }
 }

@@ -106,7 +106,8 @@ internal fun SettingsDirectory(
         ))
         AGENT_TOOLS -> buildList {
             if (access.allows(MCP)) add(ANTIGRAVITY.title to listOf(
-                link(MCP, Icons.Outlined.Hub), link(SKILLS_PLUGINS, Icons.Outlined.Psychology),
+                link(MCP, Icons.Outlined.Hub), link(AGY_MCP_CATALOG, Icons.Outlined.Storefront),
+                link(SKILLS_PLUGINS, Icons.Outlined.Psychology),
                 link(AGY_PLUGINS, Icons.Outlined.Extension)
             ))
             for (id in listOf(CLAUDE_PAGE, OPENCODE_PAGE, CODEX_PAGE, DSH_PAGE)) {
@@ -121,24 +122,6 @@ internal fun SettingsDirectory(
             }
             add(null to listOf(link(AGENT_SELECTION, Icons.Outlined.Tune)))
         }
-        DATA_RECOVERY -> listOf(
-            null to buildList {
-                add(link(FILE_PICKER, Icons.Outlined.FolderShared))
-                if (access.allows(BACKUPS)) add(link(BACKUPS, Icons.Outlined.Backup))
-                if (access.allows(UBUNTU_BACKUP)) add(link(UBUNTU_BACKUP, Icons.Outlined.Storage))
-                if (!access.pcActive && !access.remote) add(link(APP_RESET, Icons.Outlined.DeleteOutline))
-                add(link(PROJECT_CHECKPOINTS, Icons.Outlined.History))
-            },
-            null to listOf(link(DATA_PROTECTION, Icons.Outlined.Security))
-        )
-        ABOUT_HELP -> listOf(
-            null to listOf(link(ABOUT, Icons.Outlined.Info), link(UPDATES, Icons.Outlined.SystemUpdateAlt),
-                link(CHANGELOG, Icons.Outlined.History)),
-            null to buildList {
-                add(link(TROUBLESHOOT, Icons.Outlined.HealthAndSafety))
-                if (access.allows(DONATE)) add(link(DONATE, Icons.Outlined.FavoriteBorder))
-            }
-        )
         else -> emptyList()
     }
     SettingsList {
@@ -160,9 +143,9 @@ internal fun DirectoryLinks(vararg destinations: Pair<SettingsSection, ImageVect
 }
 
 private val SettingsSection.accentIndex: Int get() = when (this) {
-    TERMINAL_CONNECTION, TERMINAL_GESTURES, ANDROID_AUTOMATION, TEXT_SIZE, PILL_PAGES, TEAMS, TEAMS_HISTORY, JARVIS_SETUP, JARVIS_SEND, JARVIS_CONTEXT, MESSAGE_QUEUE, PET_ADD, PET_POWER -> 1
-    TERMINAL_SESSIONS, TERMINAL_KEYS, REA, TEAMS_NOTIFICATIONS, JARVIS_WAKE, JARVIS_APPROVALS, JARVIS_FOLLOW_UP, JARVIS_ANNOUNCEMENTS, NOTIFICATIONS, AGENT_STEPS, PILL_POSITION, MY_PETS -> 2
-    TERMINAL_LINUX, TERMUX_SUPPORT, ANDROID_DEV, CHAT_SIDEBAR, PET_STORE, SLASH_COMMANDS, CHAT_LINKS -> 3
+    PROJECT_CHECKPOINTS, TERMINAL_CONNECTION, TERMINAL_GESTURES, ANDROID_AUTOMATION, TEXT_SIZE, PILL_PAGES, TEAMS, TEAMS_HISTORY, JARVIS_SETUP, JARVIS_SEND, JARVIS_CONTEXT, MESSAGE_QUEUE, PET_ADD, PET_POWER -> 1
+    FILE_PICKER, TERMINAL_SESSIONS, TERMINAL_KEYS, REA, TEAMS_NOTIFICATIONS, JARVIS_WAKE, JARVIS_APPROVALS, JARVIS_FOLLOW_UP, JARVIS_ANNOUNCEMENTS, NOTIFICATIONS, AGENT_STEPS, PILL_POSITION, MY_PETS -> 2
+    DATA_PROTECTION, TERMINAL_LINUX, TERMUX_SUPPORT, ANDROID_DEV, CHAT_SIDEBAR, PET_STORE, SLASH_COMMANDS, CHAT_LINKS -> 3
     TERMINAL_TEXT, X11_DESKTOP, NETWORK_INTERCEPTOR, CUSTOM_FONTS, STEM_RENDERING, PILL_OVERVIEW, PET_OUTSIDE, JARVIS_TASKS, JARVIS_VOICE, TEAMS_KNOWLEDGE, JARVIS_SHORTCUTS, JARVIS_PERSONALITY, JARVIS_AVATAR -> 4
     else -> 0
 }

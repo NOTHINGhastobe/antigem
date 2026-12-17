@@ -34,6 +34,12 @@ A card groups choices that answer one question. Short, unclickable group heading
 
 A navigation card has **one silhouette**. In a long lazy list, let each row paint its part with first, middle, last or single corners. Derive corners and separators after applying visibility rules. Never put each sibling in a smaller outlined card. Reuse the same layout in short groups. Give one component ownership of each inset and gap.
 
+### About & help and developer tools
+
+Preserve the [8.11](system.md) donation illustration and release artwork inside the shared card shape. The moving border and hearts belong to Support AntiGem. Keep the colored release summary on What’s new. About & help has a single title-only link to that page.
+
+Use compact type for read-only technical details in App information, Diagnostics and Runtime. Pair a 12.5 sp label with a monospace value, letting the value flow below when needed. Group related readings under a 14 sp heading. Developer controls can use 14 sp titles and 12 sp hints while keeping a minimum 48 dp touch target. Keep standard sizing for navigation links.
+
 ## Preview the decision
 
 - **Directory.** Lead with the list. Appearance starts immediately with its five destinations. Keep unrelated demos, fake chat chrome and introductory paragraphs out. The two Chat navigation directories have a small layout key below their links as specified in [8.alpha](alpha.md#chat--navigation).

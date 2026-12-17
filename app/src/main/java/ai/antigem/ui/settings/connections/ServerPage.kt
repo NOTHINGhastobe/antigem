@@ -90,6 +90,7 @@ internal fun ResetPage() {
         ConnectionCard {
             if (eligible) {
                 Text(L.settings.chrootSettingsScreens.wipesEverythingOfAntigemItsBuilt(ChrootManager.BASE_DIR))
+                Text(L.settings.systemPages.outside)
                 TextButton(onClick = { show = true }, modifier = Modifier.searchableSetting(SettingsSection.APP_RESET,
                     L.settings.chrootSettingsScreens.deleteAllAppDataFactoryReset, keywords = "wipe erase clear everything")) {
                     Text(L.settings.chrootSettingsScreens.deleteAllAppDataFactoryReset, color = MaterialTheme.colorScheme.error)

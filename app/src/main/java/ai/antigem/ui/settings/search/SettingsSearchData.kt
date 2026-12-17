@@ -72,6 +72,7 @@ internal object SettingsSearchData {
                 SettingsSection.TERMINAL_LINUX -> "termux ubuntu chroot linux desktop X11"
                 SettingsSection.STEM_RENDERING -> "STEM syntax examples guide"
                 SettingsSection.CHAT_HEADER -> "chat header icons buttons shortcuts"
+                SettingsSection.LANGUAGE -> "app language installed languages translation locale english"
                 SettingsSection.AGENT_PICKER -> "new chat compact agents row"
                 SettingsSection.FLOATING_PILLS -> "floating switcher"
                 SettingsSection.GLASS_MOTION -> "blur effects dropdown animations"
@@ -82,7 +83,8 @@ internal object SettingsSearchData {
                 SettingsSection.STEM_BUNDLE -> "download remove cache libraries"
                 else -> ""
             }
-            out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, aliases, null, Kind.PAGE, path(s, null, includeSelf = false, chroot = chroot))
+            val jarvis = if (s == SettingsSection.LANGUAGE) "app_language" else null
+            out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, aliases, jarvis, Kind.PAGE, path(s, null, includeSelf = false, chroot = chroot))
         }
         for (s in listOf(SettingsSection.CLAUDE_PAGE, SettingsSection.OPENCODE_PAGE, SettingsSection.CODEX_PAGE, SettingsSection.DSH_PAGE)) {
             if (!available(s)) continue

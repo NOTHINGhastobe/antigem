@@ -71,7 +71,7 @@ sealed class ChatFeedItem(val key: String, val contentType: String) {
  * Folds the thinking and tool steps of replies (Settings → Appearance → Group Agent Steps, on by default; off: every
  * step is its own tile). A run of steps (no reply text between them) becomes one pill when it has at least the
  * "Fold after" number of steps (AuthPreferences.groupStepsMin, default 2). Values of 0 and 1 fold even a single step.
- * A pill the user opens stays open while they stay in that chat (ChatScreen tracks the open pills).
+ * A live group folds at the same threshold as a finished one. A group the user opens stays open in that chat.
  * Steps that need the user (an approval, a question), show a picture or are system notices always stay full tiles.
  */
 object StepGroups {
@@ -174,7 +174,8 @@ object StepGroups {
                 started = startedAt[key] ?: 0L
                 ended = if (started > 0) endedAt.getOrPut(key) { now } else 0L
             }
-            val open = key in expandedKeys || (activeEnd && key !in collapsedKeys)
+            // Live work updates the pill's clock and counts. Only a user action opens its steps.
+            val open = key in expandedKeys && key !in collapsedKeys
             out.add(ChatFeedItem.StepGroup(first.key, run, open, live, started, ended))
             if (open) out.addAll(run)
         }

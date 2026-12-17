@@ -194,7 +194,7 @@ internal fun SetupPrimaryButton(
     SetupAction(text, onClick, Modifier.fillMaxWidth(), icon, primary = true, enabled = enabled)
 }
 
-/** The visible rectangle is 36 dp tall at normal text scale. Its full 48 dp slot responds to taps. */
+/** The visible capsule is 36 dp tall at normal text scale. Its full 48 dp slot responds to taps. */
 @Composable
 internal fun PermissionAllowButton(onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
@@ -204,7 +204,7 @@ internal fun PermissionAllowButton(onClick: () -> Unit) {
             .glassPress(interaction)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = 6.dp)
-            .setupGlass(radius = 0)
+            .setupGlass(radius = 18)
             .background(ink.copy(alpha = .06f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center

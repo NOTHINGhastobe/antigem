@@ -8,6 +8,7 @@ import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.SettingsSection.*
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.ChatActionIcon
+import ai.antigem.ui.components.NewChatIconSize
 import ai.antigem.ui.components.ChatActionSlot
 import ai.antigem.ui.components.UsageMetric
 import androidx.compose.ui.semantics.*
@@ -182,8 +183,7 @@ internal fun ChatNavigationPage(
         }
         if (section == CHAT_HEADER) part("header", "icons", "settings.dialog.chatHeaderIcons",
             "settings.dialog.newChat", "settings.dialog.ideCodeEditor", "common.terminal", "settings.dialog.webBrowser",
-            "common.notesToDos", "settings.dialog.filesFileExplorer", "settings.dialog.runBuildRunCommands",
-            "settings.dialog.chatMenuHeaderItem") {
+            "common.notesToDos", "settings.dialog.filesFileExplorer", "settings.dialog.runBuildRunCommands") {
             // Chat Header Icons Card: shortcut buttons in the chat's top bar, next to the project
             ChatHeaderIconsCard(
                 items = chatHeaderItems,
@@ -265,7 +265,8 @@ private fun HeaderSample(items: List<String>, floating: Boolean, telemetry: Bool
     val layout = ai.antigem.ui.chat.headerLayout(shortcuts, floating, telemetry, width, center, LocalTalkBackOn.current)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = (maxWidth / width.coerceAtLeast(1.dp)).coerceIn(.15f, 1f)
-        val icon = Modifier.size(ChatActionSlot * scale).padding((ChatActionSlot - ChatActionIcon) / 2 * scale)
+        val slot = Modifier.size(ChatActionSlot * scale)
+        val icon = slot.padding((ChatActionSlot - ChatActionIcon) / 2 * scale)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Menu, L.chat.screen.openDrawer, icon)
             Column(Modifier.weight(1f)) {
@@ -276,11 +277,12 @@ private fun HeaderSample(items: List<String>, floating: Boolean, telemetry: Bool
                 }
             }
             layout.visible.forEach { id ->
-                Icon(headerShortcutIcon(id), shortcutLabel(id), icon)
+                val glyph = if (id == "newchat") slot.padding((ChatActionSlot - NewChatIconSize) / 2 * scale) else icon
+                Icon(headerShortcutIcon(id), shortcutLabel(id), glyph)
             }
         }
     }
-    val legend = (if ("newchat" !in layout.visible) listOf("newchat") else emptyList()) + layout.hidden
+    val legend = layout.hidden
     if (legend.isNotEmpty()) Text(L.settings.alpha.overflow + " · " + legend.joinToString { shortcutLabel(it) },
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

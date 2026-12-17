@@ -61,11 +61,11 @@ Move `attention/ChatAlertsSettings.kt` and the vibration controls from `AgentsSe
 
 ### Language
 
-`LANGUAGE` opens on current app language and a searchable installed list with native names, language direction and selection. Put **AI replies** close by with off, match app or custom language. App language and reply language are independent.
+`LANGUAGE` opens directly on the installed languages in one card. Start each row with the native name and show direction, progress and selection. Keep search on the download page and language codes in details. Omit codes from both lists. Group **Download more languages** and **Create or import** in the next card. Finish with **AI replies** and its independent choice of agent default, app language or custom language. Use the shared anchored menu for each installed language and the Settings sheet for details.
 
 | Child | Preserve and clarify |
 | --- | --- |
-| **Get more languages** | Community search, saved/offline catalog, refresh, progress, pack version, authors, update one/all, retry, source and reporting links. Download and switch are distinct decisions. |
+| **Download more languages** | Community search, saved/offline catalog, refresh, progress, pack version, authors, update one/all, retry, source and reporting links. Download and switch are distinct decisions. |
 | **Language details** | Origin, coverage, outdated count, authors, version, RTL, use, duplicate, view/edit texts, export/template/JSON, share and appropriate remove/delete. Explain when built-in or community content requires a copy. |
 | **Texts** (`LANGUAGE_TEXTS`) | Preserve language ID. One query, missing/outdated/translated/all filter, part filter, source and editable translation. Keep placeholder and invalid-text warnings, per-entry save feedback and the return list offset. |
 | **Create or import** | Start blank or from a copy. Name, native name, code, variant, description and authors. File or clipboard import with accepted, retained and refused count and Use now/Later. Retain AI translation prompt, clipboard and community submission paths. |
