@@ -46,6 +46,45 @@ internal fun SettingsDirectory(
             if (tools) MCP.title else null, id = id.name) { open(target) }
     }
     val groups: List<Pair<String?, List<SettingsRowItem>>> = when (section) {
+        FLOATING_PILLS -> listOf(
+            null to listOf(
+                link(PILL_HANDLE, Icons.Outlined.Tune),
+                link(PILL_PAGES, Icons.Outlined.Reorder),
+                link(PILL_OVERVIEW, Icons.Outlined.Dashboard),
+                link(PILL_POSITION, Icons.Outlined.Lock)
+            )
+        )
+        HOME_SCREEN -> listOf(
+            null to listOf(
+                link(HOME_WIDGETS, Icons.Outlined.Widgets),
+                link(HOME_LOOK, Icons.Outlined.Palette),
+                link(HOME_CHATS, Icons.Outlined.ChatBubbleOutline),
+                link(HOME_MENU, Icons.Outlined.MoreVert),
+                link(HOME_SCRIPTS, Icons.Outlined.Code),
+                link(HOME_TERMINAL, Icons.Outlined.Terminal),
+                link(HOME_SECURITY, Icons.Outlined.Key)
+            ),
+            L.settings.personal.manage to buildList {
+                add(link(JARVIS, Icons.Outlined.Mic))
+                if (access.allows(AGY_VOICE)) add(link(AGY_VOICE, Icons.Outlined.RecordVoiceOver))
+                add(link(NETWORK_INTERCEPTOR, Icons.Outlined.NetworkCheck))
+            }
+        )
+        CHAT_NAVIGATION -> listOf(
+            L.settings.personal.messages to listOf(
+                link(MESSAGE_DETAILS, Icons.Outlined.Info), link(AGENT_STEPS, Icons.Outlined.Layers),
+                link(CHAT_LINKS, Icons.Outlined.Link), link(STEM_RENDERING, Icons.Outlined.Science)
+            ),
+            L.settings.personal.sending to listOf(link(MESSAGE_QUEUE, Icons.Outlined.Schedule)),
+            L.settings.personal.layout to listOf(
+                link(CHAT_HEADER, Icons.Outlined.Tune), link(CHAT_SIDEBAR, Icons.Outlined.History),
+                link(CHAT_JUMP, Icons.Outlined.ArrowDownward), link(FLOATING_PILLS, Icons.Outlined.Widgets)
+            ),
+            L.settings.personal.shortcuts to listOf(
+                link(TEXT_SIZE, Icons.Outlined.TextFields), link(NOTIFICATIONS, Icons.Outlined.Notifications),
+                link(SLASH_COMMANDS, Icons.Outlined.Bolt)
+            )
+        )
         AGENTS -> listOf(
             null to listOf(link(AGENT_SELECTION, Icons.Outlined.Tune)),
             null to agentLinks(false),

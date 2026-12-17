@@ -11,6 +11,25 @@ import ai.antigem.i18n.L
 enum class SettingsSection(private val titleText: () -> String, private val subtitleText: () -> String) {
     MAIN({ L.common.settings }, { L.settings.dialog.configureYourAntigemExperience }),
     CHAT_NAVIGATION({ L.settings.home.chat }, { L.settings.home.chatHint }),
+    MESSAGE_DETAILS({ L.settings.personal.messageDetails }, { L.settings.personal.messageDetailsHint }),
+    AGENT_STEPS({ L.settings.personal.agentSteps }, { L.settings.personal.agentStepsHint }),
+    CHAT_LINKS({ L.settings.personal.chatLinks }, { L.settings.personal.chatLinksHint }),
+    CHAT_HEADER({ L.settings.personal.chatHeader }, { L.settings.personal.chatHeaderHint }),
+    CHAT_SIDEBAR({ L.settings.personal.chatSidebar }, { L.settings.personal.chatSidebarHint }),
+    CHAT_JUMP({ L.settings.dialog.jumpToBottomButton }, { L.settings.dialog.jumpToBottomButtonHint }),
+    PILL_HANDLE({ L.settings.personal.pillHandle }, { L.settings.personal.pillHandleHint }),
+    PILL_PAGES({ L.settings.dialog.pillGroupPages }, { L.settings.personal.pillPagesHint }),
+    PILL_OVERVIEW({ L.settings.dialog.pillGroupOverview }, { L.settings.personal.pillOverviewHint }),
+    PILL_POSITION({ L.settings.personal.pillPosition }, { L.settings.personal.pillPositionHint }),
+    LANGUAGE_STORE({ L.settings.language.getMore }, { L.settings.language.getMoreAbout }),
+    LANGUAGE_CREATE({ L.settings.personal.languageCreate }, { L.settings.personal.languageCreateHint }),
+    HOME_WIDGETS({ L.homescreen.settings.widgets }, { L.homescreen.settings.liveAntigemOnYourHomeScreen }),
+    HOME_LOOK({ L.homescreen.settings.widgetLook }, { L.settings.personal.homeLookHint }),
+    HOME_CHATS({ L.settings.personal.homeChats }, { L.settings.personal.homeChatsHint }),
+    HOME_MENU({ L.homescreen.settings.appIconMenu }, { L.settings.personal.homeMenuHint }),
+    HOME_SCRIPTS({ L.settings.personal.homeScripts }, { L.settings.personal.homeScriptsHint }),
+    HOME_TERMINAL({ L.settings.personal.homeTerminal }, { L.settings.personal.homeTerminalHint }),
+    HOME_SECURITY({ L.settings.personal.homeSecurity }, { L.settings.personal.homeSecurityHint }),
     NOTIFICATIONS({ L.components.appPermissions.notifications }, { L.settings.home.notificationsHint }),
     CONNECTIONS({ L.cloud.agyCloudUi.connections }, { L.settings.home.connectionsHint }),
     DEVICE_TOOLS({ L.settings.home.device }, { L.settings.home.deviceHint }),
@@ -134,6 +153,10 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
 
     internal fun parentFor(chroot: Boolean): SettingsSection = when (this) {
         THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
+        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP -> CHAT_NAVIGATION
+        PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION -> FLOATING_PILLS
+        LANGUAGE_STORE, LANGUAGE_CREATE -> LANGUAGE
+        HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY -> HOME_SCREEN
         MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS -> CHAT_NAVIGATION
         ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
         SERVERS, CONNECT_PC, GITHUB -> CONNECTIONS

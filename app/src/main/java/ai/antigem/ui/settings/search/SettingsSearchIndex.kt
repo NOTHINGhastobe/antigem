@@ -46,15 +46,32 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
     }
 
     private val items = entries.map { Item(it) }
+    // Retain row IDs for older recents while showing a single result for a page and its matching title.
+    private val sharedTitles = setOf(SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
+        SettingsSection.HOME_LOOK, SettingsSection.HOME_MENU)
+    private val pageTitles = entries.filter { it.kind == SettingsIndexEntry.Kind.PAGE && it.page == null }
+        .associate { it.section to it.title }
     val size: Int get() = items.size
 
     fun byId(id: String): SettingsIndexEntry? {
         items.firstOrNull { it.e.id == id }?.let { return it.e }
+        if (id.substringBefore('/') in setOf("CHAT_NAVIGATION", "APPEARANCE")) {
+            val page = when (id.substringAfter('/')) {
+                "settings.dialog.jumpToBottomButton" -> "CHAT_JUMP"
+                "settings.modern.title" -> "CHAT_NAVIGATION"
+                else -> null
+            }
+            if (page != null) return items.firstOrNull { it.e.id == "page:$page" }?.e
+        }
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
+            "CHAT_NAVIGATION" -> listOf("MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "CHAT_HEADER", "CHAT_SIDEBAR", "CHAT_JUMP")
+            "FLOATING_PILLS" -> listOf("PILL_HANDLE", "PILL_PAGES", "PILL_OVERVIEW", "PILL_POSITION")
+            "LANGUAGE" -> listOf("LANGUAGE_STORE", "LANGUAGE_CREATE")
+            "HOME_SCREEN" -> listOf("HOME_WIDGETS", "HOME_LOOK", "HOME_CHATS", "HOME_MENU", "HOME_SCRIPTS", "HOME_TERMINAL", "HOME_SECURITY")
             "AGENTS" -> listOf("NOTIFICATIONS")
             "TERMINAL" -> listOf("CUSTOM_FONTS")
-            "APPEARANCE" -> listOf("CHAT_NAVIGATION", "THEMES", "TEXT_SIZE", "HOME_SCREEN")
+            "APPEARANCE" -> listOf("CHAT_HEADER", "CHAT_SIDEBAR", "CHAT_JUMP", "MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "THEMES", "TEXT_SIZE", "HOME_TERMINAL")
             "PETS" -> listOf("PET_ADD", "PET_BEHAVIOR", "PET_OUTSIDE", "PET_POWER")
             else -> return null
         }
@@ -69,6 +86,8 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
         if (tokens.isEmpty()) return emptyList()
         val hits = ArrayList<SettingsHit>()
         for (it in items) {
+            if (it.e.kind == SettingsIndexEntry.Kind.SETTING && it.e.section in sharedTitles &&
+                it.e.title == pageTitles[it.e.section]) continue
             var total = 0
             var ranges: MutableList<IntRange>? = null
             var ok = true

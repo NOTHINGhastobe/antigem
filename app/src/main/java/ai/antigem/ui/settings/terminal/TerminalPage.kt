@@ -206,6 +206,9 @@ internal fun TerminalPage(
                 if (chroot) SettingsSection.X11_DESKTOP to Icons.Outlined.DesktopWindows
                 else SettingsSection.TERMUX_SUPPORT to Icons.Outlined.Cable, open = open)
         }
+        part("launcher", "link") {
+            ai.antigem.ui.settings.home.DirectoryLinks(SettingsSection.HOME_TERMINAL to Icons.Outlined.Terminal, open = open)
+        }
         part("launch", "action", "settings.dialog.launchTerminalNow") {
             SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.launchTerminalNow) {
                 Button(onClick = onOpenLocalTerminal, modifier = Modifier.fillMaxWidth()) {

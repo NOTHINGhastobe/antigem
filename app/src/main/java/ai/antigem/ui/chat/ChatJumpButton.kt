@@ -51,8 +51,8 @@ internal fun BoxScope.ChatJumpButton(
     ) { if (it) 1f else .84f }
 
     val alignment = when (config.position) {
-        JumpButtonPosition.LEFT -> Alignment.BottomStart
-        JumpButtonPosition.RIGHT -> Alignment.BottomEnd
+        JumpButtonPosition.LEFT -> androidx.compose.ui.AbsoluteAlignment.BottomLeft
+        JumpButtonPosition.RIGHT -> androidx.compose.ui.AbsoluteAlignment.BottomRight
         JumpButtonPosition.CENTER -> Alignment.BottomCenter
     }
     // Report the top of the actual occupied area, including the configured gap.

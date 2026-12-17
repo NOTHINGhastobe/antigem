@@ -89,11 +89,12 @@ internal fun ChatSettingsContent(
                     section.title, bg, border, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
                 ) { nav.open(SERVERS) }
                 MAIN -> SettingsHome(access, nav::open)
-                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP ->
+                AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP,
+                CHAT_NAVIGATION, HOME_SCREEN, FLOATING_PILLS ->
                     ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open)
-                NOTIFICATIONS -> ai.antigem.ui.settings.notifications.NotificationsPage()
-                LANGUAGE -> LanguageScreen { nav.open(SettingsRoute.LanguageTexts(it)) }
-                LANGUAGE_TEXTS -> LanguageTextsScreen((route as SettingsRoute.LanguageTexts).id,
+                NOTIFICATIONS -> ai.antigem.ui.settings.notifications.NotificationsPage(nav::open)
+                LANGUAGE, LANGUAGE_STORE, LANGUAGE_CREATE -> LanguageScreen(section, nav::open) { nav.open(SettingsRoute.LanguageTexts(it)) }
+                LANGUAGE_TEXTS -> ai.antigem.ui.settings.language.LanguageTextsScreen((route as SettingsRoute.LanguageTexts).id,
                     onGone = { nav.missingEntity(visit.id) }) {
                     nav.open(SettingsRoute.LanguageTexts(it))
                 }
@@ -104,12 +105,16 @@ internal fun ChatSettingsContent(
                 THEMES -> ThemesPage(vm.themeMode.homeValue(), vm::setThemeMode)
                 APPEARANCE -> AppearancePage(vm.themeMode.homeValue(), chatFontScale, nav::open)
                 CUSTOM_FONTS -> CustomFontsPage(chatFontScale)
-                TEXT_SIZE -> TextSizePage(chatFontScale, vm::setChatFontScale) { scale ->
+                TEXT_SIZE -> TextSizePage(
+                    vm.chatFontScale.collectAsState(initial = chatFontScale).value, vm::setChatFontScale
+                ) { scale ->
                     vm.setAppFontScale(scale)
                     AppFontScale.restart(context)
                 }
-                CHAT_NAVIGATION -> ai.antigem.ui.settings.chat.ChatNavigationPage(
-                    cardBg = bg, cardBorder = border, open = nav::open,
+                CHAT_JUMP -> ai.antigem.ui.settings.chat.JumpButtonPage { nav.back() }
+                MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, CHAT_HEADER, CHAT_SIDEBAR -> ai.antigem.ui.settings.chat.ChatNavigationPage(
+                    section = section,
+                    cardBg = bg, cardBorder = border,
                     chatHeaderItems = vm.chatHeaderItems.homeValue(),
                     onSetChatHeaderItems = vm::setChatHeaderItems,
                     groupAgentSteps = vm.groupAgentSteps.homeValue(),
@@ -119,13 +124,12 @@ internal fun ChatSettingsContent(
                     showMessageStats = vm.showMessageStats.homeValue(),
                     onToggleShowMessageStats = vm::setShowMessageStats
                 )
-                FLOATING_PILLS -> FloatingPillsSubScreen(
+                PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION -> ai.antigem.ui.settings.chat.FloatingPillsSubScreen(
+                    section = section, open = nav::open,
                     floatingSwitcherOrientation = vm.floatingSwitcherOrientation.homeValue(),
                     floatingSwitcherItems = vm.floatingSwitcherItems.homeValue(),
                     floatingSwitcherAutoCollapseSec = vm.floatingSwitcherAutoCollapseSec.homeValue(),
                     floatingSwitcherHandleIcon = vm.floatingSwitcherHandleIcon.homeValue(),
-                    cardBg = bg,
-                    cardBorder = border,
                     onSetFloatingSwitcherOrientation = vm::setFloatingSwitcherOrientation,
                     onSetFloatingSwitcherHandleIcon = vm::setFloatingSwitcherHandleIcon,
                     onSetFloatingSwitcherItems = vm::setFloatingSwitcherItems,
@@ -175,7 +179,7 @@ internal fun ChatSettingsContent(
                 )
                 GLOBAL_CONTEXT -> GlobalContextScreen()
                 EGM -> EgmScreen(bg, border)
-                MESSAGE_QUEUE -> ai.antigem.ui.agents.MessageQueueSettings()
+                MESSAGE_QUEUE -> ai.antigem.ui.settings.chat.MessageQueueSettings(vm.messageQueue)
                 AGENT_MEMORY -> AgentMemoryScreen(onOpenHistory = { nav.open(AGENT_HISTORY) })
                 AGENT_HISTORY -> AgentHistoryScreen()
                 STEM_RENDERING -> StemRenderingScreen()
@@ -206,10 +210,9 @@ internal fun ChatSettingsContent(
                 }
                 AGY_CLOUD -> LegacyCardColumn { ai.antigem.ui.cloud.AgyCloudSettingsCard() }
                 AGY_VOICE -> LegacyCardColumn { ai.antigem.ui.voice.AgyVoiceCallSettingsCard() }
-                HOME_SCREEN -> LegacyCardColumn {
-                    LauncherSettings()
-                    ai.antigem.ui.homescreen.HomeScreenSettingsCard()
-                }
+                HOME_TERMINAL -> LegacyCardColumn { LauncherSettings() }
+                HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_SECURITY ->
+                    LegacyCardColumn { ai.antigem.ui.homescreen.HomeScreenSettingsCard(section, nav::open) }
                 FILE_PICKER -> LegacyCardColumn { ai.antigem.ui.files.FilePickerSettingsCard() }
                 CLAUDE -> ai.antigem.ui.claude.ClaudeSettingsGroup(claude, bg) { nav.open(SettingsRoute.Claude(it)) }
                 OPENCODE -> ai.antigem.ui.opencode.OpenCodeSettingsGroup(vm.openCodeBackend, bg) { nav.open(SettingsRoute.OpenCode(it)) }
@@ -279,7 +282,11 @@ private fun SettingsDestination(
     }
     when (target) {
         MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
-        CHAT_NAVIGATION, THEMES, TEXT_SIZE, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
+        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
+        PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION,
+        LANGUAGE_STORE, LANGUAGE_CREATE,
+        HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY,
+        MESSAGE_QUEUE, STEM_RENDERING, CHAT_NAVIGATION, THEMES, TEXT_SIZE, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
         LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
         ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
         FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)

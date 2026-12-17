@@ -127,7 +127,9 @@ internal fun shortDate(day: String): String = runCatching {
  * so the page opens complete; the community list is fetched again once the page has slid in.
  */
 @Composable
-fun LanguageScreen(onOpenTexts: (String) -> Unit) {
+internal fun LanguageScreen(
+    section: SettingsSection, open: (SettingsSection) -> Unit, onOpenTexts: (String) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val languages = LanguageManager.languages
@@ -294,10 +296,17 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
         else -> null
     }
 
+    val filtered = remember(languages, query) {
+        val q = query.trim()
+        languages.filter { info ->
+            listOf(info.name, info.nativeName, info.code, info.variant).any { it.contains(q, ignoreCase = true) }
+        }
+    }
     val listState = rememberLazyListState()
     ai.antigem.ui.settings.search.SearchList(state = listState, spacing = 10.dp, complete = !loading, keyFor = { t ->
         when (t.row) {
             "settings.language.appLanguage" -> "head"
+            "settings.personal.installed" -> "installed"
             "settings.language.newLanguage", "settings.language.importLanguage" -> "actions"
             "settings.language.getMore" -> "community"
             "settings.language.aiReplies" -> "ai"
@@ -305,114 +314,140 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
             else -> t.id
         }
     }) {
-        item(key = "head", contentType = "head") {
-            SearchableSetting(
-                SettingsSection.LANGUAGE, L.settings.language.appLanguage, hint = L.settings.language.appLanguageAbout, keywords = "translation locale english",
-                jarvis = "app_language"
-            ) {
-                SectionTitle(Icons.Outlined.Translate, L.settings.language.appLanguage, L.settings.language.appLanguageAbout)
-            }
-        }
-        if (languages.isEmpty()) item(key = "loading", contentType = "loading") {
-            // the height of a row, so the page doesn't jump when the list comes in
-            Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
-                if (loading && slowLoad) CircularProgressIndicator(Modifier.size(28.dp))
-            }
-        }
-        items(languages, key = { "lang:${it.id}" }, contentType = { "language" }) { info ->
-            val update = if (info.origin == LanguageManager.Origin.REPO && states[info.packId] == LanguageRepo.State.UPDATE)
-                packs.firstOrNull { it.id == info.packId } else null
-            LanguageRow(
-                info = info,
-                selected = info.id == current,
-                busy = switching == info.id || info.packId in LanguageRepo.downloading,
-                update = update,
-                onSelect = { select(info.id) },
-                onUpdate = { update?.let { download(it) } },
-                onAbout = { details = LanguageDetails(info = info, pack = packs.firstOrNull { it.id == info.packId && info.packId.isNotBlank() }) },
-                onOpenTexts = { onOpenTexts(info.id) },
-                onDuplicate = { duplicate(info.id) },
-                onDetails = { editingInfo = info },
-                onSave = { saveFile(info) },
-                onShare = { share(info) },
-                onCopy = { copyJson(info) },
-                onSend = { sending = info },
-                onDelete = { deleting = info },
-                modifier = Modifier.animateItem().searchTarget(SettingsSection.LANGUAGE, info.name, "lang:${info.id}")
-            )
-        }
-        item(key = "actions", contentType = "actions") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                FilledTonalButton(
-                    onClick = { creating = true },
-                    modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.newLanguage, keywords = "create translation own").weight(1f)
+        if (section == SettingsSection.LANGUAGE) {
+            item(key = "head", contentType = "head") {
+                SearchableSetting(
+                    SettingsSection.LANGUAGE, L.settings.language.appLanguage, hint = L.settings.language.appLanguageAbout, keywords = "translation locale english",
+                    jarvis = "app_language"
                 ) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(L.settings.language.newLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    SectionTitle(Icons.Outlined.Translate, L.settings.language.appLanguage, L.settings.language.appLanguageAbout)
                 }
-                Box(Modifier.weight(1f)) {
-                    OutlinedButton(
-                        onClick = { importMenu = true },
-                        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.importLanguage, keywords = "language file clipboard json").fillMaxWidth()
+            }
+            item(key = "current") {
+                languages.firstOrNull { it.id == current }?.let {
+                    Text(it.label, style = MaterialTheme.typography.titleLarge)
+                }
+            }
+            item(key = "ai", contentType = "ai") { Box(Modifier.padding(top = 8.dp)) { AiReplyCard() } }
+            item(key = "links") {
+                ai.antigem.ui.settings.home.DirectoryLinks(
+                    SettingsSection.LANGUAGE_STORE to Icons.Outlined.CloudDownload,
+                    SettingsSection.LANGUAGE_CREATE to Icons.Outlined.Add, open = open)
+            }
+            item(key = "installed") {
+                OutlinedTextField(query, { query = it }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.LANGUAGE, L.settings.personal.installed),
+                    label = { Text(L.settings.personal.installed) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, L.common.clear) }
+                    })
+            }
+            if (languages.isNotEmpty() && filtered.isEmpty()) item(key = "none") {
+                Text(L.settings.language.noMatch(query.trim()))
+            }
+            if (languages.isEmpty()) item(key = "loading", contentType = "loading") {
+                // the height of a row, so the page doesn't jump when the list comes in
+                Box(Modifier.fillMaxWidth().height(76.dp), contentAlignment = Alignment.Center) {
+                    if (loading && slowLoad) CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            }
+            items(filtered, key = { "lang:${it.id}" }, contentType = { "language" }) { info ->
+                val update = if (info.origin == LanguageManager.Origin.REPO && states[info.packId] == LanguageRepo.State.UPDATE)
+                    packs.firstOrNull { it.id == info.packId } else null
+                LanguageRow(
+                    info = info,
+                    selected = info.id == current,
+                    busy = switching == info.id || info.packId in LanguageRepo.downloading,
+                    update = update,
+                    onSelect = { select(info.id) },
+                    onUpdate = { update?.let { download(it) } },
+                    onAbout = { details = LanguageDetails(info = info, pack = packs.firstOrNull { it.id == info.packId && info.packId.isNotBlank() }) },
+                    onOpenTexts = { onOpenTexts(info.id) },
+                    onDuplicate = { duplicate(info.id) },
+                    onDetails = { editingInfo = info },
+                    onSave = { saveFile(info) },
+                    onShare = { share(info) },
+                    onCopy = { copyJson(info) },
+                    onSend = { sending = info },
+                    onDelete = { deleting = info },
+                    modifier = Modifier.animateItem().searchTarget(SettingsSection.LANGUAGE, info.name, "lang:${info.id}")
+                )
+            }
+        } else if (section == SettingsSection.LANGUAGE_CREATE) {
+            item(key = "actions", contentType = "actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilledTonalButton(
+                        onClick = { creating = true },
+                        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE_CREATE, L.settings.language.newLanguage, keywords = "create translation own").weight(1f)
                     ) {
-                        Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(L.settings.language.importLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(L.settings.language.newLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    AppDropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(L.settings.language.importFromFile) },
-                            leadingIcon = { Icon(Icons.Outlined.FileOpen, null) },
-                            onClick = { importMenu = false; openLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(L.settings.language.importFromClipboard) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
-                            onClick = {
-                                importMenu = false
-                                importText(runCatching { clipboard(context).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull())
-                            }
-                        )
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { importMenu = true },
+                            modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE_CREATE, L.settings.language.importLanguage, keywords = "language file clipboard json").fillMaxWidth()
+                        ) {
+                            Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(L.settings.language.importLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        AppDropdownMenu(expanded = importMenu, onDismissRequest = { importMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(L.settings.language.importFromFile) },
+                                leadingIcon = { Icon(Icons.Outlined.FileOpen, null) },
+                                onClick = { importMenu = false; openLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(L.settings.language.importFromClipboard) },
+                                leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) },
+                                onClick = {
+                                    importMenu = false
+                                    importText(runCatching { clipboard(context).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull())
+                                }
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        item(key = "community", contentType = "community") {
-            CommunityHeader(
-                updates = updates,
-                checking = checking,
-                showSearch = available.size > 6,
-                query = query,
-                onQuery = { query = it },
-                onUpdateAll = ::updateAll
-            )
-        }
-        items(shown, key = { "pack:${it.id}" }, contentType = { "pack" }) { p ->
-            PackRow(
-                pack = p,
-                busy = p.id in LanguageRepo.downloading,
-                onDownload = { download(p) },
-                onClick = { details = LanguageDetails(info = null, pack = p) },
-                modifier = Modifier.animateItem()
-            )
-        }
-        communityNote?.let { note ->
-            item(key = "community-note", contentType = "note") {
-                Text(note, fontSize = 13.sp, lineHeight = 18.sp, color = muted, modifier = Modifier.padding(horizontal = 4.dp).animateItem())
+            item(key = "translate", contentType = "translate") { TranslateWithAiCard() }
+            item(key = "note", contentType = "note") {
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Icon(Icons.Outlined.Info, null, Modifier.size(16.dp).padding(top = 2.dp), tint = muted)
+                    Spacer(Modifier.width(8.dp))
+                    Text(L.settings.language.shareNote, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+                }
             }
-        }
-        item(key = "community-links", contentType = "links") { CommunityLinks() }
+        } else {
+            item(key = "community", contentType = "community") {
+                CommunityHeader(
+                    updates = updates,
+                    checking = checking,
+                    showSearch = true,
+                    query = query,
+                    onQuery = { query = it },
+                    onUpdateAll = ::updateAll
+                )
+            }
+            items(shown, key = { "pack:${it.id}" }, contentType = { "pack" }) { p ->
+                PackRow(
+                    pack = p,
+                    busy = p.id in LanguageRepo.downloading,
+                    onDownload = { download(p) },
+                    onClick = { details = LanguageDetails(info = null, pack = p) },
+                    modifier = Modifier.animateItem()
+                )
+            }
+            communityNote?.let { note ->
+                item(key = "community-note", contentType = "note") {
+                    Text(note, fontSize = 13.sp, lineHeight = 18.sp, color = muted, modifier = Modifier.padding(horizontal = 4.dp).animateItem())
+                }
+            }
+            item(key = "community-links", contentType = "links") { CommunityLinks() }
 
-        item(key = "ai", contentType = "ai") { Box(Modifier.padding(top = 8.dp)) { AiReplyCard() } }
-        item(key = "translate", contentType = "translate") { TranslateWithAiCard() }
-        item(key = "note", contentType = "note") {
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(horizontal = 4.dp)) {
-                Icon(Icons.Outlined.Info, null, Modifier.size(16.dp).padding(top = 2.dp), tint = muted)
-                Spacer(Modifier.width(8.dp))
-                Text(L.settings.language.shareNote, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
-            }
         }
     }
 
@@ -605,6 +640,7 @@ private fun LanguageRow(
                     },
                     fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                Text(if (info.rtl) L.settings.language.rtl else L.settings.personal.ltr, fontSize = 11.5.sp, color = muted)
                 byLine(info.authors)?.let { Text(it, fontSize = 11.5.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (!english) {
                     Spacer(Modifier.height(6.dp))
@@ -739,7 +775,7 @@ private fun CommunityHeader(
     // a banner coming or going slides the rows below instead of making them jump
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SearchableSetting(
-            SettingsSection.LANGUAGE, L.settings.language.getMore, hint = L.settings.language.getMoreAbout,
+            SettingsSection.LANGUAGE_STORE, L.settings.language.getMore, hint = L.settings.language.getMoreAbout,
             keywords = "download community translations"
         ) {
             SectionTitle(Icons.Outlined.Public, L.settings.language.getMore, L.settings.language.getMoreAbout) {
@@ -1131,7 +1167,7 @@ private fun SendToCommunityDialog(
 }
 
 @Composable
-private fun SmallChip(label: String, color: Color) {
+internal fun SmallChip(label: String, color: Color) {
     Text(
         label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = color,
         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.13f)).padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1215,7 +1251,7 @@ private fun TranslateWithAiCard() {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.translateWithAi, hint = L.settings.language.translateWithAiAbout, keywords = "agent mcp prompt").fillMaxWidth()
+        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE_CREATE, L.settings.language.translateWithAi, hint = L.settings.language.translateWithAiAbout, keywords = "agent mcp prompt").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1385,293 +1421,4 @@ private fun ImportResultDialog(lang: LanguageManager.Language?, report: Language
         },
         dismissButton = { if (lang != null) TextButton(onClick = onDismiss) { Text(L.settings.language.later) } }
     )
-}
-
-// ============================================================ the texts of one language
-
-private enum class TextFilter { ALL, MISSING, OUTDATED, TRANSLATED }
-
-/** Edits are saved in the background, one key at a time after a short pause, and all at once when the page closes. */
-private object TextSaver {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pending = LinkedHashMap<String, Any?>()
-    private var languageId: String? = null
-    private var job: Job? = null
-    /** Called on the main thread after a save with the language as it now is. */
-    var onSaved: ((LanguageManager.Language?) -> Unit)? = null
-
-    @Synchronized
-    fun put(id: String, key: String, value: Any?) {
-        if (languageId != null && languageId != id) flushNow()
-        languageId = id
-        pending[key] = value
-        job?.cancel()
-        job = scope.launch { delay(700); flush() }
-    }
-
-    private fun flush() {
-        val (id, batch) = synchronized(this) {
-            val id = languageId ?: return
-            val b = LinkedHashMap(pending)
-            pending.clear()
-            id to b
-        }
-        if (batch.isEmpty()) return
-        val report = LanguageManager.update(id, batch, redraw = false)
-        if (report.problems.isNotEmpty() || report.unknownKeys.isNotEmpty())
-            android.util.Log.w("LanguageTexts", "not saved: ${report.problems + report.unknownKeys}")
-        val lang = LanguageManager.load(id)
-        scope.launch(Dispatchers.Main) { onSaved?.invoke(lang) }
-    }
-
-    @Synchronized
-    private fun flushNow() {
-        job?.cancel()
-        flush()
-    }
-
-    /** The page closed: save what is left, then redraw the screens in the edited language. */
-    fun close() {
-        scope.launch {
-            synchronized(this@TextSaver) { job?.cancel() }
-            flush()
-            LanguageManager.flushRedraw()
-        }
-    }
-}
-
-/**
- * Settings → Language → the texts of one language: every key with its English and the translation, filtered by
- * status, part of the app or a search. Built-in languages and English are read-only (duplicate to change).
- */
-@Composable
-fun LanguageTextsScreen(id: String, onGone: () -> Unit = {}, onOpen: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var src by remember { mutableStateOf<LanguageManager.Source?>(null) }
-    var lang by remember(id) { mutableStateOf<LanguageManager.Language?>(null) }
-    // the list is filtered from the language as it was when the filter was set, so a row doesn't vanish while typing
-    var base by remember(id) { mutableStateOf<LanguageManager.Language?>(null) }
-    if (LocalSettingsReady.current) LaunchedEffect(id) {
-        withContext(Dispatchers.IO) {
-            val s = LanguageManager.source()
-            val l = LanguageManager.load(id)
-            src = s; lang = l; base = l
-            if (l == null) withContext(Dispatchers.Main) { onGone() }
-        }
-    }
-    DisposableEffect(id) {
-        TextSaver.onSaved = { l -> if (l?.id == id) lang = l }
-        onDispose { TextSaver.onSaved = null; TextSaver.close() }
-    }
-    val s = src
-    val l = lang
-    val b = base
-    if (s == null || l == null || b == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
-        return
-    }
-    val editable = !l.readOnly
-    val english = l.id == LanguageManager.ENGLISH
-    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(if (editable) TextFilter.MISSING else TextFilter.ALL) }
-    var area by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var areaMenu by remember { mutableStateOf(false) }
-    val areas = remember(s) { s.keys.groupingBy { it.substringBefore('.') }.eachCount() }
-    val rows = remember(s, b, query, filter, area) {
-        val q = query.trim()
-        s.keys.indices.filter { i ->
-            val key = s.keys[i]
-            (area == null || key.startsWith("$area.")) &&
-                (q.isEmpty() || key.contains(q, true) || s.text(i).contains(q, true) || b.strings[key]?.toString()?.contains(q, true) == true) &&
-                (english || when (filter) {
-                    TextFilter.ALL -> true
-                    TextFilter.MISSING -> LanguageManager.status(b, s, i) == LanguageManager.Status.MISSING
-                    TextFilter.OUTDATED -> LanguageManager.status(b, s, i) == LanguageManager.Status.OUTDATED
-                    TextFilter.TRANSLATED -> LanguageManager.status(b, s, i) == LanguageManager.Status.TRANSLATED
-                })
-        }
-    }
-    val info = remember(l, s) { LanguageManager.info(l, s) }
-    val forms = remember(l.code) { LanguageManager.pluralForms(l.code) }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val primary = MaterialTheme.colorScheme.primary
-
-    SettingsList(spacing = 8.dp) {
-        item(key = "head") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(l.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                if (!english) {
-                    Text(
-                        L.settings.languageTexts.progress(info.translated, info.total) +
-                            (if (info.outdated > 0) "  ·  " + L.settings.language.outdatedCount(info.outdated) else ""),
-                        fontSize = 12.5.sp, color = muted
-                    )
-                    LinearProgressIndicator(
-                        progress = { if (info.total == 0) 0f else info.translated.toFloat() / info.total },
-                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                        trackColor = primary.copy(alpha = 0.12f),
-                        drawStopIndicator = {}
-                    )
-                } else {
-                    Text(L.settings.languageTexts.englishAbout(info.total), fontSize = 12.5.sp, color = muted)
-                }
-                if (!editable && !english) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = ai.antigem.theme.AppColors.info.copy(alpha = 0.12f)) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (l.origin == LanguageManager.Origin.REPO) L.settings.languageTexts.communityReadOnly(l.name) else L.settings.languageTexts.builtInReadOnly(l.name),
-                                fontSize = 12.5.sp, modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = {
-                                scope.launch {
-                                    val copy = withContext(Dispatchers.IO) { LanguageManager.duplicate(l.id) }
-                                    copy?.let { onOpen(it.id) }
-                                }
-                            }) { Text(L.settings.languageTexts.duplicateToEdit) }
-                        }
-                    }
-                }
-                if (editable) Text(L.settings.languageTexts.placeholdersNote, fontSize = 11.5.sp, lineHeight = 15.sp, color = muted)
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    placeholder = { Text(L.settings.languageTexts.search) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!english) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                TextFilter.MISSING to L.settings.languageTexts.filterMissing,
-                                TextFilter.OUTDATED to L.settings.languageTexts.filterOutdated,
-                                TextFilter.TRANSLATED to L.settings.languageTexts.filterTranslated,
-                                TextFilter.ALL to L.settings.languageTexts.filterAll
-                            ).forEach { (f, label) ->
-                                FilterChip(selected = filter == f, onClick = { filter = f; base = lang }, label = { Text(label, fontSize = 12.sp) })
-                            }
-                        }
-                    } else Spacer(Modifier.weight(1f))
-                    Box {
-                        AssistChip(
-                            onClick = { areaMenu = true },
-                            label = { Text(area ?: L.settings.languageTexts.allParts, fontSize = 12.sp, maxLines = 1) },
-                            leadingIcon = { Icon(Icons.Outlined.FilterList, null, Modifier.size(16.dp)) }
-                        )
-                        AppDropdownMenu(expanded = areaMenu, onDismissRequest = { areaMenu = false }) {
-                            DropdownMenuItem(text = { Text(L.settings.languageTexts.allParts) }, onClick = { area = null; areaMenu = false })
-                            areas.forEach { (a, n) ->
-                                DropdownMenuItem(text = { Text(L.settings.targets.phraseCount(a, n)) }, onClick = { area = a; areaMenu = false; base = lang })
-                            }
-                        }
-                    }
-                }
-                Text(L.settings.languageTexts.shown(rows.size), fontSize = 11.5.sp, color = muted)
-            }
-        }
-        if (rows.isEmpty()) item(key = "empty") {
-            Text(L.settings.languageTexts.nothingHere, fontSize = 13.sp, color = muted, modifier = Modifier.padding(vertical = 24.dp))
-        }
-        items(rows, key = { s.keys[it] }) { i ->
-            TextRow(s, l, i, editable, english, forms)
-        }
-        item(key = "end") { Spacer(Modifier.height(24.dp)) }
-    }
-}
-
-@Composable
-private fun TextRow(
-    s: LanguageManager.Source,
-    lang: LanguageManager.Language,
-    i: Int,
-    editable: Boolean,
-    english: Boolean,
-    forms: List<String>
-) {
-    val key = s.keys[i]
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val status = LanguageManager.status(lang, s, i)
-    val statusColor = when (status) {
-        LanguageManager.Status.TRANSLATED -> ai.antigem.theme.AppColors.success
-        LanguageManager.Status.OUTDATED -> ai.antigem.theme.AppColors.warning
-        LanguageManager.Status.MISSING -> muted.copy(alpha = 0.5f)
-    }
-    val plural = s.isPlural(i)
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!english) Box(Modifier.size(8.dp).clip(RoundedCornerShape(4.dp)).background(statusColor))
-                if (!english) Spacer(Modifier.width(6.dp))
-                Text(key, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (status == LanguageManager.Status.OUTDATED) SmallChip(L.settings.languageTexts.englishChanged, ai.antigem.theme.AppColors.warning)
-            }
-            SelectionContainer {
-                Text(
-                    if (plural) (s.values[i] as Map<*, *>).entries.joinToString("\n") { "${it.key}: ${it.value}" } else s.text(i),
-                    fontSize = 13.5.sp, lineHeight = 18.sp
-                )
-            }
-            s.notes[key]?.let { Text(it, fontSize = 11.5.sp, color = muted) }
-            if (english) return@Column
-            if (!editable) {
-                val v = lang.strings[key]
-                Text(
-                    when (v) {
-                        null -> L.settings.languageTexts.notTranslated
-                        is Map<*, *> -> v.entries.joinToString("\n") { "${it.key}: ${it.value}" }
-                        else -> v.toString()
-                    },
-                    fontSize = 13.5.sp, lineHeight = 18.sp, color = if (v == null) muted else MaterialTheme.colorScheme.primary
-                )
-                return@Column
-            }
-            if (plural) {
-                @Suppress("UNCHECKED_CAST")
-                val start = (lang.strings[key] as? Map<String, String>).orEmpty()
-                val values = remember(key) { mutableStateMapOf<String, String>().apply { forms.forEach { f -> put(f, start[f].orEmpty()) } } }
-                forms.forEach { f ->
-                    OutlinedTextField(
-                        value = values[f].orEmpty(),
-                        onValueChange = { t ->
-                            values[f] = t
-                            val map = values.filterValues { it.isNotEmpty() }
-                            if (map.isEmpty() || LanguageManager.checkText(s, i, map) == null) TextSaver.put(lang.id, key, map.ifEmpty { null })
-                        },
-                        label = { Text(f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                val map = values.filterValues { it.isNotEmpty() }
-                if (map.isNotEmpty()) Problem(s, i, map)
-            } else {
-                var text by remember(key) { mutableStateOf(lang.strings[key] as? String ?: "") }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { t ->
-                        text = t
-                        if (t.isEmpty() || LanguageManager.checkText(s, i, t) == null) TextSaver.put(lang.id, key, t.ifEmpty { null })
-                    },
-                    placeholder = { Text(L.settings.languageTexts.translationHint, color = muted.copy(alpha = 0.6f)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (text.isNotEmpty()) Problem(s, i, text)
-            }
-        }
-    }
-}
-
-/** Under a field: a text that can't be saved (unknown placeholder), or one that leaves a placeholder out. */
-@Composable
-private fun Problem(s: LanguageManager.Source, i: Int, value: Any) {
-    val bad = LanguageManager.placeholdersOf(value) - s.placeholders(i)
-    val missing = LanguageManager.missingPlaceholders(s, i, value)
-    when {
-        LanguageManager.checkText(s, i, value) != null -> Text(
-            L.settings.languageTexts.notSaved(bad.joinToString(" ") { "{$it}" }),
-            fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error
-        )
-        missing.isNotEmpty() -> Text(
-            L.settings.languageTexts.leavesOut(missing.joinToString(" ") { "{$it}" }),
-            fontSize = 11.5.sp, color = ai.antigem.theme.AppColors.warning
-        )
-    }
 }

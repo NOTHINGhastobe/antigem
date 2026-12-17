@@ -98,12 +98,13 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
     ai.antigem.ui.settings.search.searchDependency(true, "settings.switcherOverviewSettings.pillStyle",
         L.settings.switcherOverviewSettings.pillStyle) {
         (isRightEdge && it == "settings.dialog.collapsedIcon") ||
+            (isRightEdge && it == "settings.switcherOverviewSettings.switcherPillSize") ||
             (!isRightEdge && it == "settings.switcherOverviewSettings.edgeHandleSize")
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SearchableSetting(
-            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.pillStyle,
+            SettingsSection.PILL_HANDLE, L.settings.switcherOverviewSettings.pillStyle,
             keywords = "edge handle right tab floating pill"
         ) {
             ChoiceRow(
@@ -129,7 +130,7 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             Spacer(modifier = Modifier.height(14.dp))
             SearchableSetting(
-                SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.edgeHandleSize,
+                SettingsSection.PILL_HANDLE, L.settings.switcherOverviewSettings.edgeHandleSize,
                 hint = L.settings.switcherOverviewSettings.edgeHandleSizeHint,
                 keywords = "edge handle tab sidebar resize bigger smaller arrow"
             ) {
@@ -140,11 +141,12 @@ fun SwitcherStyleAndSizeOptions(handleIcon: String) {
                     onValueChange = { s -> scope.launch { prefs.saveFloatingSwitcherEdgeHandleScale(s) } }
                 )
             }
+            return@Column
         }
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         Spacer(modifier = Modifier.height(14.dp))
-        SearchableSetting(SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.switcherPillSize, keywords = "scale bigger smaller floating") {
+        SearchableSetting(SettingsSection.PILL_HANDLE, L.settings.switcherOverviewSettings.switcherPillSize, keywords = "scale bigger smaller floating") {
             PillSizeSlider(
                 title = L.settings.switcherOverviewSettings.switcherPillSize,
                 description = if (mode == "SWITCHER") L.settings.switcherOverviewSettings.thePillAndItsIcon else L.settings.switcherOverviewSettings.thePillAndItsOpenIcon,
@@ -178,14 +180,13 @@ fun SwitcherPageOverviewOptions() {
     }
     ai.antigem.ui.settings.search.searchDependency(mode == "SWITCHER", "settings.switcherOverviewSettings.openItWith",
         L.settings.switcherOverviewSettings.openItWith) {
-        it in setOf("settings.switcherOverviewSettings.overviewPillSize", "settings.dialog.layoutOrientation",
-            "settings.dialog.autoCollapseTimeout")
+        it == "settings.switcherOverviewSettings.overviewPillSize"
     }
     val saveMode: (String) -> Unit = { m -> scope.launch { prefs.savePageOverviewMode(m) } }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SearchableSetting(
-            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.pageOverview, hint = L.settings.switcherOverviewSettings.everyPageAsACardWith,
+            SettingsSection.PILL_OVERVIEW, L.settings.switcherOverviewSettings.pageOverview, hint = L.settings.switcherOverviewSettings.everyPageAsACardWith,
             keywords = "cards pages tabs switcher"
         ) {
             SettingSwitchRow(
@@ -199,7 +200,7 @@ fun SwitcherPageOverviewOptions() {
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             Spacer(modifier = Modifier.height(12.dp))
-            SearchableSetting(SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.openItWith, keywords = "overview pill switcher tap") {
+            SearchableSetting(SettingsSection.PILL_OVERVIEW, L.settings.switcherOverviewSettings.openItWith, keywords = "overview pill switcher tap") {
                 ChoiceRow(
                     title = L.settings.switcherOverviewSettings.openItWith,
                     options = listOf(
@@ -219,7 +220,7 @@ fun SwitcherPageOverviewOptions() {
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             Spacer(modifier = Modifier.height(12.dp))
-            SearchableSetting(SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.overviewLayout, keywords = "cards grid list fit") {
+            SearchableSetting(SettingsSection.PILL_OVERVIEW, L.settings.switcherOverviewSettings.overviewLayout, keywords = "cards grid list fit") {
                 ChoiceRow(
                     title = L.settings.switcherOverviewSettings.overviewLayout,
                     options = listOf(
@@ -235,7 +236,7 @@ fun SwitcherPageOverviewOptions() {
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             Spacer(modifier = Modifier.height(12.dp))
             SearchableSetting(
-                SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.keepScrollPosition, hint = L.settings.switcherOverviewSettings.keepScrollPositionHint,
+                SettingsSection.PILL_OVERVIEW, L.settings.switcherOverviewSettings.keepScrollPosition, hint = L.settings.switcherOverviewSettings.keepScrollPositionHint,
                 keywords = "overview keep top"
             ) {
                 SettingSwitchRow(
@@ -249,7 +250,7 @@ fun SwitcherPageOverviewOptions() {
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             Spacer(modifier = Modifier.height(12.dp))
             SearchableSetting(
-                SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.twoFingerTap, hint = L.settings.switcherOverviewSettings.twoFingerTapHint,
+                SettingsSection.PILL_OVERVIEW, L.settings.switcherOverviewSettings.twoFingerTap, hint = L.settings.switcherOverviewSettings.twoFingerTapHint,
                 keywords = "gesture fingers overview open"
             ) {
                 SettingSwitchRow(
@@ -264,7 +265,7 @@ fun SwitcherPageOverviewOptions() {
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 Spacer(modifier = Modifier.height(12.dp))
                 SearchableSetting(
-                    SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.overviewPillSize, hint = L.settings.switcherOverviewSettings.theOverviewsOwnPillAndIts,
+                    SettingsSection.PILL_OVERVIEW, L.settings.switcherOverviewSettings.overviewPillSize, hint = L.settings.switcherOverviewSettings.theOverviewsOwnPillAndIts,
                     keywords = "scale bigger smaller"
                 ) {
                     PillSizeSlider(
@@ -296,7 +297,7 @@ fun SwitcherBehaviorAndLockOptions() {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SearchableSetting(
-            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.keepAboveTheInputBox, hint = L.settings.switcherOverviewSettings.keepAboveTheInputBoxHint,
+            SettingsSection.PILL_POSITION, L.settings.switcherOverviewSettings.keepAboveTheInputBox, hint = L.settings.switcherOverviewSettings.keepAboveTheInputBoxHint,
             keywords = "keyboard typing pills floating"
         ) {
             SettingSwitchRow(
@@ -310,7 +311,7 @@ fun SwitcherBehaviorAndLockOptions() {
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         Spacer(modifier = Modifier.height(12.dp))
         SearchableSetting(
-            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.lockThePillsInPlace,
+            SettingsSection.PILL_POSITION, L.settings.switcherOverviewSettings.lockThePillsInPlace,
             hint = L.settings.switcherOverviewSettings.draggingTheFloatingPillsMovesNothing, keywords = "drag move fixed pin floating"
         ) {
             SettingSwitchRow(
@@ -324,7 +325,7 @@ fun SwitcherBehaviorAndLockOptions() {
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         Spacer(modifier = Modifier.height(12.dp))
         SearchableSetting(
-            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.showLockButton,
+            SettingsSection.PILL_POSITION, L.settings.switcherOverviewSettings.showLockButton,
             hint = L.settings.switcherOverviewSettings.showLockButtonHint, keywords = "hide remove lock icon expanded panel"
         ) {
             SettingSwitchRow(
@@ -338,7 +339,7 @@ fun SwitcherBehaviorAndLockOptions() {
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         Spacer(modifier = Modifier.height(12.dp))
         SearchableSetting(
-            SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.longPressLock,
+            SettingsSection.PILL_POSITION, L.settings.switcherOverviewSettings.longPressLock,
             hint = L.settings.switcherOverviewSettings.longPressLockHint, keywords = "hold lock unlock collapsed pill"
         ) {
             SettingSwitchRow(
@@ -353,7 +354,7 @@ fun SwitcherBehaviorAndLockOptions() {
         if (longPressLock) {
             Spacer(modifier = Modifier.height(10.dp))
             SearchableSetting(
-                SettingsSection.FLOATING_PILLS, L.settings.switcherOverviewSettings.longPressLockDuration,
+                SettingsSection.PILL_POSITION, L.settings.switcherOverviewSettings.longPressLockDuration,
                 hint = L.settings.switcherOverviewSettings.longPressLockDurationHint, keywords = "hold delay seconds time lock"
             ) {
                 LockHoldDurationSlider(

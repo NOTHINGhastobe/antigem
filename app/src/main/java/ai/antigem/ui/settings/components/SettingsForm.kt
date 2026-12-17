@@ -57,7 +57,8 @@ internal fun SettingsForm(
 @Composable
 internal fun SettingsSlider(
     title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int,
-    format: (Float) -> String, onChange: (Float) -> Unit, onReset: (() -> Unit)? = null
+    format: (Float) -> String, onChange: (Float) -> Unit, onReset: (() -> Unit)? = null,
+    onFinished: (() -> Unit)? = null
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +66,7 @@ internal fun SettingsSlider(
             Text(format(value), color = MaterialTheme.colorScheme.primary)
             if (onReset != null) TextButton(onClick = onReset) { Text(L.settings.dialog.reset) }
         }
-        Slider(value, onValueChange = onChange, valueRange = range, steps = steps,
+        Slider(value, onValueChange = onChange, valueRange = range, steps = steps, onValueChangeFinished = onFinished,
             modifier = Modifier.semantics {
                 contentDescription = title
                 stateDescription = format(value)

@@ -29,7 +29,7 @@ import ai.antigem.data.render.RenderBundle
 import ai.antigem.data.render.RenderComponent
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.MarkdownBlockView
-import ai.antigem.ui.components.bouncyVerticalScroll
+import ai.antigem.ui.settings.components.settingsScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.parseMarkdownBlocks
 import ai.antigem.ui.components.toggleRowSemantics
@@ -61,7 +61,12 @@ fun StemRenderingScreen() {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val cardColor = MaterialTheme.colorScheme.surfaceContainerLow
 
-    Column(Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(16.dp)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+            Text(if (RenderComponent.CHEM in active) "2H₂ + O₂ → 2H₂O" else "\\ce{2H2 + O2 -> 2H2O}",
+                Modifier.padding(16.dp), fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
             L.settings.stemRendering.extraBlocksForStudyNotesIn,
             fontSize = 12.5.sp, lineHeight = 17.sp, color = muted
@@ -161,9 +166,22 @@ fun StemRenderingScreen() {
         Spacer(Modifier.height(10.dp))
         Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(vertical = 6.dp)) {
-                RenderComponent.entries.forEachIndexed { i, c ->
+                RenderComponent.entries.sortedBy { it.fromBundle }.forEachIndexed { i, c ->
+                    if (i == 0 || c == RenderComponent.entries.first { it.fromBundle }) {
+                        Text(if (c.fromBundle) L.settings.personal.bundle else L.settings.personal.plain,
+                            Modifier.padding(14.dp), style = MaterialTheme.typography.titleSmall)
+                    }
                     if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).toggleRowSemantics(c in active, { RenderBundle.setEnabled(c, it) }, enabled = !c.fromBundle || installed), verticalAlignment = Alignment.CenterVertically) {
+                    val target = when (c) {
+                        RenderComponent.CHEM -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.chemicalEquations)
+                        RenderComponent.SMILES -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.moleculeStructures)
+                        RenderComponent.FUNCTION_PLOT -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.functionPlots)
+                        RenderComponent.JSXGRAPH -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.interactiveGeometry)
+                        RenderComponent.MATTER -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.physicsSimulations)
+                        RenderComponent.TIKZ -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.tikzCircuitsFigures)
+                        RenderComponent.MERMAID -> Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.render.bundle.offlineMermaid)
+                    }
+                    Row(target.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).toggleRowSemantics(c in active, { RenderBundle.setEnabled(c, it) }, enabled = !c.fromBundle || installed), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(c.title, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(c.summary, fontSize = 12.sp, lineHeight = 16.sp, color = muted)

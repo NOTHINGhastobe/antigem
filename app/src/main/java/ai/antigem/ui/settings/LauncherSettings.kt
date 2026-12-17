@@ -47,7 +47,7 @@ internal fun LauncherSettings() {
         it == "settings.dialog.launcherIconNameStyle"
     }
     SettingsCardRow {
-        SearchableSetting(SettingsSection.HOME_SCREEN, L.settings.dialog.separateTerminalAppIcon,
+        SearchableSetting(SettingsSection.HOME_TERMINAL, L.settings.dialog.separateTerminalAppIcon,
             hint = L.settings.dialog.showADedicatedTerminalIconOn, keywords = "launcher home shortcut antiterm") {
             SettingsSwitch(L.settings.dialog.separateTerminalAppIcon, enabled, { on ->
                 manager.applyLauncherSetting(context, on, style)
@@ -55,7 +55,7 @@ internal fun LauncherSettings() {
                 scope.launch { prefs.setTerminalLauncherEnabled(on) }
             }, hint = L.settings.dialog.showADedicatedTerminalIconOn)
         }
-        if (enabled) SearchableSetting(SettingsSection.HOME_SCREEN, L.settings.dialog.launcherIconNameStyle,
+        if (enabled) SearchableSetting(SettingsSection.HOME_TERMINAL, L.settings.dialog.launcherIconNameStyle,
             keywords = "antiterm termux terminal classic") {
             Column(Modifier.selectableGroup()) {
                 SettingsGroupLabel(L.settings.dialog.launcherIconNameStyle)

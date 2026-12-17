@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**[8.3 · Appearance](#2026-12-16--83--appearance) implemented · awaiting phone test.** The [Custom fonts addition](#2026-12-16--83--custom-fonts) is also awaiting verification. Stop before 8.4. The user requested 8.3 after onboarding. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**[8.4 · Conversations and personal tools](#2026-12-17--84--conversations-and-personal-tools) implemented in source · awaiting phone test.** The user requested continuation after the [8.3 text size fix](#2026-12-17--83--text-size-dragging). Appearance and Custom fonts remain unverified. Stop before 8.5. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 implemented | 8.2 and 8.3 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented | 8.2–8.4 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
@@ -929,6 +929,43 @@ Source changes only. No verification commands or device runs. The following phon
 1. Open a fresh Alpha release. Follow the stable link and return, then try Cancel and a wrong answer. The notice should remain in place.
 2. Enter the printed number. Expect Welcome, then close and reopen during setup. The saved step should resume without the question. Check that Dev and stable skip the notice.
 3. Compare Welcome with Permissions in light and dark modes, with effects on and off. Try landscape, large text and the numeric keyboard. The question and actions should remain reachable.
+
+### 2026-12-17 · 8.3 · Text size dragging
+
+The user reported coarse increments and a chat slider that took about five seconds to catch up. In `TextSizePage.kt` and `SettingsForm.kt`, both sliders now round to one percentage point. App text retains 75–130%, Reset and Apply. Chat text retains 75–160% and the presets. The slider sits above its sample so wrapping text does not push the track down during a drag. Chat reads a local draft for the thumb, percentage, preset and sample. It writes once on release and immediately for a preset. The page observes the preference without waiting for the chat window to relay the new size.
+
+Compared Mangi-11’s [Eta appearance slider at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt), GPLv3. Adapted its page-local draft and end-of-gesture commit to separate app and message scales. AntiGem retains Android system text scaling and the app recreation on Apply.
+
+**Phone checks pending**
+
+1. Drag each slider slowly through 99%, 100% and 101%. Check both endpoints, tap the track and use TalkBack adjustments. The label and sample should follow immediately.
+2. Drag Chat text rapidly in both directions, release, select a preset and return to the conversation. Reopen Settings and check persistence. Repeat with a long chat open and enlarged Android text.
+3. Reset App text, then apply a different size. Expect one recreation and a return to Appearance. Confirm Chat text is unchanged.
+
+### 2026-12-17 · 8.4 · Conversations and personal tools
+
+- `SettingsSection.kt`, `ChatSettingsContent.kt`, `SettingsDirectories.kt` and `SettingsSearchIndex.kt` connect chat, navigation pills, language and launcher pages. Ordinary links reuse existing owners. Moved settings retain searchable labels, recent-result fallbacks and existing preference keys.
+- `settings/chat/` owns previews, message details, grouping, link destinations, header shortcuts, sidebar markers, the jump editor, queue controls and pill pages. `ChatJumpButton.kt` and its preview keep physical left and right in RTL. `SwitcherOverviewSettings.kt` retains the overview and lock settings. Page order has drag handles and accessibility actions. Preview dragging is local. Position reset uses the existing callback. `StemRenderingScreen.kt` groups built-in and optional libraries with a local example.
+- `NotificationsPage.kt`, `ChatAlertsSettings.kt` and `AgentNotifier.kt` reuse the original event and vibration owners. The page refreshes Android channel information on resume and links to Teams and Jarvis tasks. Channel importance indicates eligibility only. The sample dispatches no event.
+- `LanguageScreen.kt` separates installed languages and AI replies from community downloads and creation/import. `language/LanguageTextsScreen.kt` keeps filters, list state and save feedback by key. The existing pack dialogs stay together with the picker and import callbacks so returning from Android delivers the result to the same visit.
+- `HomeScreenSettings.kt`, `HomeShortcuts.kt`, `LauncherSettings.kt` and `TerminalPage.kt` separate widgets, appearance, shortcuts, app icon menu, scripts, terminal icon and key replacement. The launcher task pages share the existing script picker, permission and shortcut callbacks. Samples use invented chats. The menu uses the same capacity calculation as shortcut publication. New copy lives in `en.json`.
+
+**Reference and adaptations**
+
+Compared Mangi-11’s [Eta UI at 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3, including `screens/settings/SettingsScreen.kt`, `app/AgentAppShell.kt`, `components/TopBarBackdrop.kt`, `AgentModelPicker.kt`, `GlassBackdrop.kt`, `chat/AgentChatBody.kt` and `chat/AgentChatInputBar.kt`. Reused the shared Settings shell and grouped spacing. The small previews use solid surfaces and synthetic data. AntiGem keeps project and agent context, shortcut overflow, the solid sidebar and its taller composer. Pill, launcher and queue controls are AntiGem adaptations.
+
+**Checks and open cases**
+
+Source changes only. No build, generated index, compile, test, lint, install, emulator or physical-device run. Performance, generated strings and search, long translations, device integrations and restoration remain unverified.
+
+1. Search for sidebar labels and header buttons from an old Appearance recent. Change markers, reorder shortcuts and inspect a narrow header. Back should restore the caller and search position.
+2. Compare stats with cost enabled and disabled. Change the agent step threshold across three. Check Links, the offline rendering guide and manual vs automatic queue delivery from both Chat and Agents.
+3. Move a pill page with touch and TalkBack. Check the last enabled page, Network visibility, overview layouts, lock, preview dragging and right-center reset. Check both physical jump edges in RTL, idle fade and Done.
+4. Return from Android notification settings. Check app and channel state, vibration choices and links to Teams and Jarvis without sending an event.
+5. Search installed languages, inspect a community pack offline, duplicate a read-only translation, filter texts and edit a disposable copy. Check invalid placeholders, save feedback, Back and return offset.
+6. Inspect widget examples, chat shortcuts, menu slots, scripts and both terminal aliases. Cancel key replacement. Repeat navigation in both windows with large text, TalkBack and RTL.
+
+**Next action.** Await phone feedback and explicit verification requests before 8.5. Prior phone and performance checks remain open.
 
 ### Entry template
 
