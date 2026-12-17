@@ -605,7 +605,8 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
     var toDelete by remember { mutableStateOf<ai.antigem.data.agent.claude.ClaudeMcpServer?>(null) }
     var expandedTools by remember { mutableStateOf(setOf<String>()) }
     var expandedErrors by remember { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(Unit) { deps.config.loadMcp(cwd) }
+    var requestedServers by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { deps.config.loadMcp(cwd); requestedServers = true }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -640,7 +641,7 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
             ClaudeMcpAddRequest(name = "stitch", transport = "http", url = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to "")))
     )
     var chooseWebViewExtension by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
     // REA servers: stdio servers running the rea-mcp launcher (name → env)
     val reaServers = servers.mapNotNull { srv ->
         val config = srv.config ?: return@mapNotNull null
@@ -648,7 +649,7 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
         if (!ai.antigem.data.rea.ReaManager.isReaCommand(command)) return@mapNotNull null
         srv.name to (config["env"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
     }.toMap()
-    if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
+    if (showReaDialog && requestedServers && !loading) ai.antigem.ui.settings.ReaServerDialog(
         agent = L.common.claudeCode,
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
@@ -658,8 +659,8 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
             deps.config.addMcp(ClaudeMcpAddRequest(name = name, transport = "stdio", command = ai.antigem.data.rea.ReaManager.LAUNCHER, env = env), cwd)
             showReaDialog = false
         },
-        onOpenRea = { showReaDialog = false; onOpenRea() },
-        onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+        onOpenRea = onOpenRea,
+        onOpenGroups = onOpenReaGroups
     )
     val extensionManager = remember { ai.antigem.ui.browser.BrowserExtensionManager.instance }
     if (chooseWebViewExtension) ai.antigem.ui.settings.WebViewExtensionMcpPicker(onDismiss = { chooseWebViewExtension = false }) { extension ->

@@ -144,7 +144,7 @@ fun EgmScreen(cardBg: Color, cardBorder: BorderStroke) {
                         Text(state.progress ?: L.common.working, fontSize = 12.5.sp)
                     }
                 }
-                if (state.log.isNotEmpty()) LogBox(state.log)
+                if (state.log.isNotEmpty()) InstallationLog(state.log, 0L, busy)
                 if (state.version != null) Mono(EgmManager.rootDir.absolutePath)
             }
         }

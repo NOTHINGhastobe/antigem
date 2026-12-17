@@ -2,9 +2,11 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Current implementation · [8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. α1–α8 implemented in source. Awaiting manual review. Keep 8.5 paused.
+**Current implementation · [8.5 · Installation and device tools](08-settings/setup.md) · awaiting phone test.** Resumed at the user’s request. See the [source handoff](#2026-12-17--85--installation-and-device-tools) for scope and remaining work. Earlier phone checks remain open. Hold 8.6.
 
-**[8.4 · Conversations and personal tools](#2026-12-17--84--conversations-and-personal-tools) implemented in source · awaiting phone test.** The user requested continuation after the [8.3 text size fix](#2026-12-17--83--text-size-dragging). Appearance and Custom fonts remain unverified. Stop before 8.5. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
+**[8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. α1–α8 implemented in source. Awaiting manual review.
+
+**[8.4 · Conversations and personal tools](#2026-12-17--84--conversations-and-personal-tools) implemented in source · awaiting phone test.** The user requested continuation after the [8.3 text size fix](#2026-12-17--83--text-size-dragging). Appearance and Custom fonts remain unverified. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
 | --- | --- | --- |
@@ -16,7 +18,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented | 8.2–8.4 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5 source pass | 8.2–8.5 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 | [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
@@ -1063,6 +1065,28 @@ Source changes only. No rebuild or verification commands. On the next manual pas
 The next user-reported debug compile failed in `PetKinds.kt` and `SettingsChoices.kt`. Restored the built-in pet look fields and kept state animation mappings exclusive to imported packs. Checked rows now pass the selection callback by name so Compose receives it as `onClick`.
 
 Source changes only. No rebuild or verification commands. Manual review remains pending for built-in and imported pet persistence and checked row selection. Phase 8.5 remains paused.
+
+### 2026-12-17 · 8.5 · Installation and device tools
+
+**Status** · Source pass, awaiting phone test. The user requested 8.5 after the 8.alpha fixes. This does not close earlier acceptance cases.
+
+- **8.5a** · `SetupFiles`, `SetupParts` and `SetupOutput` replace the duplicate source editors, component controls and per-task output boxes in REA and Android development. The manager owns the operation, selected environment, wake lock, terminal and bounded history. `UbuntuSetup` reserves the shared environment before dispatch. Both managers distinguish setup file origin, run identity, stopping and health results. The reader supports text selection, pause, latest, collapse and expansion. Error summary copy uses fixed labels only. X11, GitHub, EGM, ADB and certificate logs use the reader. Byte-only installers retain their real progress displays.
+- **8.5b** · `ReaScreen`, `ReaTerminalDialog`, `ReaSetupTerminal` and `ReaManager` show the environment, dependencies, checks and optional integrations. Kept the existing auto-open full-screen PTY with an explicit runtime label and a compact summary. Only a matching session can reopen. `SetupAgents`, `ReaServerDialog`, the five MCP hosts and `SettingsNavigation` retain a preset draft through prerequisite visits. `ReaGroupsScreen` uses a saved `SettingsRoute.ReaGroup` ID in `WindowState` instead of a local Back handler. Group membership, filters, unknown tools and confirmations retain the existing store.
+- **8.5c–d** · `SettingsDirectories`, `SettingsSection`, `ChatSettingsContent`, `AdbConnectScreen`, `AdbConnectManager`, `RootShell`, `AndroidAutomationScreen`, `AndroidAutomation` and `VScreenSettingsCard` retain the old route IDs. Device access uses radio rows, an explicit ADB check, separate ports, transient masked codes, a connected view and independent reconnect preferences. Android automation distinguishes grant, running service, screenshot capability and optional shell access. The shell action uses the chosen method. Existing system handoffs and user-configured reconnect behavior remain.
+- **8.5e** · `AndroidDevScreen` and `AndroidDevManager` retain framework defaults, optional parts, reinstall, manual commands, sample builds, APK installation and scoped removal. Review lists the manager plan and size estimates. A passive chroot visit reads cached status. The explicit Ubuntu check can request root and copy files. Check for update is user-initiated.
+- **8.5f** · `NetcapSettingsScreen`, `NetcapCertSection` and `NetcapCertTask` separate engine startup, capture scope, privacy, trust and advanced controls. The picker enumerates packages only while open and applies a draft. Removed the engine start effect on entry. Existing VPN, certificate, root, overlay and removal paths retain their handlers. Static strings and search tags use `en.json` and the existing index generator.
+- **Source and adaptations** · Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui) (GPLv3), especially `screens/settings/SettingsScreen.kt`, `AppearanceSettingsScreen.kt` and `components/TopBarBackdrop.kt`. Retained the shared AntiGem header and home card metrics. The current design rules override the older purpose lines and status labels on directory links. Tool state lives inside each destination. The setup steps, permission states and real PTY adapt the grouped controls to AntiGem. Large feature files still host their existing manager-specific actions and dialogs.
+- **Evidence and limits** · Source reading and edits only. No build, Kotlin compile, generated search or localization run, tests, lint, install, device, emulator or verification command. No runtime or performance claims. The reader batches text formatting, while managers still publish line snapshots. History is process-local. The full-screen REA terminal remains the interactive view. A dedicated wide split layout and migration of other installer families (Ubuntu setup, local tools, agent CLIs, plugins and imports) remain open. Agent connection state is available in each agent’s own editor. Device, search and recreation behavior remain unverified.
+
+**Phone checklist** · [Return cases N06–N08, N12 and N18](08-settings/navigation.md#return-cases)
+
+1. In Device tools, open REA and Android development. Check the missing Terminal link and Back, or review the source, selected environment, parts and sizes. Cancel review. Nothing should install or build.
+2. During an intended setup, hide output, leave, return and reopen. Expect the same job. Scroll up in a log, expand and jump to latest. Check Stop on a disposable setup, then review the refreshed remaining plan. Try a missing source and recovery.
+3. Open an enabled agent from REA, change a draft and visit tool groups. Back from a group should restore the list, then the draft. Cancel without changing the server.
+4. Search for ADB Connect. Switch methods and return from Android settings. Check a missed pairing, manual retry, remembered versus connected, and disconnect. In automation compare permission with actual service state. Optional access must not block readiness.
+5. Open Network interceptor disabled. Expect no download or capture. With the engine available, review the app picker, cancel a change, and check privacy and certificate controls. Return to the calling pane. Repeat key paths in a narrow floating window, at large text size and with the keyboard visible.
+
+**Next action** · Await the user’s phone results, address issues and finish outstanding 8.5 items before 8.6.
 
 ### Entry template
 

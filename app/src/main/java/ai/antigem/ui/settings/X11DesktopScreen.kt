@@ -46,7 +46,7 @@ import ai.antigem.ui.settings.search.searchableSetting
 @Composable
 fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: () -> Unit) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
+    if (setupForeground()) LaunchedEffect(Unit) {
         X11DesktopManager.init(context)
         AdbConnectManager.init(context)
         AdbConnectManager.refresh(quiet = true)
@@ -335,7 +335,7 @@ private fun TaskOutput(state: X11DesktopManager.State, task: Task) {
         LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
         Hint(state.progress ?: state.log.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
     }
-    if (state.logTask == task && state.log.isNotEmpty()) LogBox(state.log)
+    if (state.logTask == task && state.log.isNotEmpty()) InstallationLog(state.log, state.runId, state.task == task)
 }
 
 @Composable

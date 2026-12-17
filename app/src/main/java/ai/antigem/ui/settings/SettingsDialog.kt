@@ -444,7 +444,7 @@ internal fun McpSubScreen(
     ai.antigem.ui.settings.search.missingSearchItem(!isLoading && wantedServer?.startsWith("mcp:") == true &&
         mcpServers.none { "mcp:${it.name}" == wantedServer })
     var chooseWebViewExtension by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
     var showCascadeCatalogDialog by remember { mutableStateOf(false) }
     var serverToEdit by remember { mutableStateOf<ai.antigem.domain.model.McpServerSpec?>(null) }
     var serverToDelete by remember { mutableStateOf<String?>(null) }
@@ -1306,7 +1306,7 @@ internal fun McpSubScreen(
     }
 
     // REA preset (the same in every agent's MCP settings): a stdio server running the rea-mcp launcher
-    if (showReaDialog) {
+    if (showReaDialog && !isLoading) {
         val reaServers = mcpServers.mapNotNull { srv ->
             srv.spec?.takeIf { it.serverUrl.isBlank() && ai.antigem.data.rea.ReaManager.isReaCommand(it.command) }?.let { srv.name to it }
         }.toMap()
@@ -1321,8 +1321,8 @@ internal fun McpSubScreen(
                 onSaveServer(base.copy(serverName = name, command = ai.antigem.data.rea.ReaManager.LAUNCHER, args = emptyList(), env = env), null)
                 showReaDialog = false
             },
-            onOpenRea = { showReaDialog = false; onOpenRea() },
-            onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+            onOpenRea = onOpenRea,
+            onOpenGroups = onOpenReaGroups
         )
     }
 

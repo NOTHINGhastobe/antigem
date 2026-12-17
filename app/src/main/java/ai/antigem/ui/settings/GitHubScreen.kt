@@ -172,7 +172,7 @@ private fun InstallCard(state: GitHubManager.State, cardBg: Color, cardBorder: B
                 return@StepCard
             }
             if (!state.installing) {
-                Hint("gh isn't installed in the terminal yet. This installs the gh package with pkg, so you can sign in to GitHub and use your repositories with git.")
+                Hint(L.settings.setup.ghPackage)
                 Button(onClick = GitHubManager::installGh) {
                     Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.installGh)
                 }
@@ -180,7 +180,7 @@ private fun InstallCard(state: GitHubManager.State, cardBg: Color, cardBorder: B
                 LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
                 Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
             }
-            if (state.installLog.isNotEmpty()) LogBox(state.installLog)
+            if (state.installLog.isNotEmpty()) InstallationLog(state.installLog, 0L, state.installing)
             state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
     }

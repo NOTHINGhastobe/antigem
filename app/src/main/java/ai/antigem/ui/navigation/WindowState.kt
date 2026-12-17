@@ -21,6 +21,7 @@ internal fun SettingsRoute.saveRoute() = Bundle().apply {
         is SettingsRoute.Dsh -> route.page.name
         is SettingsRoute.LanguageTexts -> route.id
         is SettingsRoute.Pet -> route.id
+        is SettingsRoute.ReaGroup -> route.id
         is SettingsRoute.Ubuntu -> route.path
         else -> null
     }
@@ -32,6 +33,7 @@ internal fun Bundle.restoreRoute(): SettingsRoute? {
     val argument = getString("arg")
     return when (section) {
         SettingsSection.LANGUAGE_TEXTS -> argument?.let { SettingsRoute.LanguageTexts(it) }
+        SettingsSection.REA_GROUPS -> argument?.let { SettingsRoute.ReaGroup(it) } ?: SettingsRoute.of(section)
         SettingsSection.PET_EDIT -> argument?.let { SettingsRoute.Pet(it) }
         SettingsSection.UBUNTU_CHROOT -> SettingsRoute.Ubuntu(argument)
         else -> SettingsRoute.fromSearch(section, argument)

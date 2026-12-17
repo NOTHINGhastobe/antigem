@@ -99,9 +99,9 @@ internal fun SettingsDirectory(
             link(GITHUB, Icons.Outlined.AccountTree)
         ))
         DEVICE_TOOLS -> listOf(
-            null to listOf(link(ADB_CONNECT, Icons.Outlined.PhonelinkSetup),
+            L.settings.setup.usePhone to listOf(link(ADB_CONNECT, Icons.Outlined.PhonelinkSetup),
                 link(ANDROID_AUTOMATION, Icons.Outlined.TouchApp)),
-            null to buildList {
+            L.settings.setup.development to buildList {
                 add(link(REA, Icons.Outlined.BugReport))
                 if (access.allows(ANDROID_DEV)) add(link(ANDROID_DEV, Icons.Outlined.Android))
                 add(link(NETWORK_INTERCEPTOR, Icons.Outlined.NetworkCheck))
@@ -147,9 +147,9 @@ internal fun DirectoryLinks(vararg destinations: Pair<SettingsSection, ImageVect
 }
 
 private val SettingsSection.accentIndex: Int get() = when (this) {
-    TEXT_SIZE, PILL_PAGES, TEAMS, MESSAGE_QUEUE, PET_ADD, PET_POWER -> 1
-    NOTIFICATIONS, AGENT_STEPS, PILL_POSITION, MY_PETS -> 2
-    CHAT_SIDEBAR, PET_STORE, SLASH_COMMANDS, CHAT_LINKS -> 3
-    CUSTOM_FONTS, STEM_RENDERING, PILL_OVERVIEW, PET_OUTSIDE, JARVIS_TASKS -> 4
+    ANDROID_AUTOMATION, TEXT_SIZE, PILL_PAGES, TEAMS, MESSAGE_QUEUE, PET_ADD, PET_POWER -> 1
+    REA, NOTIFICATIONS, AGENT_STEPS, PILL_POSITION, MY_PETS -> 2
+    ANDROID_DEV, CHAT_SIDEBAR, PET_STORE, SLASH_COMMANDS, CHAT_LINKS -> 3
+    NETWORK_INTERCEPTOR, CUSTOM_FONTS, STEM_RENDERING, PILL_OVERVIEW, PET_OUTSIDE, JARVIS_TASKS -> 4
     else -> 0
 }

@@ -140,12 +140,14 @@ fun CodexMcpPage(backend: CodexChatBackend, onOpenRea: () -> Unit = {}, onOpenRe
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<McpDraft?>(null) }
     var choosePlugin by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
     var toggling by remember { mutableStateOf<String?>(null) } // server being turned off or on
 
+    var loadedServers by remember { mutableStateOf(false) }
     suspend fun reload() {
         loading = true
         backend.mcpList().onSuccess { servers = it; error = null }.onFailure { error = it.message }
+        loadedServers = error == null
         loading = false
     }
     if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
@@ -181,7 +183,7 @@ fun CodexMcpPage(backend: CodexChatBackend, onOpenRea: () -> Unit = {}, onOpenRe
         if (!ai.antigem.data.rea.ReaManager.isReaCommand(command)) return@mapNotNull null
         srv.name to stringsOf(srv.config, "env")
     }.toMap()
-    if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
+    if (showReaDialog && loadedServers && !loading) ai.antigem.ui.settings.ReaServerDialog(
         agent = "Codex",
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
@@ -195,8 +197,8 @@ fun CodexMcpPage(backend: CodexChatBackend, onOpenRea: () -> Unit = {}, onOpenRe
                     .onFailure { AppToastHelper.showToast(L.codex.mcp.couldNotSaveMessage(it.message), ChatToastType.ERROR) }
             }
         },
-        onOpenRea = { showReaDialog = false; onOpenRea() },
-        onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+        onOpenRea = onOpenRea,
+        onOpenGroups = onOpenReaGroups
     )
     if (choosePlugin) ai.antigem.ui.settings.WebViewExtensionMcpPicker(onDismiss = { choosePlugin = false }) { extension ->
         val m = ai.antigem.ui.browser.BrowserExtensionManager.instance

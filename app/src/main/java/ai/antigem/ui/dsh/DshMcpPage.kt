@@ -210,7 +210,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
     var busy by remember { mutableStateOf<String?>(null) } // the server a save runs for
     var draft by remember { mutableStateOf<DshMcpDraft?>(null) }
     var choosePlugin by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
     var toRemove by remember { mutableStateOf<DshMcpServer?>(null) }
 
     suspend fun reload() {
@@ -294,7 +294,7 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
     val reaServers = remember(servers) {
         servers.filter { it.transport == DSH_MCP_STDIO && ReaManager.isReaCommand(it.command) }.associate { it.name to it.env }
     }
-    if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
+    if (showReaDialog && loaded && !loading) ai.antigem.ui.settings.ReaServerDialog(
         agent = "DeepSeek Harness",
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
@@ -311,8 +311,8 @@ fun DshMcpPage(backend: ai.antigem.data.agent.dsh.DshChatBackend, onOpenRea: () 
                 else AppToastHelper.showToast(L.codex.mcp.couldNotSaveMessage(err), ChatToastType.ERROR)
             }
         },
-        onOpenRea = { showReaDialog = false; onOpenRea() },
-        onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+        onOpenRea = onOpenRea,
+        onOpenGroups = onOpenReaGroups
     )
     if (choosePlugin) ai.antigem.ui.settings.WebViewExtensionMcpPicker(onDismiss = { choosePlugin = false }) { extension ->
         val m = ai.antigem.ui.browser.BrowserExtensionManager.instance

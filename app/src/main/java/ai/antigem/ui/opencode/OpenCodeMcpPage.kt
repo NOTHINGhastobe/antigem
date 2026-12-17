@@ -139,11 +139,13 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
     var draft by remember { mutableStateOf<McpDraft?>(null) }
     var toggling by remember { mutableStateOf<String?>(null) } // server being turned off or on
     var choosePlugin by remember { mutableStateOf(false) }
-    var showReaDialog by remember { mutableStateOf(false) }
+    var showReaDialog by ai.antigem.ui.settings.rememberReaEditor()
 
+    var loadedServers by remember { mutableStateOf(false) }
     suspend fun reload() {
         loading = true
         backend.client.mcpList().onSuccess { servers = it; error = null }.onFailure { error = it.message }
+        loadedServers = error == null
         loading = false
     }
     if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) { reload() }
@@ -180,7 +182,7 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
         if (c.str("type") != "local" || !ai.antigem.data.rea.ReaManager.isReaCommand(command)) return@mapNotNull null
         srv.name to c.o("environment")?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() }.orEmpty()
     }.toMap()
-    if (showReaDialog) ai.antigem.ui.settings.ReaServerDialog(
+    if (showReaDialog && loadedServers && !loading) ai.antigem.ui.settings.ReaServerDialog(
         agent = "OpenCode",
         existing = reaServers,
         takenNames = servers.map { it.name }.toSet(),
@@ -194,8 +196,8 @@ fun OpenCodeMcpPage(backend: OpenCodeChatBackend, onOpenRea: () -> Unit = {}, on
                     .onFailure { AppToastHelper.showToast(L.opencode.mcp.couldNotSaveMessage(it.message), ChatToastType.ERROR) }
             }
         },
-        onOpenRea = { showReaDialog = false; onOpenRea() },
-        onOpenGroups = { showReaDialog = false; onOpenReaGroups() }
+        onOpenRea = onOpenRea,
+        onOpenGroups = onOpenReaGroups
     )
     if (choosePlugin) ai.antigem.ui.settings.WebViewExtensionMcpPicker(onDismiss = { choosePlugin = false }) { extension ->
         val m = ai.antigem.ui.browser.BrowserExtensionManager.instance

@@ -71,6 +71,7 @@ internal fun ChatSettingsContent(
         jarvisEnabled = JarvisPreferences.enabled.state.homeValue(),
         voiceAssistant = JarvisPreferences.voiceAssistant.state.homeValue()
     )
+    var reaPresetVisit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Long?>(null) }
     SettingsScreen(launch, access, {
         val servers = vm.mcpServers.homeValue()
         remember(servers) { servers.map { it.name } }
@@ -80,11 +81,11 @@ internal fun ChatSettingsContent(
         val bg = ai.antigem.ui.settings.components.settingsCardColor()
         val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         val section = route.section
-        val rea = { nav.open(REA) }
-        val groups = { nav.open(REA_GROUPS) }
+        val rea = { nav.openPrerequisite(REA) }
+        val groups = { nav.openPrerequisite(REA_GROUPS) }
         val adb = { nav.open(ADB_CONNECT) }
         val plugins = { nav.open(WEBVIEW_EXTENSIONS) }
-        SettingsDestination(route, access.remote) { destination, chroot ->
+        SettingsDestination(route, access.remote, reaPresetVisit == visit.id) { destination, chroot ->
             when (destination) {
                 TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
                     section.title, bg, border, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
@@ -228,14 +229,24 @@ internal fun ChatSettingsContent(
                     nav.done()
                 }
                 ADB_CONNECT -> AdbConnectScreen(bg, border)
-                ANDROID_AUTOMATION -> AndroidAutomationScreen(bg, border, adb)
+                ANDROID_AUTOMATION -> AndroidAutomationScreen(bg, border, adb) { SetupAgents(access, nav::open) }
                 NETWORK_INTERCEPTOR -> NetcapSettingsScreen(bg, border)
                 TERMUX_SUPPORT -> TermuxSupportMenu(nav::open)
                 TERMUX_API -> TermuxApiSubScreen(bg, border)
                 X11_DESKTOP -> X11DesktopScreen(bg, border, adb)
-                REA -> ReaScreen(bg, border, onOpenGroups = groups, onOpenAdbConnect = adb, onOpenPlugins = plugins)
-                ANDROID_DEV -> AndroidDevScreen(bg, border, onOpenAdbConnect = adb, onOpenPlugins = plugins)
-                REA_GROUPS -> ReaGroupsScreen(bg, border, onOpenRea = rea)
+                REA -> ReaScreen(bg, border, onOpenTerminalSetup = { nav.open(TERMINAL) },
+                    agentLinks = {
+                        SetupAgents(access) { target ->
+                            val from = nav.visit.id
+                            nav.open(target)
+                            if (nav.current == target && nav.visit.id > from) reaPresetVisit = nav.visit.id
+                        }
+                    }, onOpenGroups = groups, onOpenAdbConnect = adb, onOpenPlugins = plugins)
+                ANDROID_DEV -> AndroidDevScreen(bg, border, onOpenTerminalSetup = { nav.open(TERMINAL) }, onOpenAdbConnect = adb, onOpenPlugins = plugins)
+                REA_GROUPS -> ReaGroupsScreen(bg, border, onOpenRea = { nav.open(REA) },
+                    editing = (route as? SettingsRoute.ReaGroup)?.id,
+                    onOpenGroup = { nav.open(SettingsRoute.ReaGroup(it)) },
+                    onMissingGroup = { if (nav.visit.id == visit.id) nav.back() })
                 ABOUT -> AboutSubScreen(bg, border) { nav.open(CHANGELOG) }
                 CHANGELOG -> ChangelogScreen(bg, border)
                 UPDATES -> UpdateSettingsScreen(bg, border)
@@ -260,6 +271,7 @@ internal fun ChatSettingsContent(
 private fun SettingsDestination(
     route: SettingsRoute,
     remote: Boolean,
+    openReaPreset: Boolean,
     render: @Composable (SettingsSection, Boolean?) -> Unit
 ) {
     val section = route.section
@@ -278,26 +290,28 @@ private fun SettingsDestination(
         chroot == true -> TERMUX_ONLY
         else -> section
     }
-    when (target) {
-        MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
-        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
-        PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION,
-        LANGUAGE_STORE, LANGUAGE_CREATE,
-        HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY,
-        MESSAGE_QUEUE, STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS, CHAT_NAVIGATION, THEMES, TEXT_SIZE, GLASS_MOTION, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
-        LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
-        ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
-        SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
-        else -> {
-            val customScroll = when (route) {
-                is SettingsRoute.Claude -> route.page != ai.antigem.ui.claude.ClaudeSettingsPage.PLUGINS
-                is SettingsRoute.Codex -> route.page !in listOf(ai.antigem.ui.codex.CodexSettingsPage.PLUGINS,
-                    ai.antigem.ui.codex.CodexSettingsPage.PROVIDERS)
-                is SettingsRoute.Dsh -> route.page !in listOf(ai.antigem.ui.dsh.DshSettingsPage.PLUGINS,
-                    ai.antigem.ui.dsh.DshSettingsPage.PROVIDERS)
-                else -> false
+    CompositionLocalProvider(LocalReaPreset provides openReaPreset) {
+        when (target) {
+            MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
+            MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
+            PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION,
+            LANGUAGE_STORE, LANGUAGE_CREATE,
+            HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY,
+            MESSAGE_QUEUE, STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS, CHAT_NAVIGATION, THEMES, TEXT_SIZE, GLASS_MOTION, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
+            LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, REA_GROUPS, ANDROID_DEV, ANDROID_AUTOMATION, NETWORK_INTERCEPTOR, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
+            ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
+            SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
+            else -> {
+                val customScroll = when (route) {
+                    is SettingsRoute.Claude -> route.page != ai.antigem.ui.claude.ClaudeSettingsPage.PLUGINS
+                    is SettingsRoute.Codex -> route.page !in listOf(ai.antigem.ui.codex.CodexSettingsPage.PLUGINS,
+                        ai.antigem.ui.codex.CodexSettingsPage.PROVIDERS)
+                    is SettingsRoute.Dsh -> route.page !in listOf(ai.antigem.ui.dsh.DshSettingsPage.PLUGINS,
+                        ai.antigem.ui.dsh.DshSettingsPage.PROVIDERS)
+                    else -> false
+                }
+                if (customScroll) render(target, chroot) else LegacySettingsBody { render(target, chroot) }
             }
-            if (customScroll) render(target, chroot) else LegacySettingsBody { render(target, chroot) }
         }
     }
 }

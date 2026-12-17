@@ -18,6 +18,7 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
     data class Dsh(val page: DshSettingsPage) : SettingsRoute(SettingsSection.DSH_PAGE)
     data class LanguageTexts(val id: String) : SettingsRoute(SettingsSection.LANGUAGE_TEXTS)
     data class Pet(val id: String) : SettingsRoute(SettingsSection.PET_EDIT)
+    data class ReaGroup(val id: String) : SettingsRoute(SettingsSection.REA_GROUPS)
     data class Ubuntu(val path: String?) : SettingsRoute(SettingsSection.UBUNTU_CHROOT)
 
     val title: String get() = when (this) {
@@ -25,6 +26,7 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
         is OpenCode -> L.settings.shell.agentPage(section.title, page.title)
         is Codex -> L.settings.shell.agentPage(section.title, page.title)
         is Dsh -> L.settings.shell.agentPage(section.title, page.title)
+        is ReaGroup -> L.settings.reaGroups.editTools
         is Pet -> if (id.startsWith("pack:")) {
             ai.antigem.ui.components.pet.pack.PetPacks.info(id.removePrefix("pack:"))?.name ?: section.title
         } else PetKind.entries.firstOrNull { it.id == id && it != PetKind.PACK }?.displayName ?: section.title

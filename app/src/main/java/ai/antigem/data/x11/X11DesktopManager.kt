@@ -133,6 +133,7 @@ object X11DesktopManager {
         /** The desktop runs in the Ubuntu chroot (the phone's runtime): no companion package, packages from Ubuntu. */
         val chroot: Boolean = false,
         val task: Task? = null,
+        val runId: Long = 0,
         val progress: String? = null,
         val log: List<String> = emptyList(),
         val logTask: Task? = null,
@@ -713,7 +714,7 @@ object X11DesktopManager {
     private fun runTask(task: Task, block: suspend () -> Unit) {
         if (job?.isActive == true) return
         job = scope.launch {
-            _state.update { it.copy(task = task, logTask = task, log = emptyList(), progress = null, message = null, isError = false) }
+            _state.update { it.copy(task = task, runId = it.runId + 1, logTask = task, log = emptyList(), progress = null, message = null, isError = false) }
             try {
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {

@@ -58,6 +58,12 @@ internal class SettingsNavigation(
 
     fun open(section: SettingsSection) = open(SettingsRoute.of(section))
 
+    /** A modal editor is still a live caller even when setup is already below it in history. */
+    fun openPrerequisite(section: SettingsSection) {
+        val route = SettingsRoute.of(section)
+        if (current != route) navigate(route) { pages.add(SettingsVisit(next++, route)) }
+    }
+
     fun open(route: SettingsRoute) {
         if (current == route) return
         navigate(route) {
