@@ -7,6 +7,8 @@ import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.SettingsSection.*
 import ai.antigem.ui.components.AgentLogo
+import ai.antigem.ui.components.ChatActionIcon
+import ai.antigem.ui.components.ChatActionSlot
 import ai.antigem.ui.components.UsageMetric
 import androidx.compose.ui.semantics.*
 import ai.antigem.domain.model.AgentKind
@@ -263,9 +265,9 @@ private fun HeaderSample(items: List<String>, floating: Boolean, telemetry: Bool
     val layout = ai.antigem.ui.chat.headerLayout(shortcuts, floating, telemetry, width, center, LocalTalkBackOn.current)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = (maxWidth / width.coerceAtLeast(1.dp)).coerceIn(.15f, 1f)
-        val size = GlassTopAppBarDefaults.ButtonSize * scale
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp * scale)) {
-            Icon(Icons.Outlined.Menu, L.chat.screen.openDrawer, Modifier.size(size * .65f))
+        val icon = Modifier.size(ChatActionSlot * scale).padding((ChatActionSlot - ChatActionIcon) / 2 * scale)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Menu, L.chat.screen.openDrawer, icon)
             Column(Modifier.weight(1f)) {
                 Text(L.settings.personal.sampleTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -274,7 +276,7 @@ private fun HeaderSample(items: List<String>, floating: Boolean, telemetry: Bool
                 }
             }
             layout.visible.forEach { id ->
-                Icon(headerShortcutIcon(id), shortcutLabel(id), Modifier.size(size).padding(size * .2f))
+                Icon(headerShortcutIcon(id), shortcutLabel(id), icon)
             }
         }
     }

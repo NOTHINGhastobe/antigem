@@ -88,7 +88,6 @@ internal fun ChatHeader(
     var statusOpen by remember(more) { mutableStateOf(false) }
     var awakeOpen by remember(more) { mutableStateOf(false) }
     val statusLabel = L.components.a11y.agentStatusValue(agents.joinToString { "${it.agent.label()}: ${it.label}" })
-    val newMessage = chatSymbolVector(MiuixIcons.Symbol.NewMessage)
     fun label(id: String): String = when (id) {
         "ide" -> L.chat.screen.openIde
         "terminal" -> L.chat.screen.openTerminal
@@ -122,7 +121,7 @@ internal fun ChatHeader(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     visible.forEach { id ->
                         key(id) {
                             when (id) {
@@ -130,7 +129,7 @@ internal fun ChatHeader(
                                 "more" -> ChatSymbolButton(
                                     MiuixIcons.Symbol.More, label(id), { menuOpen = true }, backdrop, anchor = more
                                 )
-                                else -> ChatCircleButton(onClick = { onShortcut(id) }, backdrop = backdrop) {
+                                else -> ChatHeaderButton(onClick = { onShortcut(id) }, backdrop = backdrop) {
                                     Box(contentAlignment = Alignment.Center) {
                                         if (id == "run" && running) {
                                             CircularProgressIndicator(
@@ -139,7 +138,7 @@ internal fun ChatHeader(
                                             )
                                         }
                                         val highlight = id == "telemetry" || (id == "run" && running)
-                                        Icon(shortcutIcon(id), label(id), Modifier.size(22.dp), tint = if (highlight) ClaudeTerracotta else ink)
+                                        Icon(shortcutIcon(id), label(id), Modifier.size(ChatActionIcon), tint = if (highlight) ClaudeTerracotta else ink)
                                     }
                                 }
                             }
@@ -167,7 +166,7 @@ internal fun ChatHeader(
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val left = start.measure(loose)
             val right = end.measure(loose)
-            val margin = maxOf(left.width, right.width) + 8.dp.roundToPx()
+            val margin = maxOf(left.width, right.width) + ChatTitleGap.roundToPx()
             val middle = center.measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * margin).coerceAtLeast(0)))
             val height = maxOf(60.dp.roundToPx(), left.height, right.height, middle.height).coerceAtMost(constraints.maxHeight)
             layout(constraints.maxWidth, height) {
@@ -180,7 +179,7 @@ internal fun ChatHeader(
             anchor = more, conv = menuTarget, expanded = menuOpen && useMore, onDismiss = { menuOpen = false },
             singleAction = menuTarget == null && hidden.isEmpty() && !compact,
             globalActions = {
-                ChatMenuRow(L.chat.screen.newChat, newMessage) {
+                ChatMenuRow(L.chat.screen.newChat, NewChatIcon) {
                     menuOpen = false
                     onNewChat()
                 }
@@ -373,9 +372,9 @@ internal fun headerLayout(shortcuts: List<String>, floating: Boolean, telemetry:
         if (floating) addAll(listOf("minimize", "fullscreen"))
         if (telemetry) add("telemetry")
     }
-    val space = (maxWidth - minimumCenter - 16.dp) / 2
-    val capacity = ((space + 4.dp) / (GlassTopAppBarDefaults.ButtonSize + 4.dp)).toInt().coerceAtLeast(1)
-    val compact = maxWidth < minimumCenter + 104.dp || talkBack
+    val space = (maxWidth - minimumCenter) / 2 - ChatTitleGap
+    val capacity = (space / ChatActionSlot).toInt().coerceAtLeast(1)
+    val compact = space < ChatActionSlot || talkBack
     // Respect a direct New chat without More if explicitly configured. Reserve
     // one overflow slot before choosing the first shortcuts that fit.
     val useMore = "more" in actions || "newchat" !in actions || actions.size > capacity || compact

@@ -9,9 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,8 +30,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPress
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.NewMessage
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -61,6 +61,30 @@ internal fun ChatCircleButton(
     }
 }
 
+internal val ChatActionSlot = 48.dp
+internal val ChatActionCircle = 40.dp
+internal val ChatActionIcon = 24.dp
+internal val ChatTitleGap = 4.dp
+
+/** Reserve the full Compose minimum touch area without enlarging the painted
+ * glass or the bounds used to animate the More menu. */
+@Composable
+internal fun ChatHeaderButton(
+    onClick: () -> Unit,
+    backdrop: Backdrop?,
+    anchor: ChatAnchor? = null,
+    content: @Composable () -> Unit
+) {
+    val slot = Modifier.size(ChatActionSlot).wrapContentSize(Alignment.Center)
+    ChatCircleButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        size = ChatActionCircle,
+        modifier = if (anchor == null) slot else slot.chatAnchor(anchor, ChatActionCircle / 2),
+        content = content
+    )
+}
+
 @Composable
 internal fun ChatSymbolButton(
     symbol: VariableSymbol,
@@ -70,14 +94,10 @@ internal fun ChatSymbolButton(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     anchor: ChatAnchor? = null
 ) {
-    ChatCircleButton(
-        onClick = onClick,
-        backdrop = backdrop,
-        modifier = if (anchor == null) Modifier else Modifier.chatAnchor(anchor, GlassTopAppBarDefaults.ButtonSize / 2)
-    ) {
+    ChatHeaderButton(onClick, backdrop, anchor) {
         Icon(
             rememberSymbolPainter(symbol), label,
-            Modifier.size(28.dp).chatAnchorContent(anchor), tint = tint
+            Modifier.size(ChatActionIcon).chatAnchorContent(anchor), tint = tint
         )
     }
 }
@@ -89,12 +109,16 @@ internal fun ChatDrawerButton(
     backdrop: Backdrop? = LocalChatPage.current,
     tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
-    ChatCircleButton(onClick = onClick, backdrop = backdrop) {
-        Icon(Icons.Default.Menu, label, Modifier.size(28.dp), tint = tint)
+    ChatHeaderButton(onClick, backdrop) {
+        Icon(Icons.Default.Menu, label, Modifier.size(ChatActionIcon), tint = tint)
     }
 }
 
+internal val NewChatIcon: ImageVector get() = Icons.Outlined.AddComment
+
 @Composable
 internal fun NewChatButton(onClick: () -> Unit, backdrop: Backdrop? = LocalChatPage.current) {
-    ChatSymbolButton(MiuixIcons.Symbol.NewMessage, L.chat.screen.newChat, onClick, backdrop)
+    ChatHeaderButton(onClick, backdrop) {
+        Icon(NewChatIcon, L.chat.screen.newChat, Modifier.size(ChatActionIcon), tint = MaterialTheme.colorScheme.onSurface)
+    }
 }

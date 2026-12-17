@@ -10,13 +10,13 @@ import androidx.compose.ui.Modifier
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import top.yukonga.miuix.kmp.icon.symbol.NewMessage
+import ai.antigem.ui.components.NewChatIcon
 import top.yukonga.miuix.kmp.icon.symbol.More
 
 /** Picks which shortcut icons the chat's top bar shows (none is fine) and their order, like the floating switcher. */
 @Composable
 internal fun headerShortcutIcon(itemId: String) = when (itemId) {
-    "newchat" -> chatSymbolVector(MiuixIcons.Symbol.NewMessage)
+    "newchat" -> NewChatIcon
     "ide" -> Icons.Outlined.Code
     "terminal" -> Icons.Outlined.Terminal
     "browser" -> Icons.Outlined.Language

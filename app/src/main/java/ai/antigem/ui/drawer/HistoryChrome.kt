@@ -111,7 +111,7 @@ internal fun HistoryHeader(state: LazyListState, onNewChat: () -> Unit) {
             fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
-        ChatSymbolButton(MiuixIcons.Symbol.Add, L.chat.screen.newChat, onNewChat, backdrop = null)
+        NewChatButton(onNewChat, backdrop = null)
     }
 }
 

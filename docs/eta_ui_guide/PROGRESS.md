@@ -1152,6 +1152,22 @@ The user reported that `:app:compileDebugKotlin` failed in `ChrootSettingsScreen
 
 The user reported a Kotlin compilation failure during `installDebug`. Added the missing `SearchableSetting` import in `ServerAccess.kt` so the host verification block has a composable context. In `ExtraKeysEditor.kt`, read `LocalLayoutDirection` in composition and restart the drag handler when direction changes. Compilation and the 8.7 phone checklist remain pending. No verification commands were run.
 
+### 2026-12-17 · Phases 3 and 6 · New chat icon
+
+The user superseded the earlier sidebar plus and header symbol. Compared [Mangi-11/Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95) (GPLv3), `ConversationPaneChrome.kt` and `AgentAppShell.kt`. Kept Eta’s 28 dp action size and shared icon placement. AntiGem now uses an original speech bubble and pencil vector in `ChatCircleButton.kt`, shared by history, the pinned header action, More and the Settings picker and preview. The solid sidebar circle, optional header glass, shortcut order, descriptions and callbacks stay unchanged.
+
+Phone check pending. Compare the icon in light and dark themes, pin and unpin New chat, check the narrow header overflow and confirm one new chat per tap. No build or verification commands run.
+
+### 2026-12-17 · Phases 3 and 6 · Restore the pre-Eta New chat symbol
+
+The user requested the original icon. Both pre-Eta revisions `a8045999` and `b57fddc7` used `Icons.Outlined.AddComment` in the drawer, chat header and shortcut picker. Removed the custom pencil vector and restored that symbol through the shared `NewChatIcon` reference, including More and the header preview. Button styling and behavior stay unchanged. The preceding phone checklist remains pending. No builds or tests run.
+
+### 2026-12-17 · Phases 3 and 6 · Compact chat actions
+
+Compared the pinned [Eta header and pane](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui) (GPLv3). Per user preference, `ChatCircleButton.kt` now gives chat header controls and the sidebar New chat button a 40 dp circle, 24 dp icon and 48 dp slot for Compose touch expansion. The More anchor follows the visual circle. `ChatHeader.kt` uses the slot width for shortcut capacity and centered title clearance. `ChatNavigationPage.kt` scales its preview from the same dimensions. Shared Teams drawer and New chat buttons inherit the change. Settings and reader circle defaults stay unchanged.
+
+Phone check pending. Check edge taps, adjacent shortcuts, glass and solid rendering, More animation, centered titles, narrow overflow, TalkBack and the Settings preview. No verification commands run.
+
 ### Entry template
 
 - **Date and phase** — …
