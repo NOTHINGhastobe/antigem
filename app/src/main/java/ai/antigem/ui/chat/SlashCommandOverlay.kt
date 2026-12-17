@@ -70,6 +70,7 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.AgyAccent
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.adjustBlur
 
 private data class SlashGroup(val title: String, val icon: ImageVector, val color: Color)
 
@@ -125,7 +126,7 @@ fun SlashCommandOverlay(
     val panel = if (page != null) {
         val visuals = GlassPopupDefaults.visuals()
         Modifier.glassPanel(
-            backdrop = page, shape = shape, style = visuals.style, material = visuals.material,
+            backdrop = page, shape = shape, style = visuals.style, material = visuals.material?.adjustBlur(),
             stroke = visuals.stroke, shadow = visuals.shadow, alpha = visuals.alpha, shading = false
         )
     } else {

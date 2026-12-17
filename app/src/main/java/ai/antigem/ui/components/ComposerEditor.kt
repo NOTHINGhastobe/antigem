@@ -61,7 +61,7 @@ internal fun Modifier.composerPanel(voice: Boolean, cancelling: Boolean): Modifi
     }
     return glassPanel(
         backdrop = page, shape = shape, style = GlassDefaults.style(dark),
-        material = GlassMaterials.puredThinGlass(dark),
+        material = GlassMaterials.puredThinGlass(dark).adjustBlur(),
         stroke = GlassEdgeStrokes.forTheme(dark, GlassEdgeStrokes.SmallLight, GlassEdgeStrokes.SmallDark),
         shadow = GlassShadows.Regular, shading = false
     ).then(if (rim.alpha > 0f) Modifier.border(width, rim, shape) else Modifier)

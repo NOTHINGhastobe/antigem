@@ -8,8 +8,8 @@ import ai.antigem.ui.settings.search.SearchableSetting
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal fun percent(scale: Float) = L.settings.shell.percent((scale * 100).roundToInt())
@@ -30,7 +29,7 @@ private fun PercentSlider(
 ) {
     val intervals = ((range.endInclusive - range.start) * 100).roundToInt()
     SettingsSlider(title, scale, range, intervals - 1, ::percent,
-        { change((it * 100).roundToInt() / 100f) }, onFinished = finish)
+        { change((it * 100).roundToInt() / 100f) }, onFinished = finish, typography = true)
 }
 
 /** Replace just the activity multiplier, preserving Android's own font scale and sp conversion. */
@@ -56,8 +55,9 @@ internal fun MessageSample(scale: Float) = SampleScale(scale) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TextSizePage(chatScale: Float, changeChat: (Float) -> Unit, applyApp: (Float) -> Unit) {
+internal fun TextSizePage(chatScale: Float, changeChat: (Float) -> Unit, startChat: Boolean, applyApp: (Float) -> Unit) {
     val applied = LocalAppFontScale.current
+    var restarting by remember { mutableStateOf(false) }
     var pending by rememberSaveable(applied) { mutableFloatStateOf(applied) }
     // Keep the thumb and preview independent of the DataStore round trip through ChatScreen.
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -66,68 +66,73 @@ internal fun TextSizePage(chatScale: Float, changeChat: (Float) -> Unit, applyAp
         selected = scale
         changeChat(scale)
     }
+    val row = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var chat by rememberSaveable { mutableStateOf(when (row) {
+        "settings.dialog.chatTextSize", "settings.eta.presets" -> true
+        null -> startChat
+        else -> false
+    }) }
+    val scale = if (chat) dragging ?: selected else pending
     SettingsForm {
-        part("app", "slider", "settings.dialog.appTextSize", "settings.dialog.reset", "settings.dialog.apply") {
+        part("target", "target") {
             SettingsCardRow {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.dialog.appTextSize,
-                        hint = L.settings.dialog.settingsListsMenusAndDialogsChat, keywords = "font zoom scale bigger smaller") {
-                        PercentSlider(L.settings.dialog.appTextSize, pending, AppFontScale.MIN..AppFontScale.MAX,
-                            { pending = it })
-                    }
-                    SampleScale(pending) {
-                        Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(L.settings.dialog.appearance, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                                }
-                                HorizontalDivider()
+                TargetGrid(chat, listOf(false to L.components.interactiveUiView.app, true to L.common.chat)) { chat = it }
+            }
+        }
+        part("sample", "sample") {
+            SettingsPreview {
+                // Reserve the actual wrapped maximum, including the system font scale and translation.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    @Composable fun specimen(size: Float) {
+                        if (chat) Surface(shape = RoundedCornerShape(12.dp), color = LocalChatScheme.current.material.surface) {
+                            Box(Modifier.padding(10.dp)) { MessageSample(size) }
+                        } else SampleScale(size) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(L.settings.dialog.appearance, style = MaterialTheme.typography.titleMedium)
                                 Text(L.settings.dialog.thisIsHowTheAppsText, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
-                    Text(L.settings.dialog.settingsListsMenusAndDialogsChat, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.alpha(0f).clearAndSetSemantics {}) { specimen(if (chat) 1.60f else AppFontScale.MAX) }
+                    specimen(scale)
+                }
+            }
+        }
+        if (!chat) part("app", "slider", "settings.dialog.appTextSize", "settings.dialog.reset", "settings.dialog.apply") {
+            SettingsCardRow {
+                Column(Modifier.padding(16.dp)) {
+                    SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.dialog.appTextSize,
+                        hint = L.settings.dialog.settingsListsMenusAndDialogsChat, keywords = "font zoom scale bigger smaller") {
+                        PercentSlider(L.settings.dialog.appTextSize, pending, AppFontScale.MIN..AppFontScale.MAX, { pending = it })
+                    }
+                    Text(L.settings.alpha.restart, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.dialog.reset, keywords = "app text size default") {
                             TextButton({ pending = 1f }, enabled = pending != 1f) { Text(L.settings.dialog.reset) }
                         }
                         SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.dialog.apply, keywords = "app text size restart") {
-                            Button({ applyApp(pending) }, enabled = pending != applied) { Text(L.settings.dialog.apply) }
+                            Button({ if (!restarting) { restarting = true; applyApp(pending) } }, enabled = !restarting && pending != applied) { Text(L.settings.dialog.apply) }
                         }
                     }
                 }
             }
-        }
-        part("chat", "slider", "settings.dialog.chatTextSize", "settings.eta.presets") {
+        } else part("chat", "slider", "settings.dialog.chatTextSize", "settings.eta.presets") {
             SettingsCardRow {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.dialog.chatTextSize,
-                        hint = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
-                        keywords = "font zoom scale messages bigger smaller replies", jarvis = "chat_font_scale") {
-                        PercentSlider(L.settings.dialog.chatTextSize, dragging ?: selected, .75f..1.60f,
-                            { dragging = it }) {
+                SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.dialog.chatTextSize,
+                    hint = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
+                    keywords = "font zoom scale messages bigger smaller replies", jarvis = "chat_font_scale") {
+                    Box(Modifier.padding(16.dp)) {
+                        PercentSlider(L.settings.dialog.chatTextSize, scale, .75f..1.60f, { dragging = it }) {
                             dragging?.let(::selectChat)
                             dragging = null
                         }
                     }
-                    Surface(shape = RoundedCornerShape(14.dp), color = LocalChatScheme.current.material.surface) {
-                        Box(Modifier.padding(12.dp)) { MessageSample(dragging ?: selected) }
-                    }
-                    Text(L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks, style = MaterialTheme.typography.bodySmall)
-                    SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.eta.presets, keywords = "chat size small medium large huge") {
-                        Column {
-                            Text(L.settings.eta.presets, style = MaterialTheme.typography.titleSmall)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(.85f to L.settings.dialog.small, 1f to L.settings.dialog.normal,
-                                    1.15f to L.settings.dialog.medium, 1.30f to L.settings.dialog.large,
-                                    1.50f to L.settings.dialog.huge).forEach { (scale, label) ->
-                                    FilterChip(abs((dragging ?: selected) - scale) < .001f, { selectChat(scale) }, label = { Text(label) })
-                                }
-                            }
-                        }
-                    }
+                }
+                SettingsRule()
+                SearchableSetting(SettingsSection.TEXT_SIZE, L.settings.eta.presets, keywords = "chat size small medium large huge") {
+                    SettingsChoice(L.settings.eta.presets, scale, listOf(
+                        .85f to L.settings.dialog.small, 1f to L.settings.dialog.normal, 1.15f to L.settings.dialog.medium,
+                        1.30f to L.settings.dialog.large, 1.50f to L.settings.dialog.huge), L.settings.alpha.custom, ::selectChat)
                 }
             }
         }

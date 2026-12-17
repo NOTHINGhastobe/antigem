@@ -100,7 +100,7 @@ data class PetSettings(
         put("packLooks", JSONObject().apply {
             packLooks.forEach { (id, l) ->
                 put(id, JSONObject().put("l", l.look).put("h", l.hue.toDouble()).put("s", l.sat.toDouble()).put("b", l.bright.toDouble())
-                    .put("sp", l.speed.toDouble()).put("m", l.mirror).put("z", l.size.toDouble()).put("n", l.nickname))
+                    .put("sp", l.speed.toDouble()).put("m", l.mirror).put("z", l.size.toDouble()).put("n", l.nickname).put("sources", JSONObject(l.stateSources)))
             }
         })
     }.toString()
@@ -145,6 +145,14 @@ data class PetSettings(
                             hue = l.optDouble("h", 0.0).toFloat().coerceIn(-180f, 180f),
                             sat = l.optDouble("s", 1.0).toFloat().coerceIn(0f, 2f),
                             bright = l.optDouble("b", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
+                            stateSources = buildMap {
+                                val sources = l.optJSONObject("sources")
+                                val states = ai.antigem.ui.components.pet.pack.PackStates.ALL
+                                for (state in states) {
+                                    val source = sources?.optString(state) ?: continue
+                                    if (source in states && source != state) put(state, source)
+                                }
+                            },
                             speed = l.optDouble("sp", 1.0).toFloat().coerceIn(0.25f, 3f),
                             mirror = l.optBoolean("m", false),
                             size = l.optDouble("z", 1.0).toFloat().coerceIn(0.5f, 2f),

@@ -14,6 +14,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     MESSAGE_DETAILS({ L.settings.personal.messageDetails }, { L.settings.personal.messageDetailsHint }),
     AGENT_STEPS({ L.settings.personal.agentSteps }, { L.settings.personal.agentStepsHint }),
     CHAT_LINKS({ L.settings.personal.chatLinks }, { L.settings.personal.chatLinksHint }),
+    AGENT_PICKER({ L.settings.modern.picker }, { L.settings.alpha.pickerHint }),
     CHAT_HEADER({ L.settings.personal.chatHeader }, { L.settings.personal.chatHeaderHint }),
     CHAT_SIDEBAR({ L.settings.personal.chatSidebar }, { L.settings.personal.chatSidebarHint }),
     CHAT_JUMP({ L.settings.dialog.jumpToBottomButton }, { L.settings.dialog.jumpToBottomButtonHint }),
@@ -30,13 +31,14 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     HOME_SCRIPTS({ L.settings.personal.homeScripts }, { L.settings.personal.homeScriptsHint }),
     HOME_TERMINAL({ L.settings.personal.homeTerminal }, { L.settings.personal.homeTerminalHint }),
     HOME_SECURITY({ L.settings.personal.homeSecurity }, { L.settings.personal.homeSecurityHint }),
-    NOTIFICATIONS({ L.components.appPermissions.notifications }, { L.settings.home.notificationsHint }),
+    NOTIFICATIONS({ L.settings.home.notifications }, { L.settings.home.notificationsHint }),
     CONNECTIONS({ L.cloud.agyCloudUi.connections }, { L.settings.home.connectionsHint }),
     DEVICE_TOOLS({ L.settings.home.device }, { L.settings.home.deviceHint }),
     EXTENSIONS({ L.settings.home.extensions }, { L.settings.home.extensionsHint }),
     DATA_RECOVERY({ L.settings.home.data }, { L.settings.home.dataHint }),
     ABOUT_HELP({ L.settings.home.about }, { L.settings.home.aboutHint }),
     AGENT_SELECTION({ L.settings.home.selection }, { L.settings.home.selectionHint }),
+    GLASS_MOTION({ L.settings.alpha.glass }, { L.settings.alpha.glassHint }),
     THEMES({ L.settings.eta.colors }, { L.settings.dialog.lightAndDarkModeAndThe }),
     CUSTOM_FONTS({ L.settings.fonts.title }, { L.settings.fonts.hint }),
     TEXT_SIZE({ L.settings.eta.textSize }, { L.settings.eta.textHint }),
@@ -57,6 +59,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
     HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
     FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
+    STEM_BUNDLE({ L.settings.stemRendering.offlineBundle }, { L.settings.stemRendering.smilesdrawerFunctionPlotJsxgraphMatterJs }),
+    STEM_INSTRUCTIONS({ L.settings.alpha.instructions }, { L.settings.stemRendering.globalContextFirstMessageOfEach }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
     SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
     CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
@@ -152,11 +156,12 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     val parent: SettingsSection get() = parentFor(this == X11_DESKTOP && chrootRunsPhone())
 
     internal fun parentFor(chroot: Boolean): SettingsSection = when (this) {
-        THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
-        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP -> CHAT_NAVIGATION
+        GLASS_MOTION, THEMES, TEXT_SIZE, CUSTOM_FONTS, PETS -> APPEARANCE
+        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP -> CHAT_NAVIGATION
         PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION -> FLOATING_PILLS
         LANGUAGE_STORE, LANGUAGE_CREATE -> LANGUAGE
         HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY -> HOME_SCREEN
+        STEM_BUNDLE, STEM_INSTRUCTIONS -> STEM_RENDERING
         MESSAGE_QUEUE, STEM_RENDERING, FLOATING_PILLS -> CHAT_NAVIGATION
         ANTIGRAVITY, CLAUDE, OPENCODE, CODEX, DSH, LOCAL, AGENT_SELECTION -> AGENTS
         SERVERS, CONNECT_PC, GITHUB -> CONNECTIONS

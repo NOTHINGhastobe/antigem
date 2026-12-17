@@ -2,6 +2,11 @@ package ai.antigem.ui.settings.components
 
 import ai.antigem.i18n.L
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -32,7 +37,7 @@ internal fun SettingsSwitch(
             onChange(it)
             feedback.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         })
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -44,7 +49,11 @@ internal fun SettingsSwitch(
 }
 
 @Composable
-internal fun <T> SettingsChoice(title: String, value: T, options: List<Pair<T, String>>, onChoose: (T) -> Unit) {
+internal fun <T> SettingsChoice(title: String, value: T, options: List<Pair<T, String>>, onChoose: (T) -> Unit) =
+    SettingsChoice(title, value, options, L.common.loading, onChoose)
+
+@Composable
+internal fun <T> SettingsChoice(title: String, value: T, options: List<Pair<T, String>>, fallback: String, onChoose: (T) -> Unit) {
     val anchor = rememberChatAnchor(title)
     val visible = ai.antigem.ui.settings.LocalSettingsPresented.current
     val sheet = inSettingsPage() && options.size > 6
@@ -65,12 +74,12 @@ internal fun <T> SettingsChoice(title: String, value: T, options: List<Pair<T, S
                 open = true
                 feedback.performHapticFeedback(HapticFeedbackType.ContextClick)
             }
-        }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, Modifier.weight(1f).padding(end = 8.dp), fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium)
         Row(Modifier.weight(1f, fill = false).chatAnchorValue(anchor), verticalAlignment = Alignment.CenterVertically) {
-            Text(options.firstOrNull { it.first == value }?.second ?: L.common.loading, Modifier.weight(1f, fill = false),
+            Text(options.firstOrNull { it.first == value }?.second ?: fallback, Modifier.weight(1f, fill = false),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp))
         }
@@ -110,5 +119,66 @@ private fun <T> SettingsChoiceSheet(
                 ChatMenuRow(label, active = value == item) { onChoose(item) }
             }
         }
+    }
+}
+
+@Composable
+internal fun <T> TargetGrid(value: T, options: List<Pair<T, String>>, onChoose: (T) -> Unit) {
+    val scale = LocalDensity.current.fontScale
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Default, fontSize = 16.sp, lineHeight = 21.sp)
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup().padding(6.dp)) {
+        val width = with(LocalDensity.current) {
+            options.maxOf { measurer.measure(it.second, style).size.width }.toDp() + 44.dp
+        }
+        val columns = when {
+            scale >= 1.7f -> 1
+            maxWidth >= width * options.size -> options.size
+            options.size == 4 && maxWidth >= width * 2 -> 2
+            else -> 1
+        }
+        Column {
+            options.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth()) {
+                    group.forEach { (item, label) ->
+                        val selected = item == value
+                        Row(Modifier.weight(1f).settingsFocusRing()
+                            .selectable(selected, role = Role.RadioButton) { onChoose(item) }
+                            .heightIn(min = 48.dp).padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                            if (selected) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(label, style = style, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CheckedSetting(label: String, selected: Boolean, family: FontFamily? = null,
+    enabled: Boolean = true, sample: String? = null, choose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().settingsFocusRing()
+        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = choose)
+        .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontFamily = family, fontSize = 16.sp,
+            fontWeight = FontWeight.Medium, lineHeight = 21.sp)
+        if (sample != null) Text(sample, fontFamily = family, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (selected) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+        else Spacer(Modifier.size(24.dp))
+    }
+}
+
+@Composable
+internal fun VisualChoice(label: String, selected: Boolean, select: () -> Unit, sample: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().settingsFocusRing().selectable(selected, role = Role.RadioButton, onClick = select)
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { sample() }
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        RadioButton(selected, null)
     }
 }

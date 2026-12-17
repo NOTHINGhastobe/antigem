@@ -10,16 +10,13 @@ import ai.antigem.ui.components.pet.pack.PackLook
 import ai.antigem.ui.components.pet.pack.PetPacks
 import ai.antigem.ui.components.rememberFilePickerLauncher
 import ai.antigem.ui.settings.*
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.components.pet.pack.PackStates
 import ai.antigem.ui.settings.components.*
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -29,18 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -61,141 +50,127 @@ private fun PetStage(s: PetSettings, kind: PetKind, name: String, info: PackInfo
     val active = LocalSettingsReady.current
     val inset = LocalSearchInset.current
     var stageHeight by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().height(222.dp).clip(RoundedCornerShape(22.dp))
-        .bringIntoViewRequester(stage).onGloballyPositioned {
-            visible = !it.boundsInWindow().isEmpty
-            stageHeight = it.size.height
-        }
-        .background(Brush.verticalGradient(listOf(accent.copy(alpha = .16f), accent.copy(alpha = .03f)))),
-        contentAlignment = Alignment.BottomCenter) {
-        SettingsPetSample(kind, look, zoom = 1.95f, packId = info?.id,
-            packLook = info?.let { s.packLook(it.id) } ?: PackLook(), workAnim = s.workAnim,
-            haptics = s.haptics, live = visible && active, attempt = attempt) { controller ->
-            demo?.let { play ->
-                stage.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -inset(), 1f, stageHeight.toFloat()))
-                play(controller)
-                demo = null
+    SettingsCardRow {
+        SettingsGroupLabel(name)
+        Box(Modifier.fillMaxWidth().height(172.dp).clip(RoundedCornerShape(SettingsCorner))
+            .bringIntoViewRequester(stage).onGloballyPositioned {
+                visible = !it.boundsInWindow().isEmpty
+                stageHeight = it.size.height
+            },
+            contentAlignment = Alignment.BottomCenter) {
+            SettingsPetSample(kind, look, zoom = 1.45f, packId = info?.id,
+                packLook = info?.let { s.packLook(it.id) } ?: PackLook(), workAnim = s.workAnim,
+                haptics = false, interactive = false, live = visible && active, attempt = attempt) { controller ->
+                demo?.let { play ->
+                    stage.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -inset(), 1f, stageHeight.toFloat()))
+                    play(controller)
+                    demo = null
+                }
             }
         }
-    }
-    if (selected) {
-        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.CheckCircle, null, tint = accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(L.pets.settings.isYourPet(name), color = accent)
+        val actions = buildList<Pair<String, PetPreviewController.() -> Unit>> {
+            fun action(label: String, run: PetPreviewController.() -> Unit) { add(label to run) }
+            action(L.pets.settings.tryHi) { wave() }
+            action(L.common.name) { sayName() }
+            if (info == null) {
+                action(L.pets.settings.tryTap) { tap() }
+                action(kind.specialLabel(look)) { special() }
+                action(L.pets.settings.trySpin) { spin() }
+            } else {
+                action(L.pets.packs.tapLeft) { tapSide(-1) }
+                action(L.pets.packs.tapRight) { tapSide(1) }
+                action(L.pets.packs.tickle) { spin() }
+                action(info.specialName.ifEmpty { L.pets.packs.special }) { special() }
+            }
+            action(L.pets.common.treat) { treat() }
+            action(if (thinking) L.pets.settings.tryStopThinking else L.pets.settings.tryThink) {
+                if (thinking) toggleThinking() else celebrate()
+            }
+            action(L.common.done) { celebrate() }
+            action(L.components.floatingMascot.dance) { dance() }
+            action(L.components.floatingMascot.nap) { nap() }
+            action(L.pets.settings.tryDizzy) { dizzy() }
+            action(L.pets.settings.tryAngry) { angry() }
+            if (info != null) PackStates.ALL.forEach { state -> action(stateName(state)) { play(state, 6000L) } }
         }
-    } else Button(use, Modifier.fillMaxWidth()) { Text(L.pets.settings.useName(name)) }
+        var last by remember { mutableIntStateOf(-1) }
+        SearchableSetting(SettingsSection.PET_EDIT, L.settings.alpha.tryAction, keywords = "pet speech mood tap work") {
+            SettingsChoice(L.settings.alpha.tryAction, last, actions.mapIndexed { i, pair -> i to pair.first }, L.pets.settings.tryIt) { i ->
+                last = i
+                thinking = actions[i].first == L.pets.settings.tryThink
+                demo = actions[i].second
+                attempt++
+            }
+        }
+        SettingsRule()
+        if (selected) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, null, tint = accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(L.pets.settings.isYourPet(name), color = accent)
+            }
+        } else TextButton(use, Modifier.fillMaxWidth()) { Text(L.pets.settings.useName(name)) }
 
-    @Composable
-    fun action(emoji: String, label: String, play: PetPreviewController.() -> Unit) {
-        TryChip(emoji, label) {
-            thinking = false
-            demo = play
-            attempt++
-        }
-    }
-    SettingsGroupLabel(L.pets.settings.tryIt)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        action("👋", L.pets.settings.tryHi) { wave() }
-        action("💬", L.common.name) { sayName() }
-        if (info == null) {
-            action("👆", L.pets.settings.tryTap) { tap() }
-            action(kind.specialEmoji, kind.specialLabel(look)) { special() }
-            action("🌀", L.pets.settings.trySpin) { spin() }
-        } else {
-            action("👈", L.pets.packs.tapLeft) { tapSide(-1) }
-            action("👉", L.pets.packs.tapRight) { tapSide(1) }
-            action("🤭", L.pets.packs.tickle) { spin() }
-            action("✨", info.specialName.ifEmpty { L.pets.packs.special }) { special() }
-        }
-        action(info?.treat ?: kind.treatEmoji, L.pets.common.treat) { treat() }
-        TryChip("🤔", if (thinking) L.pets.settings.tryStopThinking else L.pets.settings.tryThink, thinking) {
-            thinking = !thinking
-            demo = { if (thinking) toggleThinking() else celebrate() }
-            attempt++
-        }
-        action("🎉", L.common.done) { celebrate() }
-        action("💃", L.components.floatingMascot.dance) { dance() }
-        action("😴", L.components.floatingMascot.nap) { nap() }
-        action("💫", L.pets.settings.tryDizzy) { dizzy() }
-        action("😤", L.pets.settings.tryAngry) { angry() }
-    }
-    if (info != null) {
-        SettingsGroupLabel(L.pets.packs.tryStates)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ai.antigem.ui.components.pet.pack.PackStates.ALL.forEach { st ->
-                action(if (st in info.states) "" else "↩", stateName(st)) { play(st, 6000L) }
-            }
-        }
     }
 }
 
 @Composable
 private fun PetName(nick: String, default: String, change: (String) -> Unit) {
-    OutlinedTextField(nick, { change(it.take(24)) }, Modifier.fillMaxWidth().padding(top = 12.dp),
-        label = { Text(L.common.name) }, singleLine = true, placeholder = { Text(default) },
-        supportingText = { Text(L.pets.settings.nicknameHint(default)) })
+    SettingsCardRow {
+        SearchableSetting(SettingsSection.PET_EDIT, L.common.name, keywords = "pet nickname") {
+            OutlinedTextField(nick, { change(it.take(24)) }, Modifier.fillMaxWidth().padding(16.dp),
+                label = { Text(L.common.name) }, singleLine = true, placeholder = { Text(default) },
+                supportingText = { Text(L.pets.settings.nicknameHint(default)) })
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PetEditScreen(kind: PetKind, s: PetSettings, update: PetUpdate) {
     val look = s.look(kind)
-    val accent = MaterialTheme.colorScheme.primary
-    val cardColor = MaterialTheme.colorScheme.surfaceContainer
     var nick by rememberSaveable(kind) { mutableStateOf(look.nickname) }
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(12.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsGap)) {
         PetStage(s, kind, look.name(kind)) { update { it.copy(kind = kind) } }
-        Text(kind.about, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium)
         PetName(nick, kind.displayName) { value ->
             nick = value
             update { it.withLook(kind, it.look(kind).copy(nickname = value)) }
         }
-        // ----- colors -----
-        SectionTitle(L.pets.settings.colors)
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SettingsCardRow {
+            PetColorsLabel()
             kind.lookNames.forEachIndexed { i, label ->
-                val sel = look.palette == i
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (sel) accent.copy(alpha = 0.12f) else cardColor)
-                        .border(if (sel) BorderStroke(1.5.dp, accent) else BorderStroke(1.dp, Color.Transparent), RoundedCornerShape(14.dp))
-                        .selectable(sel, role = Role.RadioButton) { update { it.withLook(kind, it.look(kind).copy(palette = i)) } }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    PetPreview(kind, look.copy(palette = i), zoom = 0.62f, interactive = false, showBubble = false, haptics = false, live = false)
-                    Text(label, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                if (i > 0) SettingsRule()
+                VisualChoice(label, look.palette == i, { update { it.withLook(kind, it.look(kind).copy(palette = i)) } }) {
+                    PetPreview(kind, look.copy(palette = i), zoom = .62f, interactive = false, showBubble = false, haptics = false, live = false)
                 }
             }
-        }
-
-        // ----- its extra option -----
-        val optionLabel = kind.optionLabel
-        if (optionLabel != null) {
-            SectionTitle(optionLabel)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                kind.optionValues.forEachIndexed { i, v ->
-                    FilterChip(
-                        selected = look.option(kind) == i,
-                        onClick = { update { it.withLook(kind, it.look(kind).copy(option = i)) } },
-                        label = { Text(v) }
-                    )
+            kind.optionLabel?.let { label ->
+                SettingsRule()
+                SettingsChoice(label, look.option(kind), kind.optionValues.mapIndexed { i, v -> i to v }) { i ->
+                    update { it.withLook(kind, it.look(kind).copy(option = i)) }
                 }
             }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        TextButton(
-            onClick = {
+            SettingsRule()
+            ResetPetLook {
                 nick = ""
                 update { it.copy(looks = it.looks - kind) }
-            },
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) { Text(L.pets.settings.resetLook) }
-        Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PetColorsLabel() {
+    SearchableSetting(SettingsSection.PET_EDIT, L.pets.settings.colors, keywords = "pet look style") {
+        SettingsGroupLabel(L.pets.settings.colors)
+    }
+}
+
+@Composable
+private fun ResetPetLook(reset: () -> Unit) {
+    SearchableSetting(SettingsSection.PET_EDIT, L.pets.settings.resetLook) {
+        TextButton(reset, Modifier.fillMaxWidth()) { Text(L.pets.settings.resetLook) }
     }
 }
 
@@ -207,16 +182,19 @@ internal fun PackEditScreen(packId: String, s: PetSettings, update: PetUpdate, o
     val packs by PetPacks.packs.collectAsState()
     val info = packs.firstOrNull { it.id == packId }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val cardColor = MaterialTheme.colorScheme.surfaceContainer
-    val accent = MaterialTheme.colorScheme.primary
+    val cardColor = settingsCardColor()
     if (info == null) {
-        SettingsList { item { Text(L.pets.packs.missing, color = muted) } }
+        val listed by PetPacks.listed.collectAsState()
+        SettingsList { item { SettingsCardRow {
+            Text(if (listed) L.pets.packs.missing else L.common.loading, Modifier.padding(16.dp), color = muted)
+        } } }
+        if (listed && LocalSettingsReady.current) LaunchedEffect(packId) { onGone() }
         return
     }
     val look = s.packLook(packId)
     val name = look.nickname.trim().ifEmpty { info.name }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var exported by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by rememberSaveable(packId) { mutableStateOf(false) }
+    var exported by rememberSaveable(packId) { mutableStateOf<String?>(null) }
     val setLook: ((PackLook) -> PackLook) -> Unit = { change ->
         update { it.withPackLook(packId, change(it.packLook(packId))) }
     }
@@ -234,14 +212,84 @@ internal fun PackEditScreen(packId: String, s: PetSettings, update: PetUpdate, o
     }
 
     var nick by rememberSaveable(packId) { mutableStateOf(look.nickname) }
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(12.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(SettingsGap)) {
         PetStage(s, PetKind.PACK, name, info) { update { it.withPack(packId) } }
         PetName(nick, info.name) { value ->
             nick = value
             setLook { it.copy(nickname = value) }
         }
-        // ----- what it is -----
-        Spacer(Modifier.height(16.dp))
+        val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+        var mappings by rememberSaveable(packId) { mutableStateOf(target == "settings.alpha.stateAnimations") }
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.PET_EDIT, L.settings.alpha.stateAnimations, keywords = "pet pack borrowed own mapping") {
+                TargetGrid(mappings, listOf(false to L.settings.alpha.look, true to L.settings.alpha.stateAnimations)) { mappings = it }
+            }
+        }
+        if (mappings) SettingsCardRow {
+            PackStates.ALL.forEachIndexed { index, state ->
+                if (index > 0) SettingsRule()
+                val source = look.stateSources[state]?.takeIf { it in info.states }.orEmpty()
+                val default = if (state in info.states) L.pets.packs.own else L.pets.packs.borrowed
+                val choices = listOf("" to default) + PackStates.ALL.filter { it != state && it in info.states }.map { it to stateName(it) }
+                SettingsChoice(stateName(state), source, choices) { id ->
+                    setLook { it.copy(stateSources = if (id.isBlank()) it.stateSources - state else it.stateSources + (state to id)) }
+                }
+            }
+        } else {
+            SettingsCardRow {
+                PetColorsLabel()
+                SettingsChoice(L.settings.alpha.look, look.look, (listOf(L.pets.packs.original) + info.looks).mapIndexed { i, v -> i to v }) { i ->
+                    setLook { it.copy(look = i) }
+                }
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.hue) {
+                        SliderRow(L.pets.packs.hue, look.hue, -180f..180f, 23, { "${it.roundToInt()}°" }) { v -> setLook { it.copy(hue = (v / 15f).roundToInt() * 15f) } }
+                    }
+                    SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.saturation) {
+                        SliderRow(L.pets.packs.saturation, look.sat, 0f..2f, 19, { percent(it) }) { v -> setLook { it.copy(sat = (v * 10f).roundToInt() / 10f) } }
+                    }
+                    SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.brightness) {
+                        SliderRow(L.pets.packs.brightness, look.bright, -0.5f..0.5f, 9, { "${(it * 100).roundToInt()}" }) { v -> setLook { it.copy(bright = (v * 10f).roundToInt() / 10f) } }
+                    }
+                    ai.antigem.ui.settings.search.searchDependency(!look.customColor, "pets.packs.hue", L.pets.packs.hue) {
+                        it == "pets.packs.resetColor"
+                    }
+                    if (look.customColor) SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.resetColor) {
+                        TextButton(onClick = { setLook { it.copy(hue = 0f, sat = 1f, bright = 0f) } }) { Text(L.pets.packs.resetColor) }
+                    }
+                }
+            }
+
+            // ----- motion -----
+            Surface(shape = RoundedCornerShape(SettingsCorner), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    Box(Modifier.padding(horizontal = 14.dp)) {
+                        SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.speed) {
+                            SliderRow(L.pets.packs.speed, look.speed, 0.25f..3f, 10, { L.pets.settings.multiplier("%.2f".format(it)) }) { v -> setLook { it.copy(speed = (v * 4f).roundToInt() / 4f) } }
+                        }
+                    }
+                    Box(Modifier.padding(horizontal = 14.dp)) {
+                        SearchableSetting(SettingsSection.PET_EDIT, L.pets.settings.size) {
+                            SliderRow(L.pets.settings.size, look.size, 0.5f..2f, 14, { L.pets.settings.multiplier("%.1f".format(it)) }) { v -> setLook { it.copy(size = (v * 10f).roundToInt() / 10f) } }
+                        }
+                    }
+                    SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.mirror) {
+                        SettingsSwitch(L.pets.packs.mirror, look.mirror, { v -> setLook { it.copy(mirror = v) } })
+                    }
+                }
+            }
+            SettingsCardRow {
+                ResetPetLook {
+                    nick = ""
+                    update { it.copy(packLooks = it.packLooks - packId) }
+                }
+            }
+        }
+        SettingsCardRow {
+            SettingsGroupLabel(L.settings.alpha.allPets)
+            WorkAnimation(s, update)
+        }
         Surface(shape = RoundedCornerShape(SettingsCorner), color = cardColor, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
                 Text(info.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -269,67 +317,19 @@ internal fun PackEditScreen(packId: String, s: PetSettings, update: PetUpdate, o
                 }
             }
         }
-        // ----- colours -----
-        SectionTitle(L.pets.settings.colors)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = look.look == 0, onClick = { setLook { it.copy(look = 0) } }, label = { Text(L.pets.packs.original) })
-            info.looks.forEachIndexed { i, n -> FilterChip(selected = look.look == i + 1, onClick = { setLook { it.copy(look = i + 1) } }, label = { Text(n) }) }
-        }
-        Surface(shape = RoundedCornerShape(SettingsCorner), color = cardColor, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                SliderRow(L.pets.packs.hue, look.hue, -180f..180f, 23, { "${it.roundToInt()}°" }) { v -> setLook { it.copy(hue = (v / 15f).roundToInt() * 15f) } }
-                SliderRow(L.pets.packs.saturation, look.sat, 0f..2f, 19, { percent(it) }) { v -> setLook { it.copy(sat = (v * 10f).roundToInt() / 10f) } }
-                SliderRow(L.pets.packs.brightness, look.bright, -0.5f..0.5f, 9, { "${(it * 100).roundToInt()}" }) { v -> setLook { it.copy(bright = (v * 10f).roundToInt() / 10f) } }
-                if (look.customColor) {
-                    TextButton(onClick = { setLook { it.copy(hue = 0f, sat = 1f, bright = 0f) } }) { Text(L.pets.packs.resetColor) }
-                }
+        SettingsCardRow {
+            SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.export) {
+                TextButton({ saver.launch("$packId.zip") }, Modifier.fillMaxWidth()) { Text(L.pets.packs.export) }
+            }
+            exported?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp)) }
+            SettingsRule()
+            SearchableSetting(SettingsSection.PET_EDIT, L.pets.packs.delete) {
+                TextButton({ confirmDelete = true }, Modifier.fillMaxWidth()) { Text(L.pets.packs.delete, color = MaterialTheme.colorScheme.error) }
             }
         }
-
-        // ----- motion -----
-        SectionTitle(L.pets.packs.motion)
-        Surface(shape = RoundedCornerShape(SettingsCorner), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(vertical = 4.dp)) {
-                Box(Modifier.padding(horizontal = 14.dp)) {
-                    SliderRow(L.pets.packs.speed, look.speed, 0.25f..3f, 10, { L.pets.settings.multiplier("%.2f".format(it)) }) { v -> setLook { it.copy(speed = (v * 4f).roundToInt() / 4f) } }
-                }
-                Box(Modifier.padding(horizontal = 14.dp)) {
-                    SliderRow(L.pets.settings.size, look.size, 0.5f..2f, 14, { L.pets.settings.multiplier("%.1f".format(it)) }) { v -> setLook { it.copy(size = (v * 10f).roundToInt() / 10f) } }
-                }
-                SettingsSwitch(L.pets.packs.mirror, look.mirror, { v -> setLook { it.copy(mirror = v) } })
-            }
-        }
-        TextButton(onClick = {
-            nick = ""
-            update { it.copy(packLooks = it.packLooks - packId) }
-        }) { Text(L.pets.settings.resetLook) }
-        SettingsCardRow { WorkAnimation(s, update) }
-        // ----- what each state shows -----
-        SectionTitle(L.pets.packs.statesTitle, L.pets.packs.statesSub)
-        Surface(shape = RoundedCornerShape(SettingsCorner), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                ai.antigem.ui.components.pet.pack.PackStates.ALL.forEach { st ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stateName(st), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(
-                            if (st in info.states) L.pets.packs.own else L.pets.packs.borrowed,
-                            fontSize = 12.sp, color = if (st in info.states) accent else muted
-                        )
-                    }
-                }
-            }
-        }
-
-        // ----- share / remove -----
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { saver.launch("$packId.zip") }, modifier = Modifier.weight(1f)) { Text(L.pets.packs.export) }
-            OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.weight(1f)) { Text(L.pets.packs.delete, color = ai.antigem.theme.AppColors.danger) }
-        }
-        exported?.let { Text(it, fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 6.dp)) }
-        TextButton(onClick = store) { Text(L.pets.store.title) }
+        SettingsRowGroup(listOf(SettingsRowItem(ai.antigem.ui.settings.home.SettingsHomeIcons.Store, ai.antigem.ui.settings.home.homeAccents()[3], L.pets.store.title, onClick = store)))
     }
-    if (confirmDelete) SettingsRemoval(L.pets.packs.deleteConfirm(name), L.pets.packs.deleteSub,
+    if (confirmDelete && LocalSettingsPresented.current) SettingsRemoval(L.pets.packs.deleteConfirm(name), L.pets.packs.deleteSub,
         cancel = { confirmDelete = false }) {
         confirmDelete = false
         scope.launch {
@@ -354,14 +354,6 @@ private fun stateName(st: String): String = when (st) {
     else -> st
 }
 
-@Composable
-private fun SectionTitle(title: String, sub: String? = null) {
-    Spacer(Modifier.height(20.dp))
-    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    if (sub != null) Text(sub, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(8.dp))
-}
-
 /** A slider that shows its value while dragging and saves once, when let go. */
 @Composable
 internal fun SliderRow(
@@ -373,20 +365,5 @@ internal fun SliderRow(
     onDone: (Float) -> Unit
 ) {
     var draft by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            Text(label(draft), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        }
-        Slider(modifier = Modifier.semantics { contentDescription = title; stateDescription = label(draft) }, value = draft, onValueChange = { draft = it }, onValueChangeFinished = { onDone(draft) }, valueRange = range, steps = steps)
-    }
-}
-
-@Composable
-private fun TryChip(emoji: String, label: String, selected: Boolean = false, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text("$emoji  $label", fontSize = 12.5.sp) }
-    )
+    SettingsSlider(title, draft, range, steps, label, { draft = it }, onFinished = { onDone(draft) })
 }

@@ -47,7 +47,7 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
 
     private val items = entries.map { Item(it) }
     // Retain row IDs for older recents while showing a single result for a page and its matching title.
-    private val sharedTitles = setOf(SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
+    private val sharedTitles = setOf(SettingsSection.STEM_BUNDLE, SettingsSection.AGENT_PICKER, SettingsSection.PILL_OVERVIEW, SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
         SettingsSection.HOME_LOOK, SettingsSection.HOME_MENU)
     private val pageTitles = entries.filter { it.kind == SettingsIndexEntry.Kind.PAGE && it.page == null }
         .associate { it.section to it.title }
@@ -55,6 +55,9 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
 
     fun byId(id: String): SettingsIndexEntry? {
         items.firstOrNull { it.e.id == id }?.let { return it.e }
+        if (id == "STEM_RENDERING/settings.stemRendering.guideSyntaxAndLiveExamples") return byId("page:STEM_RENDERING")
+        if (id == "APPEARANCE/settings.dialog.livePreview" || id == "APPEARANCE/settings.modern.art")
+            return byId("page:APPEARANCE")
         if (id.substringBefore('/') in setOf("CHAT_NAVIGATION", "APPEARANCE")) {
             val page = when (id.substringAfter('/')) {
                 "settings.dialog.jumpToBottomButton" -> "CHAT_JUMP"
@@ -65,13 +68,15 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
         }
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
-            "CHAT_NAVIGATION" -> listOf("MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "CHAT_HEADER", "CHAT_SIDEBAR", "CHAT_JUMP")
+            "CHAT_HEADER" -> listOf("AGENT_PICKER")
+            "CHAT_NAVIGATION" -> listOf("MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "CHAT_HEADER", "AGENT_PICKER", "CHAT_SIDEBAR", "CHAT_JUMP")
             "FLOATING_PILLS" -> listOf("PILL_HANDLE", "PILL_PAGES", "PILL_OVERVIEW", "PILL_POSITION")
             "LANGUAGE" -> listOf("LANGUAGE_STORE", "LANGUAGE_CREATE")
             "HOME_SCREEN" -> listOf("HOME_WIDGETS", "HOME_LOOK", "HOME_CHATS", "HOME_MENU", "HOME_SCRIPTS", "HOME_TERMINAL", "HOME_SECURITY")
+            "STEM_RENDERING" -> listOf("STEM_BUNDLE", "STEM_INSTRUCTIONS")
             "AGENTS" -> listOf("NOTIFICATIONS")
             "TERMINAL" -> listOf("CUSTOM_FONTS")
-            "APPEARANCE" -> listOf("CHAT_HEADER", "CHAT_SIDEBAR", "CHAT_JUMP", "MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "THEMES", "TEXT_SIZE", "HOME_TERMINAL")
+            "APPEARANCE" -> listOf("GLASS_MOTION", "CHAT_HEADER", "AGENT_PICKER", "CHAT_SIDEBAR", "CHAT_JUMP", "MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "THEMES", "TEXT_SIZE", "HOME_TERMINAL")
             "PETS" -> listOf("PET_ADD", "PET_BEHAVIOR", "PET_OUTSIDE", "PET_POWER")
             else -> return null
         }

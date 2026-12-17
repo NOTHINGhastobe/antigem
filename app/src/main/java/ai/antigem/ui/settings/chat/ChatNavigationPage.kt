@@ -7,6 +7,8 @@ import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.SettingsSection.*
 import ai.antigem.ui.components.AgentLogo
+import ai.antigem.ui.components.UsageMetric
+import androidx.compose.ui.semantics.*
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.data.preferences.ReplyCostSetting
 import androidx.compose.foundation.layout.*
@@ -16,18 +18,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import ai.antigem.ui.settings.search.SearchableSetting
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.unit.sp
+import ai.antigem.ui.components.LocalTalkBackOn
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatNavigationPage(
-    cardBg: Color,
-    cardBorder: BorderStroke,
+    floating: Boolean,
+    telemetry: Boolean,
     section: SettingsSection,
     chatHeaderItems: List<String>,
     onSetChatHeaderItems: (List<String>) -> Unit,
@@ -42,57 +46,85 @@ internal fun ChatNavigationPage(
         ai.antigem.ui.settings.search.searchDependency(!groupAgentSteps,
             "settings.dialog.groupAgentSteps", L.settings.dialog.groupAgentSteps) { it == "settings.dialog.foldAfterStepsInARow" }
     }
+    if (section == AGENT_STEPS) ai.antigem.ui.settings.search.searchDependency(!groupAgentSteps || groupStepsMin > 3,
+        "settings.dialog.groupAgentSteps", L.settings.dialog.groupAgentSteps) { it == "settings.alpha.tryExpand" }
+    if (section == CHAT_LINKS) {
+        LinkSettings()
+        return
+    }
     val cost = section == MESSAGE_DETAILS && ReplyCostSetting.show.homeValue()
     SettingsForm {
         if (section == MESSAGE_DETAILS) part("reply", "sample") {
-            Sample {
+            SettingsPreview {
                 Text(L.settings.eta.answer)
-                if (showMessageStats) Text(L.settings.personal.stats + if (cost) " · " + L.settings.personal.price else "",
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (section == AGENT_STEPS) part("actions", "sample") {
-            Sample {
-                val actions = listOf(L.settings.personal.read, L.settings.personal.find, L.settings.personal.write)
-                if (groupAgentSteps && groupStepsMin <= actions.size) {
-                    var expanded by remember { mutableStateOf(false) }
-                    TextButton({ expanded = !expanded }) {
-                        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
-                        Text(L.settings.personal.threeSteps)
+                if (showMessageStats) {
+                    val duration = ai.antigem.ui.components.formatDuration(2000L)
+                    val price = if (cost) ai.antigem.ui.components.formatCost(.003) else null
+                    val description = listOfNotNull(L.components.a11y.tokenUsage(96, 32),
+                        L.components.tokenUsageDetails.cacheRead + " 48", duration, price).joinToString(", ")
+                    FlowRow(Modifier.clearAndSetSemantics { contentDescription = description },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        UsageMetric(Icons.Outlined.ArrowDownward, "96")
+                        UsageMetric(Icons.Outlined.ArrowUpward, "32")
+                        UsageMetric(Icons.Outlined.Bolt, "48")
+                        UsageMetric(Icons.Outlined.Schedule, duration)
+                        if (price != null) Text(price, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
-                    if (expanded) actions.forEach { Text(it) }
-                } else actions.forEach { Text(it) }
+                }
             }
         }
-        if (section == CHAT_HEADER) part("picker", "choices", "settings.modern.picker") {
-            Sample { HeaderSample(chatHeaderItems) }
+        if (section == AGENT_STEPS) part("actions", "sample", "settings.alpha.tryExpand") {
             SettingsCardRow {
-                SearchableSetting(SettingsSection.CHAT_HEADER, L.settings.modern.picker, keywords = "compact switch agents icon row") {
-                    SettingsChoice(
-                        L.settings.modern.picker, ModernUi.compact,
-                        listOf(true to L.settings.modern.compact, false to L.settings.modern.row), ModernUi::useCompactPicker
-                    )
+                SettingsGroupLabel(L.settings.alpha.preview)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val actions = listOf(L.settings.personal.read, L.settings.personal.find, L.settings.personal.write)
+                    val folded = groupAgentSteps && groupStepsMin <= actions.size
+                    var expanded by remember(groupAgentSteps, groupStepsMin) { mutableStateOf(false) }
+                    if (folded) Text(L.settings.personal.threeSteps)
+                    if (!folded || expanded) actions.forEach { Text(it) }
+                    if (folded) SearchableSetting(SettingsSection.AGENT_STEPS, L.settings.alpha.tryExpand) {
+                        TextButton({ expanded = !expanded }) { Text(if (expanded) L.settings.alpha.collapse else L.settings.alpha.tryExpand) }
+                    } else if (groupAgentSteps) Text(L.settings.alpha.folds(groupStepsMin), style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+        if (section == CHAT_HEADER) part("headerSample", "preview") {
+            SettingsPreview { HeaderSample(chatHeaderItems, floating, telemetry) }
+        }
+        if (section == AGENT_PICKER) part("picker", "choices", "settings.modern.picker") {
+            SearchableSetting(SettingsSection.AGENT_PICKER, L.settings.modern.picker, keywords = "compact switch agents icon row") {
+                SettingsCardRow {
+                    listOf(true, false).forEach { compact ->
+                        if (!compact) SettingsRule()
+                        VisualChoice(if (compact) L.settings.modern.compact else L.settings.modern.row,
+                            ModernUi.compact == compact, { ModernUi.useCompactPicker(compact) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Outlined.Menu, null, Modifier.size(18.dp))
+                                AgentLogo(AgentKind.CLAUDE, Modifier.size(20.dp))
+                                if (compact) {
+                                    Text(L.common.claude, style = MaterialTheme.typography.labelSmall)
+                                    Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp))
+                                } else {
+                                    Icon(Icons.Outlined.Check, null, Modifier.size(16.dp))
+                                    AgentLogo(AgentKind.CODEX, Modifier.size(20.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (section == CHAT_SIDEBAR) part("sidebarPreview", "preview") {
+            SettingsPreview {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AgentLogo(AgentKind.CLAUDE, Modifier.size(20.dp), monochrome = ModernUi.monochromeFilters)
+                    Text(L.common.claude, style = MaterialTheme.typography.labelMedium)
+                }
+                SessionSample(false)
+                SessionSample(true)
             }
         }
         if (section == CHAT_SIDEBAR) part("sidebar", "choices", "settings.modern.filterIcons", "settings.modern.markers") {
-            Sample {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AgentLogo(AgentKind.CLAUDE, Modifier.size(20.dp), monochrome = ModernUi.monochromeFilters)
-                    Text(CLAUDE.title, style = MaterialTheme.typography.labelMedium)
-                }
-                listOf(L.settings.personal.sampleTitle, L.settings.personal.sampleOther).forEach { title ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        when (ModernUi.marker) {
-                            ModernUi.Marker.HIDDEN -> Unit
-                            ModernUi.Marker.NAME -> Text(CLAUDE.title, style = MaterialTheme.typography.labelSmall)
-                            ModernUi.Marker.MONO -> AgentLogo(AgentKind.CLAUDE, Modifier.size(14.dp), monochrome = true)
-                            ModernUi.Marker.COLOR -> AgentLogo(AgentKind.CLAUDE, Modifier.size(17.dp))
-                        }
-                        Text(title, Modifier.weight(1f))
-                    }
-                }
-            }
             SettingsCardRow {
                 SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.filterIcons, keywords = "sidebar agent filters color monochrome black white grayscale logos") {
                     SettingsChoice(
@@ -101,6 +133,7 @@ internal fun ChatNavigationPage(
                         ModernUi::useMonochromeFilters
                     )
                 }
+                SettingsRule()
                 SearchableSetting(SettingsSection.CHAT_SIDEBAR, L.settings.modern.markers, keywords = "sessions drawer history logo icons names hide") {
                     SettingsChoice(
                         L.settings.modern.markers, ModernUi.marker,
@@ -115,32 +148,28 @@ internal fun ChatNavigationPage(
             }
         }
         if (section == AGENT_STEPS) part("steps", "switch", "settings.dialog.groupAgentSteps", "settings.dialog.foldAfterStepsInARow") {
-            SettingsCardRow(color = cardBg) {
+            SettingsCardRow {
                 SearchableSetting(SettingsSection.AGENT_STEPS, L.settings.dialog.groupAgentSteps,
                     hint = L.settings.dialog.runsOfThinkingAndToolCalls, keywords = "fold collapse tool calls pill", jarvis = "group_agent_steps") {
-                    SettingsSwitch(L.settings.dialog.groupAgentSteps, groupAgentSteps, onToggleGroupAgentSteps,
-                        hint = L.settings.dialog.runsOfThinkingAndToolCalls)
+                    SettingsSwitch(L.settings.dialog.groupAgentSteps, groupAgentSteps, onToggleGroupAgentSteps)
                 }
                 if (groupAgentSteps) {
+                    SettingsRule()
                     SearchableSetting(SettingsSection.AGENT_STEPS, L.settings.dialog.foldAfterStepsInARow,
                         keywords = "group agent minimum pill", jarvis = "group_steps_min") {
                         SettingsChoice(L.settings.dialog.foldAfterStepsInARow, groupStepsMin,
-                            (0..6).map { it to L.settings.shell.minimumSteps(it) }, onSetGroupStepsMin)
+                            (0..6).map { it to when (it) { 0 -> L.settings.alpha.zero; 1 -> L.settings.alpha.single; else -> L.settings.alpha.folds(it) } }, onSetGroupStepsMin)
                     }
                 }
             }
         }
-        if (section == MESSAGE_DETAILS) part("stats", "switch", "settings.dialog.showMessageStats") {
-            SettingsCardRow(color = cardBg) {
+        if (section == MESSAGE_DETAILS) part("stats", "switch", "settings.dialog.showMessageStats", "settings.dialog.showReplyCost") {
+            SettingsCardRow {
                 SearchableSetting(SettingsSection.MESSAGE_DETAILS, L.settings.dialog.showMessageStats,
                     hint = L.settings.dialog.tokenCountsCachePercentageAndTime, keywords = "tokens usage time", jarvis = "show_message_stats") {
-                    SettingsSwitch(L.settings.dialog.showMessageStats, showMessageStats, onToggleShowMessageStats,
-                        hint = L.settings.dialog.tokenCountsCachePercentageAndTime)
+                    SettingsSwitch(L.settings.dialog.showMessageStats, showMessageStats, onToggleShowMessageStats)
                 }
-            }
-        }
-        if (section == MESSAGE_DETAILS) part("cost", "switch", "settings.dialog.showReplyCost") {
-            SettingsCardRow(color = cardBg) {
+                SettingsRule()
                 SearchableSetting(SettingsSection.MESSAGE_DETAILS, L.settings.dialog.showReplyCost,
                     hint = L.settings.dialog.whatEachReplyCostWhenTheAgent, keywords = "price money dollars reply") {
                     SettingsSwitch(L.settings.dialog.showReplyCost, cost,
@@ -156,34 +185,48 @@ internal fun ChatNavigationPage(
             // Chat Header Icons Card: shortcut buttons in the chat's top bar, next to the project
             ChatHeaderIconsCard(
                 items = chatHeaderItems,
-                cardBg = cardBg,
-                cardBorder = cardBorder,
                 onSetItems = onSetChatHeaderItems
             )
         }
-        if (section == CHAT_LINKS) part("links", "choice", "settings.dialog.chatLinksOpenIn") {
-            val context = LocalContext.current
-            val linkPrefs = remember(context) { AuthPreferences(context) }
-            val linkScope = rememberCoroutineScope()
-            val mode by linkPrefs.chatLinkOpenMode.collectAsState(initial = null)
-            Sample {
+    }
+}
+
+@Composable
+private fun LinkSettings() {
+    val context = LocalContext.current
+    val prefs = remember(context) { AuthPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val mode by prefs.chatLinkOpenMode.collectAsState(initial = null)
+    val choices = listOf("ASK" to L.settings.dialog.chatLinksAsk,
+        "IN_APP" to L.settings.dialog.chatLinksInApp, "EXTERNAL" to L.settings.dialog.chatLinksExternal)
+    val selected = mode?.uppercase()
+    SettingsForm {
+        part("domain", "sample") {
+            SettingsPreview {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(when (mode?.uppercase()) {
-                        "IN_APP" -> Icons.Outlined.Language
+                    Text(L.settings.alpha.domain)
+                    Icon(when (selected) {
+                        "IN_APP" -> Icons.Outlined.Web
                         "EXTERNAL" -> Icons.Outlined.OpenInNew
                         else -> Icons.Outlined.HelpOutline
                     }, null)
-                    Text("https://example.org", color = MaterialTheme.colorScheme.primary)
+                    Text(choices.find { it.first == selected }?.second ?: L.common.loading)
                 }
             }
-            SettingsCardRow(color = cardBg) {
-                SearchableSetting(SettingsSection.CHAT_LINKS, L.settings.dialog.chatLinksOpenIn,
-                    hint = L.settings.dialog.chatLinksOpenInHint, keywords = "browser url localhost link default") {
-                    SettingsChoice(L.settings.dialog.chatLinksOpenIn, mode.orEmpty().uppercase(), listOf(
-                        "ASK" to L.settings.dialog.chatLinksAsk,
-                        "IN_APP" to L.settings.dialog.chatLinksInApp,
-                        "EXTERNAL" to L.settings.dialog.chatLinksExternal
-                    )) { choice -> linkScope.launch { linkPrefs.saveChatLinkOpenMode(choice) } }
+        }
+        part("links", "choice", "settings.dialog.chatLinksOpenIn") {
+            SearchableSetting(SettingsSection.CHAT_LINKS, L.settings.dialog.chatLinksOpenIn,
+                hint = L.settings.dialog.chatLinksOpenInHint, keywords = "browser url localhost link default") {
+                Column {
+                    SettingsGroupLabel(L.settings.dialog.chatLinksOpenIn)
+                    SettingsCardRow {
+                        choices.forEachIndexed { index, (id, label) ->
+                            if (index > 0) SettingsRule()
+                            CheckedSetting(label, id == selected, enabled = selected != null) {
+                                scope.launch { prefs.saveChatLinkOpenMode(id) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -191,31 +234,66 @@ internal fun ChatNavigationPage(
 }
 
 @Composable
-private fun Sample(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+private fun SessionSample(team: Boolean) {
+    val marker = ModernUi.marker
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(if (team) L.settings.personal.sampleOther else L.settings.personal.sampleTitle)
+            if (marker != ModernUi.Marker.HIDDEN) Text(if (team) L.settings.alpha.minutes(12)
+                else L.settings.eta.sampleProject + " · " + L.settings.alpha.minutes(2),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (team) ai.antigem.ui.drawer.TeamMarker(marker, L.common.teams) { size ->
+            ai.antigem.ui.teams.TeamsEmblemIcon(size)
+        } else ai.antigem.ui.drawer.SessionMarker(marker, L.common.claude) { size, mono ->
+            AgentLogo(AgentKind.CLAUDE, Modifier.size(size), monochrome = mono)
+        }
     }
-    Spacer(Modifier.height(SettingsGap))
 }
 
 @Composable
-private fun HeaderSample(items: List<String>) {
+private fun HeaderSample(items: List<String>, floating: Boolean, telemetry: Boolean) {
+    val density = LocalDensity.current
+    val insets = ai.antigem.ui.chat.chatDrawingInsets()
+    val direction = LocalLayoutDirection.current
+    val pixels = LocalWindowInfo.current.containerSize.width - insets.getLeft(density, direction) - insets.getRight(density, direction)
+    val width = with(density) { pixels.toDp() } - GlassTopAppBarDefaults.HorizontalPadding * 2
+    val center = with(density) { 112.sp.toDp().coerceAtLeast(112.dp) }
+    val shortcuts = ai.antigem.ui.chat.eligibleHeaderItems(items, !floating, !floating, floating)
+    val layout = ai.antigem.ui.chat.headerLayout(shortcuts, floating, telemetry, width, center, LocalTalkBackOn.current)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val capacity = ((maxWidth - 150.dp) / 32.dp).toInt().coerceAtLeast(1)
-        val overflow = "more" in items || "newchat" !in items || items.size > capacity
-        val direct = items.filterNot { it == "more" }.take(if (overflow) capacity - 1 else capacity)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Outlined.Menu, null)
+        val scale = (maxWidth / width.coerceAtLeast(1.dp)).coerceIn(.15f, 1f)
+        val size = GlassTopAppBarDefaults.ButtonSize * scale
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp * scale)) {
+            Icon(Icons.Outlined.Menu, L.chat.screen.openDrawer, Modifier.size(size * .65f))
             Column(Modifier.weight(1f)) {
-                Text(L.settings.eta.sampleProject, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(L.settings.personal.sampleTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AgentLogo(AgentKind.CLAUDE, Modifier.size(18.dp))
-                    if (ModernUi.compact) Text(CLAUDE.title, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    else AgentLogo(AgentKind.CODEX, Modifier.size(18.dp))
+                    AgentLogo(AgentKind.CLAUDE, Modifier.size(16.dp))
+                    Text(L.settings.eta.sampleProject, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            items.filter { it in direct || it == "more" }.forEach { Icon(headerShortcutIcon(it), null, Modifier.size(24.dp)) }
-            if (overflow && "more" !in items) Icon(headerShortcutIcon("more"), null)
+            layout.visible.forEach { id ->
+                Icon(headerShortcutIcon(id), shortcutLabel(id), Modifier.size(size).padding(size * .2f))
+            }
         }
+    }
+    val legend = (if ("newchat" !in layout.visible) listOf("newchat") else emptyList()) + layout.hidden
+    if (legend.isNotEmpty()) Text(L.settings.alpha.overflow + " · " + legend.joinToString { shortcutLabel(it) },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun LayoutKey(section: SettingsSection, items: List<String>, floating: Boolean, telemetry: Boolean,
+    handle: String, pages: List<String>, orientation: String) {
+    val edge = rememberFloatingSwitcherStyle() == "RIGHT_EDGE"
+    val network by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
+    SettingsPreview(label = L.settings.alpha.layout) {
+        if (section == CHAT_NAVIGATION) {
+            HeaderSample(items, floating, telemetry)
+            SettingsRule(0.dp)
+            SessionSample(false)
+            JumpDiagram(1f, handle, edge)
+        } else PillExample(section, handle, pages.filter { it != "network" || network }, edge, orientation)
     }
 }

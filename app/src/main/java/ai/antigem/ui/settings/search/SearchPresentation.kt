@@ -62,6 +62,8 @@ internal fun SettingsSearchOverlay(
     nav: SettingsNavigation, state: SettingsSearchState, load: IndexLoad, settled: Boolean, retry: () -> Unit
 ) {
     val context = LocalContext.current.applicationContext
+    val petPrefs = remember(context) { ai.antigem.data.preferences.AuthPreferences(context) }
+    val petJson by petPrefs.petSettingsJson.collectAsState(initial = "")
     val keyboard = LocalSoftwareKeyboardController.current
     val ime = WindowInsets.isImeVisible
     val id = nav.visit.id
@@ -82,11 +84,21 @@ internal fun SettingsSearchOverlay(
         SettingsSearchScreen(state, load.index, nav.search, settled, load.failed, retry,
             onOpen = { entry ->
                 if (nav.visit.id == id && nav.searchOpen && !nav.confirmingLeave) {
-                    val route = SettingsRoute.fromSearch(entry.section, entry.page)
+                    val petSetting = entry.section == ai.antigem.ui.settings.SettingsSection.PET_EDIT && entry.page == null
+                    val route = if (petSetting) {
+                        val pet = ai.antigem.ui.components.pet.PetSettings.fromJson(petJson)
+                        val packOnly = entry.id.substringAfter('/') !in setOf("common.name", "settings.alpha.tryAction", "pets.settings.resetLook", "pets.settings.colors")
+                        val selected = if (pet.usesPack) "pack:" + pet.packId else pet.kind.id
+                        if (packOnly && !pet.usesPack) SettingsRoute.of(ai.antigem.ui.settings.SettingsSection.MY_PETS)
+                        else SettingsRoute.fromSearch(entry.section, selected)
+                    } else SettingsRoute.fromSearch(entry.section, entry.page)
                     nav.openResult(route) {
                         state.lastOpenedId = entry.id
                         val page = entry.kind == SettingsIndexEntry.Kind.PAGE || entry.id.startsWith("pet:")
-                        if (page) nav.search.titleVisit = nav.visit.id
+                        if (petSetting && route?.section != entry.section) {
+                            nav.search.titleVisit = nav.visit.id
+                            Toast.makeText(context, L.settings.alpha.choosePack, Toast.LENGTH_SHORT).show()
+                        } else if (page) nav.search.titleVisit = nav.visit.id
                         else nav.search.target = SearchTarget(entry.section, entry.id, entry.page,
                             entry.title, nav.visit.id, generatedRow = entry.generatedRow,
                             keywords = entry.keywords.takeIf { entry.generatedRow != null })

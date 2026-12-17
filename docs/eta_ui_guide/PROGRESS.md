@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Current design handoff · [8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. Design complete, Android work pending. Start with α1 when implementation is requested. Keep 8.5 paused.
+**Current implementation · [8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. α1–α8 implemented in source. Awaiting manual review. Keep 8.5 paused.
 
 **[8.4 · Conversations and personal tools](#2026-12-17--84--conversations-and-personal-tools) implemented in source · awaiting phone test.** The user requested continuation after the [8.3 text size fix](#2026-12-17--83--text-size-dragging). Appearance and Custom fonts remain unverified. Stop before 8.5. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
@@ -17,7 +17,7 @@
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented | 8.2–8.4 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
-| [8.alpha · One choice at a time](08-settings/alpha.md) | Source study and design complete · α1–α8 pending | N/A for planning. Existing 8.2–8.4 checks remain open. |
+| [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
@@ -1003,6 +1003,66 @@ Source changes only. No verification commands. On the next authorized phone pass
 - **Source and adaptations.** Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3. Sources include `screens/settings/SettingsScreen.kt`, `AppearanceSettingsScreen.kt`, `app/AgentAppShell.kt`, `components/TopBarBackdrop.kt`, `AgentModelPicker.kt`, `GlassBackdrop.kt`, `chat/AgentChatBody.kt` and `chat/AgentChatInputBar.kt`. Keep Eta’s grouped preferences, labeled visual choices and local slider draft. Use AntiGem home’s 16 dp margins, unboxed icons, title-only links and black-surface card rule throughout. Independent menu motion, blur strength, per-target typography and focused previews are proposed adaptations. Retain AntiGem’s project and agent controls and taller editor.
 - **Checks and phone test.** N/A for the documentation pass. No Android code changes, verification commands, browser runs, builds, installs or device tests. The prototype is untested. Existing phone cases remain open. Once implemented, use the [8.alpha review](08-settings/alpha.md#future-phone-review) in place of older checks that expect artwork, the Appearance conversation sample or tinted nested icons.
 - **Next action.** Await the user’s direction on implementation. Begin with shared cards and destination rows, then migrate the two branches in order. No 8.5 work started.
+
+### 2026-12-17 · 8.alpha · α1
+
+Promoted the home grid, separator, palette and charcoal resolver to shared Settings cards, rows and list insets. Lazy groups own their last gap. Inline groups rely on the form. Removed tiles and summary arguments from destination rows. Search and the linked controls retain details. Compare home, nested lists and pinned actions in both windows. Source only.
+
+### 2026-12-17 · 8.alpha · α2
+
+AppearancePage now lists five destinations. Glass has its own route and search owner. ThemesPage groups the landscape choices with mode and distinguishes System from a manual override. Retired NewChatEmblem, its spacer and ModernUi accessors in shared chat. Existing disk values are ignored. Check both Theme callers, old recents and empty chat with the keyboard open. No device results.
+
+### 2026-12-17 · 8.alpha · α3
+
+SettingsForm supplies the tick-free track and exact text steps. TextSizePage reserves its maximum specimen and retains the app draft separately from chat release writes. CustomFontsPage keeps one picker and one target. SettingsNavigation exposes the visit caller for Chat and Terminal shortcuts. Exercise search, recreation, 99–101%, preset writes, import cancellation and external terminal font changes. Source only.
+
+### 2026-12-17 · 8.alpha · α4
+
+ModernUi persists menu motion and Light, Standard and Strong independently. Applied 0.45×, 1× and 1.6× to Miuix 0.9.5-rc06 GlassMaterial.blurRadius and progressive bands. GlassTopAppBar fixes its band at 32 dp, so SettingsHeader uses ChatHeaderBand for the two other levels and keeps title blur at zero. ChatMenuHost uses one measured transform with independent backing, including solid mode. Composer, pills, sheets and onboarding share the resolver. Exercise reversal, focus, IME, zero animation scale and unsupported devices. No runs.
+
+### 2026-12-17 · 8.alpha · α5
+
+ChatNavigationPage groups reply detail controls, models folding at 0–6 and shows inert link choices. MessageQueueSettings previews the local delay and keeps manual persistence and pause. StemRenderingScreen splits bundle and instructions into routed tasks, renders lightweight format samples and opens guide chapters on demand. The RenderBundle job remains application-owned. Review thresholds 3/4, manual delivery, hidden dependencies, download cancellation and selectable instruction text. Source only.
+
+### 2026-12-17 · 8.alpha · α6
+
+Shared ChatHeader sizing, eligibility and drawer marker rendering with the layout samples. Agent picker is a separate route. Jump uses physical alignment, one local fade and immediate changes. OrderGroups measures rows by ID for touch, keyboard and accessible moves. PillPages and SwitcherOverviewSettings separate icon panel, overview and lock dependencies. Only Reset writes coordinates. Review narrow windows, floating restrictions, RTL, disabled Network, the last page, keyboard moves and lock recovery. Source only.
+
+### 2026-12-17 · 8.alpha · α7
+
+PetDestination, PetCollection, PetDetails, PetBehavior, AddPetPage and PetStoreScreen share grouped controls and bounded samples. ZIP review decodes the staged idle cell with the baker limits. PackLook persists optional state sources in PetKinds, resolved by SpritePetArt before fallback. Sources moved into a sheet. ChatAlertsSettings separates eligibility from Android navigation. CustomSlashCommandsScreen uses a local substitution example and confirms default replacement. Review offline collection, invalid ZIPs, missing packs, permission returns, global reset, store interruption, notification channels and command drafts. Source only.
+
+### 2026-12-17 · 8.alpha · α8
+
+**Source review and handoff** · [8.alpha](08-settings/alpha.md) · [return cases](08-settings/navigation.md#return-cases) · [acceptance](08-settings/acceptance.md)
+
+Both WindowSettings hosts pass their window mode into the same visit tree. SettingsNavigation supplies the actual caller for text and terminal font targets. SettingsSearchIndex translates the old glass, picker, artwork and rendering IDs. Search keeps its own hints and the original jump preview ID. Static pet settings use the current pet. Pack-only hits with a built-in active open My pets with a choice prompt. Pet records retain their individual IDs. The jump example stays above the controls in taller windows and joins the scroll in short or enlarged layouts. Disabled guide chapters display selectable source. Pack loading and missing-pack recovery are distinct.
+
+**Reference and adaptations** · Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3, on 2026-12-17. Used screens/settings/SettingsScreen.kt and AppearanceSettingsScreen.kt for grouped choices, mode landscapes and local drafts, plus app/AgentAppShell.kt, components/TopBarBackdrop.kt, AgentModelPicker.kt, GlassBackdrop.kt, chat/AgentChatBody.kt and chat/AgentChatInputBar.kt for layer ownership, handoff and material. The AntiGem grid, target selectors, menu transform, strength factors, synthetic layout examples, pet mappings and measured reorder handles adapt those patterns. Preserved project and agent controls, the taller editor, solid drawer and native-surface fallback. Consulted compose-miuix-ui 0.9.5-rc06 GlassMaterial.kt, GlassMaterials.kt, GlassIconButton.kt and GlassTopAppBar.kt under the existing Apache 2.0 notice.
+
+**Evidence** · Source edits and reading only. No compile, build, generated localization or search run, test, lint, installation, emulator, device or verification command. No phone sign-off. The 8.0B ledger and previous open cases still apply. Runtime rendering, component API compatibility, index generation, motion and capture performance, and restoration across process death are unverified. A pending ZIP review is visit-owned and cancels if disposed before confirmation.
+
+**Manual review pending**
+
+1. Compare both Theme entry points, five Appearance links, Chat and pill directories in Light, Dark, pure black and Monet. Try RTL, large type, TalkBack and a narrow floating window.
+2. Follow Chat and Terminal shortcuts and old search recents. Drag 99–101%, try a preset, switch targets, rotate, cancel a font replacement and Apply app size. Confirm the expected draft, target and caller (N06–N08, N18).
+3. Compare four glass and menu motion combinations, all three strengths, Android motion disabled and unsupported hardware. Check anchoring, IME, reversal, focus and empty chat with both old artwork values.
+4. Compare the reply metrics, fold thresholds, queue delay and manual mode. Try a disabled library, guide, offline bundle cancellation and instruction selection. Check header overflow, drawer markers, physical jump edges, Network, lock and keyboard reordering.
+5. Try a missing pack, canceled ZIP, state mapping, store offline and permission return. Inspect notification eligibility, preview a command and cancel edits. Confirm no synthetic action reaches a chat or system service. Repeat with covered pages and both windows (N04, N07, N08, N12, N18).
+
+**Next action** · Await the user’s manual results. Phase 8.5 remains paused.
+
+### 2026-12-17 · 8.alpha · Slider and slash menu compile errors
+
+The user reported a failed debug Kotlin compile. Material 3 1.5.0 exposes custom thumb and track slots on the state overload. `SettingsForm.kt` now follows the controlled slider implementation in Material's `Slider.kt`, remembering state by steps and range and synchronizing the caller's value. `SlashCommandOverlay.kt` adjusts the popup material only when present, preserving the library's null fallback.
+
+Source changes only. No rebuild or verification commands. On the next manual pass, check drag, presets, Reset and the slash menu with glass enabled and disabled. Keep 8.5 paused.
+
+### 2026-12-17 · 8.alpha · Pet serialization and checked choices
+
+The next user-reported debug compile failed in `PetKinds.kt` and `SettingsChoices.kt`. Restored the built-in pet look fields and kept state animation mappings exclusive to imported packs. Checked rows now pass the selection callback by name so Compose receives it as `onClick`.
+
+Source changes only. No rebuild or verification commands. Manual review remains pending for built-in and imported pet persistence and checked row selection. Phase 8.5 remains paused.
 
 ### Entry template
 

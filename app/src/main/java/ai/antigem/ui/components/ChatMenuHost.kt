@@ -1,6 +1,9 @@
 package ai.antigem.ui.components
 
 import ai.antigem.theme.AppColors
+import ai.antigem.theme.ModernUi
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloat
@@ -32,7 +35,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.*
-import top.yukonga.miuix.kmp.glass.*
 import top.yukonga.miuix.kmp.window.LocalWindowComponentFrame
 import top.yukonga.miuix.kmp.window.WindowComponentFrame
 import kotlin.math.roundToInt
@@ -119,7 +121,8 @@ private fun MenuWindow(content: @Composable (Rect) -> Unit) {
 }
 
 internal class ChatAnchor {
-    var glass by mutableStateOf<GlassPopupAnchor?>(null)
+    var radius = 16.dp
+    var expansion by mutableStateOf<State<Float>?>(null)
     var handingOff by mutableStateOf(false)
     val focus = FocusRequester()
     var attached = false
@@ -134,6 +137,7 @@ internal fun rememberChatAnchor(id: Any? = Unit): ChatAnchor {
 
 @Composable
 internal fun Modifier.chatAnchor(anchor: ChatAnchor, radius: Dp = 16.dp, valueRow: Boolean = false, active: Boolean = true): Modifier {
+    SideEffect { anchor.radius = if (valueRow) 12.dp else radius }
     DisposableEffect(anchor) {
         anchor.attached = true
         onDispose {
@@ -146,30 +150,15 @@ internal fun Modifier.chatAnchor(anchor: ChatAnchor, radius: Dp = 16.dp, valueRo
     val measured = focusRequester(anchor.focus).onGloballyPositioned {
         anchor.bounds = if (it.isAttached) it.boundsInWindow() else Rect.Zero
     }
-    if (!LocalChatLive.current) return measured
-    // Discard the library's cached container, icon and rebound coordinates on
-    // resize. The logical anchor owns selection, focus and menu lifetime.
-    val glass = key(anchor, chatMenuWindowSize()) { rememberGlassPopupAnchor() }
-    DisposableEffect(anchor, glass) {
-        anchor.glass = glass
-        onDispose { anchor.glass = null }
-    }
-    return if (valueRow) measured.glassPopupAnchorRow(glass)
-    else measured.glassPopupAnchor(glass, radius, floating = true)
+    return measured
 }
 
-@Composable
-internal fun Modifier.chatAnchorContent(anchor: ChatAnchor?): Modifier {
-    if (!LocalChatLive.current) return this
-    return anchor?.glass?.let { glassPopupAnchorContent(it) } ?: this
-}
+internal fun Modifier.chatAnchorContent(anchor: ChatAnchor?): Modifier =
+    if (anchor == null) this else graphicsLayer { alpha = 1f - (anchor.expansion?.value ?: 0f) }
 
-@Composable
-internal fun Modifier.chatAnchorValue(anchor: ChatAnchor): Modifier {
-    val measured = onGloballyPositioned { anchor.value = if (it.isAttached) it.boundsInWindow() else Rect.Zero }
-    if (!LocalChatLive.current) return measured
-    return anchor.glass?.let { measured.glassPopupAnchorValue(it) } ?: measured
-}
+internal fun Modifier.chatAnchorValue(anchor: ChatAnchor): Modifier =
+    onGloballyPositioned { anchor.value = if (it.isAttached) it.boundsInWindow() else Rect.Zero }
+        .chatAnchorContent(anchor)
 
 internal enum class ChatMenuKind(val fixedViewport: Boolean = false) {
     Actions, History, Context, Models(true), Prompts(true)
@@ -186,6 +175,7 @@ internal class ChatMenuEntry(
     val horizontalAlignment: Alignment.Horizontal,
     val content: @Composable ColumnScope.() -> Unit
 ) {
+    var requested by mutableStateOf(true)
     var shown by mutableStateOf(false)
     var hasFocus = false
     var tookFocus = false
@@ -235,12 +225,17 @@ internal fun ChatDropdownMenu(
         host.menu?.takeIf { it !== entry }?.dismiss()
         host.menu = entry
         onDispose {
+            anchor.expansion = null
             anchor.handingOff = false
             if (host.menu === entry) host.menu = null
         }
     }
     LaunchedEffect(expanded, entry) {
-        if (!expanded) {
+        entry.requested = expanded
+        if (expanded) {
+            entry.accepted = false
+            if (entry.mounted) entry.shown = true
+        } else {
             entry.shown = false
             if (!entry.mounted) host.release(entry)
         }
@@ -284,7 +279,7 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
         }
         var hostBounds by remember { mutableStateOf(Rect.Zero) }
         // Consume the first tap even during initial measurement, before the panel is placed.
-        Box(Modifier.fillMaxSize().pointerInput(entry) { detectTapGestures { entry.dismiss() } })
+        Box(Modifier.fillMaxSize().pointerInput(entry) { detectTapGestures { if (entry.shown && !entry.accepted) entry.dismiss() } })
         Box(
             Modifier.fillMaxSize()
                 .onGloballyPositioned { hostBounds = it.boundsInWindow() }
@@ -297,7 +292,7 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
             MenuWindow { safeArea ->
                 val bounds = hostBounds.intersect(safeArea)
                 if (overlayReady(dismissIme = keyboard && entry.kind == ChatMenuKind.Actions, onDismissRequest = entry.dismiss) && !bounds.isEmpty) {
-                    LaunchedEffect(entry) { entry.shown = true }
+                    LaunchedEffect(entry) { if (entry.requested) entry.shown = true }
                     val density = LocalDensity.current
                     val origin = if (entry.valueRow && !anchor.value.isEmpty) anchor.value else rect
                     val space = with(density) {
@@ -320,32 +315,12 @@ internal fun ChatMenuHost(host: ChatOverlays, scene: ChatBackdrop?) {
                         else -> (space - 16.dp).coerceIn(96.dp, entry.maxHeight)
                     }
                     val compact = viewport == null && with(density) { bounds.width.toDp() < 224.dp || space < 144.dp }
-                    // GlassPopupColumn probes intrinsic width and height and scrolls its rows.
-                    // A single fixed-size child absorbs those probes before they reach LazyColumn.
+                    // Keep one bounded viewport for lazy, searchable pickers.
                     val panel: @Composable ColumnScope.() -> Unit = if (viewport == null) body else {
                         { Column(Modifier.size(width, height), content = body) }
                     }
-                    val glass = if (entry.kind != ChatMenuKind.History && scene != null && !compact) anchor.glass else null
-                    if (scene != null && glass != null) {
-                        val sizing = GlassPopupSizing(width, width, height, 8.dp)
-                        if (entry.valueRow) {
-                            GlassDropdownPopup(
-                                show = entry.shown, onDismissRequest = entry.dismiss, anchorBounds = rect,
-                                anchor = glass, backdrop = scene, sizing = sizing, cornerRadius = 24.dp,
-                                content = body
-                            )
-                        } else {
-                            GlassTransformPopup(
-                                show = entry.shown, onDismissRequest = entry.dismiss, anchor = glass,
-                                backdrop = scene, anchorContent = entry.visual, sizing = sizing,
-                                horizontalAlignment = entry.horizontalAlignment,
-                                contentPadding = PaddingValues(vertical = if (viewport == null) GlassPopupDefaults.ContentPaddingVertical else 0.dp),
-                                cornerRadius = 24.dp, content = panel
-                            )
-                        }
-                    } else {
-                        SolidMenu(entry, origin, hostBounds, bounds, width, height, compact, panel)
-                    }
+                    AnchoredMenu(entry, origin, hostBounds, bounds, width, height, compact,
+                        scene?.takeUnless { entry.kind == ChatMenuKind.History || compact }, panel)
                 }
             }
         }
@@ -383,7 +358,7 @@ internal fun chatMenuPanel(
 }
 
 @Composable
-private fun BoxScope.SolidMenu(
+private fun BoxScope.AnchoredMenu(
     entry: ChatMenuEntry,
     origin: Rect,
     hostBounds: Rect,
@@ -391,6 +366,7 @@ private fun BoxScope.SolidMenu(
     width: Dp,
     height: Dp,
     compact: Boolean,
+    scene: ChatBackdrop?,
     content: @Composable ColumnScope.() -> Unit
 ) {
     BackHandler(entry.shown, entry.dismiss)
@@ -399,20 +375,35 @@ private fun BoxScope.SolidMenu(
     val limit = if (compact && entry.kind != ChatMenuKind.History) with(LocalDensity.current) {
         (bounds.height.toDp() - 16.dp).coerceIn(0.dp, entry.maxHeight)
     } else height
+    val motion = ModernUi.menuMotion && ModernUi.motionSupported &&
+        (rememberCoroutineScope().coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor ?: 1f) > 0f
+    val paint = if (scene == null) Modifier.shadow(8.dp, shape).clip(shape).background(AppColors.card.copy(alpha = 1f))
+        else Modifier.livePanel(scene, shape, popup = true).clip(shape)
     AnimatedVisibility(
         visible = entry.shown,
         enter = EnterTransition.None,
         exit = ExitTransition.None,
         modifier = Modifier.align(Alignment.TopStart)
     ) {
-        val scale = transition.animateFloat(
-            transitionSpec = { tween(if (targetState == EnterExitState.Visible) 160 else 130) },
-            label = "Menu scale"
-        ) { if (it == EnterExitState.Visible) 1f else .82f }
-        val opacity = transition.animateFloat(
-            transitionSpec = { tween(if (targetState == EnterExitState.Visible) 120 else 100) },
-            label = "Menu opacity"
+        val progress = transition.animateFloat(
+            transitionSpec = { tween(if (!motion) 0 else if (targetState == EnterExitState.Visible) 280 else 200) },
+            label = "Menu expansion"
         ) { if (it == EnterExitState.Visible) 1f else 0f }
+        DisposableEffect(entry, progress) {
+            if (entry.kind != ChatMenuKind.History) entry.anchor.expansion = progress
+            onDispose { if (entry.anchor.expansion === progress) entry.anchor.expansion = null }
+        }
+        if (motion && !entry.valueRow && entry.kind != ChatMenuKind.History) {
+            // The source glyph stays sharp during the handoff. Its duplicate has no actions or semantics.
+            val density = LocalDensity.current
+            Box(Modifier.offset {
+                val x = if (direction == LayoutDirection.Ltr) origin.left - hostBounds.left else hostBounds.right - origin.right
+                IntOffset(x.roundToInt(), (origin.top - hostBounds.top).roundToInt())
+            }.size(with(density) { origin.width.toDp() }, with(density) { origin.height.toDp() })
+                .clip(RoundedCornerShape(entry.anchor.radius)).clearAndSetSemantics {}
+                .graphicsLayer { alpha = (1f - progress.value * 3f).coerceIn(0f, 1f) },
+                contentAlignment = Alignment.Center) { entry.visual() }
+        }
         Column(
             Modifier.layout { measurable, constraints ->
                 val child = measurable.measure(constraints)
@@ -430,13 +421,17 @@ private fun BoxScope.SolidMenu(
                         (panel.top - hostBounds.top).roundToInt()
                     ) {
                         transformOrigin = pivot
-                        scaleX = scale.value
-                        scaleY = scale.value
-                        alpha = opacity.value
+                        val t = if (motion) progress.value else if (entry.shown) 1f else 0f
+                        val remaining = 1f - t
+                        scaleX = t + remaining * (origin.width / child.width.coerceAtLeast(1)).coerceIn(.18f, 1f)
+                        scaleY = t + remaining * (origin.height / child.height.coerceAtLeast(1)).coerceIn(.12f, 1f)
+                        translationX = remaining * (origin.center.x - panel.left - pivot.pivotFractionX * child.width)
+                        translationY = remaining * (origin.center.y - panel.top - pivot.pivotFractionY * child.height)
+                        alpha = (t * 2f).coerceAtMost(1f)
                     }
                 }
             }.width(width).heightIn(max = limit)
-                .shadow(8.dp, shape).clip(shape).background(AppColors.card.copy(alpha = 1f))
+                .then(paint)
                 .then(if (entry.kind.fixedViewport) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)),
             content = content
         )

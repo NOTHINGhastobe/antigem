@@ -1822,15 +1822,7 @@ fun ChatScreen(
             }
             val showStatus = isLocalToolsInstalled || AuthPreferences.currentRemoteMode ||
                 LocalEnvironmentManager.isInstalled(context) || systemConnectionState.status != ai.antigem.data.remote.SystemStatus.OFFLINE
-            val shortcuts = chatHeaderItems.filter { id ->
-                when (id) {
-                    "newchat", "ide", "terminal", "browser", "more" -> true
-                    "notes" -> onNavigateToNotes != null
-                    "files" -> onNavigateToFiles != null
-                    "run" -> !isInFloatingWindow
-                    else -> false
-                }
-            }
+            val shortcuts = eligibleHeaderItems(chatHeaderItems, onNavigateToNotes != null, onNavigateToFiles != null, isInFloatingWindow)
             ChatHeader(
                 title = displayedChatTitle, project = displayedProjectName, canChooseProject = canChooseProject,
                 pinTarget = chat?.takeIf { !newChatEmpty && !it.readOnly && !isInFloatingWindow },
@@ -3098,9 +3090,6 @@ fun ChatScreen(
                                     inputState.setTextAndPlaceCursorAtEnd(example)
                                 }
                             } else {
-                                if (!compact && isNetworkConnected) {
-                                    ai.antigem.ui.components.NewChatEmblem()
-                                }
                                 if (minHeight >= 124.dp || !isFreshNewChat) {
                                     Text(
                                         text = L.chat.screen.whatAreWeBuilding,
@@ -3113,7 +3102,6 @@ fun ChatScreen(
                                         modifier = Modifier.semantics { heading() }
                                     )
                                 }
-                                if (!compact) Spacer(Modifier.height(56.dp))
                             }
                         }
                     }

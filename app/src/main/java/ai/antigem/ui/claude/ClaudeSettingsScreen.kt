@@ -157,36 +157,18 @@ private val prettyJson = Json { prettyPrint = true }
 
 /** Claude Code's own settings page: a list of rows, each opening one page (Settings → Claude Code). */
 @Composable
-fun ClaudeSettingsGroup(deps: ClaudeSettingsDeps, cardBg: Color, onOpen: (ClaudeSettingsPage) -> Unit) {
-    val status by deps.account.status.collectAsState()
-    val settings by deps.config.settings.collectAsState()
-    val mcp by deps.config.mcpServers.collectAsState()
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
-        if (status == null) deps.account.refreshStatus()
-        if (settings == null) deps.config.loadSettings()
-    }
-    val state by deps.account.state.collectAsState()
-    val providers by deps.backend.providers.collectAsState()
-    val auth = status?.auth
-    val usingCustomApi = state == ClaudeStatus.SIGNED_OUT && providers.any { it.models.isNotEmpty() }
-    val accountBadge = when (state) {
-        ClaudeStatus.READY -> auth?.subscriptionType?.let { ai.antigem.ui.agents.claudePlanLabel(it) } ?: L.common.signedIn
-        ClaudeStatus.SIGNED_OUT -> L.claude.settings.signedOut
-        else -> state.label
-    }
-    val accountColor = if (usingCustomApi) MaterialTheme.colorScheme.onSurfaceVariant else state.dotColor
-    val allowCount = settings?.let { deps.config.rules("allow").size } ?: 0
-    fun row(page: ClaudeSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, ClaudeAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
+fun ClaudeSettingsGroup(onOpen: (ClaudeSettingsPage) -> Unit) {
+    val accents = ai.antigem.ui.settings.home.homeAccents()
+    fun row(page: ClaudeSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector) =
+        ai.antigem.ui.settings.SettingsRowItem(icon, accents[page.ordinal % accents.size], page.title, id = page.name) { onOpen(page) }
     ai.antigem.ui.settings.SettingsRowList(
-        cardBg = cardBg,
         groups = listOf(
-            listOf(row(ClaudeSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle, accountBadge, accountColor)),
+            listOf(row(ClaudeSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle)),
             listOf(
                 row(ClaudeSettingsPage.DEFAULTS, Icons.Outlined.Tune),
-                row(ClaudeSettingsPage.PROVIDERS, Icons.Outlined.Cloud, providers.size.takeIf { it > 0 }?.let { L.opencode.settings.countAdded(it) }),
-                row(ClaudeSettingsPage.PERMISSIONS, Icons.Outlined.Security, allowCount.takeIf { it > 0 }?.let { L.settings.shell.allowed(it) }),
-                row(ClaudeSettingsPage.MCP, Icons.Outlined.Hub, mcp.size.takeIf { it > 0 }?.let { L.settings.shell.servers(it) }),
+                row(ClaudeSettingsPage.PROVIDERS, Icons.Outlined.Cloud),
+                row(ClaudeSettingsPage.PERMISSIONS, Icons.Outlined.Security),
+                row(ClaudeSettingsPage.MCP, Icons.Outlined.Hub),
                 row(ClaudeSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(ClaudeSettingsPage.SKILLS, Icons.Outlined.Psychology),
                 row(ClaudeSettingsPage.MEMORY, Icons.Outlined.Description)

@@ -47,7 +47,8 @@ internal fun ChatCircleButton(
     content: @Composable () -> Unit
 ) {
     if (backdrop != null) {
-        GlassIconButton(onClick = onClick, backdrop = backdrop, size = size, modifier = modifier, content = content)
+        GlassIconButton(onClick = onClick, backdrop = backdrop, material = GlassTopAppBarDefaults.buttonMaterial().adjustBlur(),
+            size = size, modifier = modifier, content = content)
     } else {
         val interaction = remember { MutableInteractionSource() }
         Box(

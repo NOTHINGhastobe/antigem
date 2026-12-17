@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ChatSettingsContent(
     vm: ChatViewModel,
+    floating: Boolean,
     terminalDrafts: MutableMap<Long, ai.antigem.ui.settings.terminal.SshDraft>,
     windowVisible: Boolean,
     launch: SettingsLaunch?,
@@ -76,7 +77,7 @@ internal fun ChatSettingsContent(
     }, windowVisible, onDismiss) { visit, nav ->
         val route = visit.route
         SideEffect { terminalDrafts.keys.removeAll { !nav.contains(it) } }
-        val bg = MaterialTheme.colorScheme.surfaceContainer
+        val bg = ai.antigem.ui.settings.components.settingsCardColor()
         val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
         val section = route.section
         val rea = { nav.open(REA) }
@@ -91,7 +92,11 @@ internal fun ChatSettingsContent(
                 MAIN -> SettingsHome(access, nav::open)
                 AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP,
                 CHAT_NAVIGATION, HOME_SCREEN, FLOATING_PILLS ->
-                    ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open)
+                    ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open) {
+                        ai.antigem.ui.settings.chat.LayoutKey(section, vm.chatHeaderItems.homeValue(), floating,
+                            vm.isDevModeEnabled.homeValue(), vm.floatingSwitcherHandleIcon.homeValue(),
+                            vm.floatingSwitcherItems.homeValue(), vm.floatingSwitcherOrientation.homeValue())
+                    }
                 NOTIFICATIONS -> ai.antigem.ui.settings.notifications.NotificationsPage(nav::open)
                 LANGUAGE, LANGUAGE_STORE, LANGUAGE_CREATE -> LanguageScreen(section, nav::open) { nav.open(SettingsRoute.LanguageTexts(it)) }
                 LANGUAGE_TEXTS -> ai.antigem.ui.settings.language.LanguageTextsScreen((route as SettingsRoute.LanguageTexts).id,
@@ -103,18 +108,19 @@ internal fun ChatSettingsContent(
                         { if (nav.visit.id == visit.id && !nav.searchOpen) nav.back() },
                         { nav.missingEntity(visit.id) })
                 THEMES -> ThemesPage(vm.themeMode.homeValue(), vm::setThemeMode)
-                APPEARANCE -> AppearancePage(vm.themeMode.homeValue(), chatFontScale, nav::open)
-                CUSTOM_FONTS -> CustomFontsPage(chatFontScale)
+                APPEARANCE -> AppearancePage(nav::open)
+                GLASS_MOTION -> GlassMotionPage()
+                CUSTOM_FONTS -> CustomFontsPage(chatFontScale, nav.caller(visit.id) == TERMINAL)
                 TEXT_SIZE -> TextSizePage(
-                    vm.chatFontScale.collectAsState(initial = chatFontScale).value, vm::setChatFontScale
+                    vm.chatFontScale.collectAsState(initial = chatFontScale).value, vm::setChatFontScale, nav.caller(visit.id) == CHAT_NAVIGATION
                 ) { scale ->
                     vm.setAppFontScale(scale)
                     AppFontScale.restart(context)
                 }
                 CHAT_JUMP -> ai.antigem.ui.settings.chat.JumpButtonPage { nav.back() }
-                MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, CHAT_HEADER, CHAT_SIDEBAR -> ai.antigem.ui.settings.chat.ChatNavigationPage(
+                MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR -> ai.antigem.ui.settings.chat.ChatNavigationPage(
                     section = section,
-                    cardBg = bg, cardBorder = border,
+                    floating = floating, telemetry = vm.isDevModeEnabled.homeValue(),
                     chatHeaderItems = vm.chatHeaderItems.homeValue(),
                     onSetChatHeaderItems = vm::setChatHeaderItems,
                     groupAgentSteps = vm.groupAgentSteps.homeValue(),
@@ -182,7 +188,7 @@ internal fun ChatSettingsContent(
                 MESSAGE_QUEUE -> ai.antigem.ui.settings.chat.MessageQueueSettings(vm.messageQueue)
                 AGENT_MEMORY -> AgentMemoryScreen(onOpenHistory = { nav.open(AGENT_HISTORY) })
                 AGENT_HISTORY -> AgentHistoryScreen()
-                STEM_RENDERING -> StemRenderingScreen()
+                STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS -> StemRenderingScreen(section, nav::open)
                 TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(vm, Modifier.fillMaxSize(), onOpenTeams)
                 JARVIS -> ai.antigem.ui.jarvis.JarvisSettingsScreen(bg, border) { page ->
                     nav.open(SettingsSection.entries.first { it.jarvisPage == page })
@@ -190,14 +196,7 @@ internal fun ChatSettingsContent(
                 JARVIS_AGENT, JARVIS_PERSONALITY, JARVIS_SETUP, JARVIS_WAKE, JARVIS_LISTEN,
                 JARVIS_VOICE, JARVIS_TASKS, JARVIS_APPROVALS, JARVIS_SCREEN, JARVIS_CHAT ->
                     ai.antigem.ui.jarvis.JarvisSettingsSectionPage(section.jarvisPage!!, bg, border)
-                ANTIGRAVITY -> AntigravitySettingsMenu(
-                    mcpServers = vm.mcpServers.homeValue(),
-                    allSkills = vm.allSkills.homeValue(),
-                    installedPlugins = vm.installedPlugins.homeValue(),
-                    commandAutoExecutionPolicy = vm.commandAutoExecutionPolicy.collectAsState(initial = "CASCADE_COMMANDS_AUTO_EXECUTION_EAGER").value,
-                    cardBg = bg,
-                    onNavigate = nav::open
-                )
+                ANTIGRAVITY -> AntigravitySettingsMenu(nav::open)
                 AGY_CLI -> LegacyCardColumn {
                     ai.antigem.ui.agents.AgyCliCard()
                     val auth = vm.agyAuthInfo.homeValue()
@@ -214,10 +213,10 @@ internal fun ChatSettingsContent(
                 HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_SECURITY ->
                     LegacyCardColumn { ai.antigem.ui.homescreen.HomeScreenSettingsCard(section, nav::open) }
                 FILE_PICKER -> LegacyCardColumn { ai.antigem.ui.files.FilePickerSettingsCard() }
-                CLAUDE -> ai.antigem.ui.claude.ClaudeSettingsGroup(claude, bg) { nav.open(SettingsRoute.Claude(it)) }
-                OPENCODE -> ai.antigem.ui.opencode.OpenCodeSettingsGroup(vm.openCodeBackend, bg) { nav.open(SettingsRoute.OpenCode(it)) }
-                CODEX -> ai.antigem.ui.codex.CodexSettingsGroup(vm.codexBackend, bg) { nav.open(SettingsRoute.Codex(it)) }
-                DSH -> ai.antigem.ui.dsh.DshSettingsGroup(vm.dshBackend, bg) { nav.open(SettingsRoute.Dsh(it)) }
+                CLAUDE -> ai.antigem.ui.claude.ClaudeSettingsGroup { nav.open(SettingsRoute.Claude(it)) }
+                OPENCODE -> ai.antigem.ui.opencode.OpenCodeSettingsGroup { nav.open(SettingsRoute.OpenCode(it)) }
+                CODEX -> ai.antigem.ui.codex.CodexSettingsGroup { nav.open(SettingsRoute.Codex(it)) }
+                DSH -> ai.antigem.ui.dsh.DshSettingsGroup { nav.open(SettingsRoute.Dsh(it)) }
                 CLAUDE_PAGE -> ai.antigem.ui.claude.ClaudeSettingsScreen(claude, (route as SettingsRoute.Claude).page, rea, groups)
                 OPENCODE_PAGE -> ai.antigem.ui.opencode.OpenCodeSettingsScreen(vm.openCodeBackend, (route as SettingsRoute.OpenCode).page, rea, groups)
                 CODEX_PAGE -> ai.antigem.ui.codex.CodexSettingsScreen(vm.codexBackend, (route as SettingsRoute.Codex).page, rea, groups)
@@ -243,7 +242,6 @@ internal fun ChatSettingsContent(
                 DEVELOPER -> DeveloperOptionsScreen(
                     cardBg = bg,
                     cardBorder = border,
-                    hudOn = vm.isFloatingDiagnosticsEnabled.homeValue(),
                     onNavigate = nav::open,
                     onTurnedOff = { nav.open(MAIN) },
                     onCloseSettings = nav::done
@@ -282,14 +280,14 @@ private fun SettingsDestination(
     }
     when (target) {
         MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
-        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
+        MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
         PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION,
         LANGUAGE_STORE, LANGUAGE_CREATE,
         HOME_WIDGETS, HOME_LOOK, HOME_CHATS, HOME_MENU, HOME_SCRIPTS, HOME_TERMINAL, HOME_SECURITY,
-        MESSAGE_QUEUE, STEM_RENDERING, CHAT_NAVIGATION, THEMES, TEXT_SIZE, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
+        MESSAGE_QUEUE, STEM_RENDERING, STEM_BUNDLE, STEM_INSTRUCTIONS, CHAT_NAVIGATION, THEMES, TEXT_SIZE, GLASS_MOTION, CUSTOM_FONTS, APPEARANCE, FLOATING_PILLS, TERMUX_SUPPORT, TERMUX_API, TERMINAL,
         LANGUAGE, LANGUAGE_TEXTS, PETS, MY_PETS, PET_ADD, PET_BEHAVIOR, PET_OUTSIDE, PET_POWER, PET_EDIT, PET_STORE, REA, ADB_CONNECT, SERVERS, TEAMS, OPENCODE_PAGE,
         ANTIGRAVITY, CLAUDE, CODEX, DSH, OPENCODE, AGY_CLI, AGY_VOICE, AGY_CLOUD, HOME_SCREEN,
-        FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
+        SLASH_COMMANDS, FILE_PICKER, BACKUPS, DATA_PROTECTION, COMMANDS, DIAGNOSTICS, ABOUT -> render(target, chroot)
         else -> {
             val customScroll = when (route) {
                 is SettingsRoute.Claude -> route.page != ai.antigem.ui.claude.ClaudeSettingsPage.PLUGINS

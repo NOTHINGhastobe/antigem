@@ -100,17 +100,15 @@ internal fun TerminalPage(
             SettingsCardRow {
                 SearchableSetting(SettingsSection.TERMINAL, L.settings.dialog.fontSize, keywords = "text zoom bigger smaller") {
                     Box(Modifier.padding(16.dp)) {
-                        SettingsSlider(L.settings.dialog.fontSize, font.toFloat(), 10f..24f, 14,
+                        SettingsSlider(L.settings.dialog.fontSize, font.toFloat(), 10f..24f, 13,
                             { L.settings.shell.points(it.toInt()) }, { font = it.toInt(); persist() })
                     }
                 }
             }
         }
         part("font", "link") {
-            val colors = MaterialTheme.colorScheme
-            SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.TextFields, colors.primary,
-                L.settings.dialog.terminalFont, L.settings.fonts.title) { open(SettingsSection.CUSTOM_FONTS) }),
-                colors.surfaceContainer)
+            SettingsRowGroup(listOf(SettingsRowItem(ai.antigem.ui.settings.home.SettingsHomeIcons.Font, ai.antigem.ui.settings.home.homeAccents()[4],
+                L.settings.fonts.title) { open(SettingsSection.CUSTOM_FONTS) }))
         }
         part("cursor", "choice", "settings.dialog.cursorStyle") {
             SettingsCardRow {

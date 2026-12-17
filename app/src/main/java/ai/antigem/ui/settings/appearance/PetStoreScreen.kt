@@ -15,12 +15,9 @@ import ai.antigem.ui.settings.search.searchableSetting
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,15 +48,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -114,6 +106,9 @@ internal fun PetStoreScreen(edit: (String) -> Unit) {
     var sourceFilter by rememberSaveable { mutableStateOf("") }
     val pager = rememberPagerState { 3 }
     var detailKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val searchRow = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var manage by rememberSaveable { mutableStateOf(searchRow in setOf("pets.store.shareTitle", "pets.store.openGithub", "pets.store.addSource")) }
+    var removingSource by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var refreshed by rememberSaveable { mutableStateOf(false) }
@@ -171,6 +166,9 @@ internal fun PetStoreScreen(edit: (String) -> Unit) {
     }
     HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
         val grid = rememberLazyGridState()
+        if (ready && searchRow != null && page == pager.currentPage) LaunchedEffect(searchRow) {
+            grid.scrollToItem(0)
+        }
         val list = when (page) {
             TAB_INSTALLED -> installed
             TAB_UPDATES -> updates
@@ -180,42 +178,24 @@ internal fun PetStoreScreen(edit: (String) -> Unit) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(148.dp), state = grid,
             contentPadding = settingsPadding(grid, gutter = true, track = pager.currentPage == page),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(SettingsGap),
+            verticalArrangement = Arrangement.spacedBy(SettingsGap),
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
                 SettingsCardRow {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { adding = true },
-                            modifier = Modifier.searchableSetting(SettingsSection.PET_STORE, L.pets.store.addSource, keywords = "repository github index")) {
-                            Text(L.pets.store.addSource)
-                        }
-                        if (sources.size > 1) FilterChip(selected = sourceFilter.isEmpty(),
-                            onClick = { sourceFilter = "" }, label = { Text(L.pets.store.allSources) })
-                        sources.forEach { source ->
-                            FilterChip(selected = sourceFilter == source.key,
-                                onClick = { sourceFilter = if (sourceFilter == source.key) "" else source.key },
-                                label = { Text(source.name) })
-                            if (!source.builtIn) IconButton(onClick = {
-                                if (sourceFilter == source.key) sourceFilter = ""
-                                scope.launch {
-                                    runCatching { withContext(Dispatchers.IO) { PetStore.removeSource(source.key) } }
-                                        .onFailure { error = L.pets.store.sourceError(source.name, it.message ?: L.common.failed) }
-                                }
-                            }) { Icon(Icons.Outlined.Close, L.pets.store.removeSource(source.name)) }
-                        }
+                    SearchableSetting(SettingsSection.PET_STORE, L.pets.store.tabAll, keywords = "installed updates pet store") {
+                        TargetGrid(page, listOf(0 to L.pets.store.tabAll, 1 to L.pets.store.tabInstalled(installed.size + local.size),
+                        2 to L.pets.store.tabUpdates(updates.size))) { scope.launch { pager.animateScrollToPage(it) } }
                     }
-                    TabRow(selectedTabIndex = page) {
-                        listOf(L.pets.store.tabAll, L.pets.store.tabInstalled(installed.size + local.size),
-                            L.pets.store.tabUpdates(updates.size)).forEachIndexed { index, title ->
-                            Tab(selected = page == index, onClick = { scope.launch { pager.animateScrollToPage(index) } },
-                                text = { Text(title) })
-                        }
+                    SettingsRule()
+                    SearchableSetting(SettingsSection.PET_STORE, L.settings.alpha.sources, keywords = "catalog filter") {
+                        SettingsChoice(L.settings.alpha.sources, sourceFilter,
+                            listOf("" to L.pets.store.allSources) + sources.map { it.key to it.name }) { sourceFilter = it }
                     }
-                    Box(Modifier.padding(12.dp)) {
-                        StoreStatus(shown, catalogs, refreshing, list.isEmpty() && extra.isEmpty(), page) {
+                    SettingsRule()
+                    Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        StoreStatus(shown, catalogs, refreshing, list.isEmpty() && extra.isEmpty(), page, { manage = true }) {
                             scope.launch { refresh() }
                         }
                     }
@@ -233,7 +213,7 @@ internal fun PetStoreScreen(edit: (String) -> Unit) {
                         PackThumb(info, Modifier.size(94.dp))
                         Text(info.name, fontWeight = FontWeight.SemiBold)
                         if (settings?.usesPack == true && settings.packId == info.id) Text(L.pets.settings.inUse)
-                        else OutlinedButton({ usePet(info.id) }) { Text(L.pets.settings.use) }
+                        else TextButton({ usePet(info.id) }) { Text(L.pets.settings.use) }
                     }
                 }
             }
@@ -244,7 +224,17 @@ internal fun PetStoreScreen(edit: (String) -> Unit) {
     val detail = all.firstOrNull { it.key == detailKey }
     val removal = packs.firstOrNull { it.id == deleting }
     val replacement = all.firstOrNull { it.key == replacing }
+    val pendingSource = sources.firstOrNull { it.key == removingSource && !it.builtIn }
     when {
+        pendingSource != null -> SettingsRemoval(L.pets.store.removeSource(pendingSource.name), L.settings.alpha.removeSource,
+            cancel = { removingSource = null }) {
+            removingSource = null
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { PetStore.removeSource(pendingSource.key) } }
+                    .onSuccess { if (sourceFilter == pendingSource.key) sourceFilter = "" }
+                    .onFailure { error = L.pets.store.sourceError(pendingSource.name, it.message ?: L.common.failed) }
+            }
+        }
         replacement != null -> AlertDialog(
             onDismissRequest = { replacing = null },
             title = { Text(L.pets.store.replaceConfirm(packs.firstOrNull { it.id == replacement.id }?.name ?: replacement.name)) },
@@ -273,6 +263,23 @@ internal fun PetStoreScreen(edit: (String) -> Unit) {
         adding -> AddSourceDialog(onDismiss = { adding = false })
         error != null -> AlertDialog(onDismissRequest = { error = null }, text = { Text(error.orEmpty()) },
             confirmButton = { TextButton({ error = null }) { Text(L.common.close) } })
+        manage -> SettingsSheet({ manage = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                SettingsGroupLabel(L.settings.alpha.sources)
+                sources.forEach { source ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(source.name, Modifier.weight(1f))
+                        if (!source.builtIn) IconButton({ removingSource = source.key }) {
+                            Icon(Icons.Outlined.Close, L.pets.store.removeSource(source.name))
+                        }
+                    }
+                    SettingsRule()
+                }
+                TextButton({ adding = true }, Modifier.searchableSetting(SettingsSection.PET_STORE,
+                    L.pets.store.addSource, keywords = "repository github index")) { Text(L.pets.store.addSource) }
+                SearchableSetting(SettingsSection.PET_STORE, L.pets.store.shareTitle, hint = L.pets.store.shareSub) { RepoCard() }
+            }
+        }
     }
 }
 
@@ -284,17 +291,19 @@ private fun StoreStatus(
     refreshing: Boolean,
     empty: Boolean,
     page: Int,
+    onManage: () -> Unit,
     onRefresh: () -> Unit
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(L.pets.store.intro, fontSize = 12.5.sp, lineHeight = 17.sp, color = muted, modifier = Modifier.weight(1f))
+            TextButton(onManage, Modifier.weight(1f).searchableSetting(SettingsSection.PET_STORE, L.settings.alpha.manageSources)) {
+                Text(L.settings.alpha.manageSources)
+            }
             if (refreshing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             TextButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.searchableSetting(SettingsSection.PET_STORE,
                 L.pets.store.refresh, keywords = "pet store reload")) { Text(L.pets.store.refresh) }
         }
-        SearchableSetting(SettingsSection.PET_STORE, L.pets.store.shareTitle, hint = L.pets.store.shareSub) { RepoCard() }
         Spacer(Modifier.height(6.dp))
         sources.forEach { s ->
             catalogs[s.key]?.error?.let { err ->
@@ -319,19 +328,14 @@ private fun StoreStatus(
 @Composable
 private fun RepoCard() {
     val context = LocalContext.current
-    val accent = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(accent.copy(alpha = 0.08f))
-            .border(BorderStroke(1.dp, accent.copy(alpha = 0.25f)), shape)
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("🐾", fontSize = 22.sp)
-        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(L.pets.store.shareTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             Text(L.pets.store.shareSub, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -349,14 +353,12 @@ private fun RepoCard() {
 @Composable
 private fun StorePicture(e: PetStore.Entry, modifier: Modifier) {
     val context = LocalContext.current
-    val accent = MaterialTheme.colorScheme.primary
     var visible by remember(e.key) { mutableStateOf(false) }
     Box(
-        modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }
-            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.14f), accent.copy(alpha = 0.03f)))),
+        modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty },
         contentAlignment = Alignment.Center
     ) {
-        if (visible && LocalSettingsPresented.current && e.previewUrl.isNotEmpty()) {
+        if (visible && LocalSettingsReady.current && e.previewUrl.isNotEmpty()) {
             coil.compose.AsyncImage(
                 model = coil.request.ImageRequest.Builder(context).data(e.previewUrl).crossfade(true).build(),
                 contentDescription = e.name,
@@ -365,7 +367,7 @@ private fun StorePicture(e: PetStore.Entry, modifier: Modifier) {
                 modifier = Modifier.fillMaxSize().padding(8.dp)
             )
         } else {
-            Text(e.emoji.ifEmpty { "🐾" }, fontSize = 40.sp)
+            Icon(ai.antigem.ui.settings.home.SettingsHomeIcons.Paw, e.name, Modifier.size(24.dp))
         }
     }
 }
@@ -381,12 +383,10 @@ private fun StoreCard(
     onUse: () -> Unit
 ) {
     val shape = RoundedCornerShape(SettingsCorner)
-    val accent = MaterialTheme.colorScheme.primary
     Column(
         Modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .border(if (inUse) BorderStroke(1.5.dp, accent) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)), shape)
+            .background(settingsCardColor()).settingsFocusRing()
             .clickable(onClick = onOpen)
             .padding(bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -394,7 +394,7 @@ private fun StoreCard(
         StorePicture(e, Modifier.fillMaxWidth().height(116.dp))
         Spacer(Modifier.height(6.dp))
         Text(
-            (e.name + " " + e.emoji).trim(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            e.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         Text(
@@ -418,11 +418,11 @@ private fun StoreButton(state: PetStore.State, inUse: Boolean, progress: Float?,
         }
         state == PetStore.State.GET -> Button(onClick = onGet, modifier = modifier.heightIn(min = 48.dp), contentPadding = small) { Text(L.pets.store.get, fontSize = 12.5.sp) }
         state == PetStore.State.UPDATE -> Button(onClick = onGet, modifier = modifier.heightIn(min = 48.dp), contentPadding = small) { Text(L.pets.store.update, fontSize = 12.5.sp) }
-        state == PetStore.State.OTHER -> OutlinedButton(onClick = onGet, modifier = modifier.heightIn(min = 48.dp), contentPadding = small) { Text(L.pets.store.replace, fontSize = 12.5.sp) }
+        state == PetStore.State.OTHER -> TextButton(onClick = onGet, modifier = modifier.heightIn(min = 48.dp), contentPadding = small) { Text(L.pets.store.replace, fontSize = 12.5.sp) }
         inUse -> Box(modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
             Text(L.pets.settings.inUse, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
         }
-        else -> OutlinedButton(onClick = onUse, modifier = modifier.heightIn(min = 48.dp), contentPadding = small) { Text(L.pets.settings.use, fontSize = 12.5.sp) }
+        else -> TextButton(onClick = onUse, modifier = modifier.heightIn(min = 48.dp), contentPadding = small) { Text(L.pets.settings.use, fontSize = 12.5.sp) }
     }
 }
 
@@ -444,7 +444,7 @@ private fun StoreDetail(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text((e.name + " " + e.emoji).trim()) },
+        title = { Text(e.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 StorePicture(e, Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(SettingsCorner)))
@@ -491,7 +491,7 @@ private fun StoreDetail(
         },
         dismissButton = {
             Row {
-                if (state in listOf(PetStore.State.INSTALLED, PetStore.State.UPDATE) && progress == null) TextButton(onClick = onRemove) { Text(L.pets.packs.delete, color = ai.antigem.theme.AppColors.danger) }
+                if (state in listOf(PetStore.State.INSTALLED, PetStore.State.UPDATE) && progress == null) TextButton(onClick = onRemove) { Text(L.pets.packs.delete, color = MaterialTheme.colorScheme.error) }
                 if (!(inUse && state == PetStore.State.INSTALLED)) TextButton(onClick = onClose) { Text(L.common.close) }
             }
         }

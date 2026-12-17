@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun NotificationsPage(open: (SettingsSection) -> Unit) {
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(12.dp)) {
+    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
         ai.antigem.ui.attention.ChatAlertsSettings()
         Spacer(Modifier.height(SettingsGap))
         val vibrateOnDone by ai.antigem.data.agent.ChatCompletionMonitor.vibrate.collectAsState()
@@ -28,14 +28,16 @@ internal fun NotificationsPage(open: (SettingsSection) -> Unit) {
                 SettingsSwitch(L.agents.setupUi.vibrateWhenAChatFinishes, vibrateOnDone,
                     { ai.antigem.data.agent.ChatCompletionMonitor.setVibrate(it) }, hint = L.agents.setupUi.oneLightBuzzWhenAChat)
             }
+            SettingsRule()
             SearchableSetting(SettingsSection.NOTIFICATIONS, L.agents.setupUi.vibrateWhenAChatNeedsYou,
                 hint = L.agents.setupUi.twoShortBuzzesWhenAChat, keywords = "buzz haptic question approval") {
                 SettingsSwitch(L.agents.setupUi.vibrateWhenAChatNeedsYou, vibrateNeedsYou,
                     { ai.antigem.data.attention.AgentNotifier.setVibrateNeedsYou(it) }, hint = L.agents.setupUi.twoShortBuzzesWhenAChat)
             }
         }
+        Spacer(Modifier.height(SettingsGap))
         SettingsGroupLabel(L.settings.personal.manage)
-        DirectoryLinks(SettingsSection.TEAMS to Icons.Outlined.Groups,
+        DirectoryLinks(SettingsSection.TEAMS to ai.antigem.ui.settings.home.SettingsHomeIcons.Teams,
             SettingsSection.JARVIS_TASKS to Icons.Outlined.Mic, open = open)
     }
 }

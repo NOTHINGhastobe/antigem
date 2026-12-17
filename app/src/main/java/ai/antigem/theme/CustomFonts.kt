@@ -101,6 +101,14 @@ internal object CustomFonts {
         true
     }
 
+    suspend fun importedFamily(target: FontTarget): FontFamily? = locks.getValue(target).withLock {
+        when {
+            target == FontTarget.TERMINAL -> FontFamily(ThemeTerminal.typeface)
+            current(target).option == FontOption.FILE -> current(target).family
+            else -> resolve(target, FontOption.FILE)?.family
+        }
+    }
+
     fun savedFile(target: FontTarget): String? =
         if (target == FontTarget.TERMINAL) ThemeTerminal.customFontLabel else imports[target]
 

@@ -156,7 +156,7 @@ internal fun LegacySettingsBody(content: @Composable () -> Unit) {
 
 @Composable
 internal fun settingsPadding(state: ScrollableState, gutter: Boolean, track: Boolean = true): PaddingValues {
-    val scope = LocalPageInsets.current ?: return PaddingValues(if (gutter) 12.dp else 0.dp)
+    val scope = LocalPageInsets.current ?: return PaddingValues(if (gutter) 16.dp else 0.dp)
     if (track) DisposableEffect(scope.scroll, state) {
         scope.scroll.state = state
         onDispose { if (scope.scroll.state === state) scope.scroll.state = null }
@@ -164,12 +164,12 @@ internal fun settingsPadding(state: ScrollableState, gutter: Boolean, track: Boo
     val padding = scope.padding
     return remember(padding, gutter) {
         object : PaddingValues {
-            private val extra = if (gutter) 12.dp else 0.dp
+            private val extra = if (gutter) 16.dp else 0.dp
             override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) =
                 padding.calculateLeftPadding(layoutDirection) + extra
             override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) =
                 padding.calculateRightPadding(layoutDirection) + extra
-            override fun calculateTopPadding() = padding.calculateTopPadding() + extra
+            override fun calculateTopPadding() = padding.calculateTopPadding() + if (gutter) 12.dp else 0.dp
             override fun calculateBottomPadding() = padding.calculateBottomPadding() + 24.dp
         }
     }

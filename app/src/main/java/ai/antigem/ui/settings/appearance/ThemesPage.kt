@@ -41,11 +41,12 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
     val dark = isAppInDarkTheme()
     SettingsForm {
         part("mode", "choice", "settings.dialog.colorTheme") {
+            SettingsCardRow {
             Row(Modifier.fillMaxWidth().selectableGroup().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf(false, true).forEach { night ->
                     val scheme = baseScheme(ThemeManager.appearance, night, false).material
-                    val selected = dark == night
+                    val selected = dark == night && !mode.equals("SYSTEM", ignoreCase = true)
                     val highlight by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                         tween(180), label = "modeBorder")
                     val shape = RoundedCornerShape(26.dp)
@@ -63,7 +64,7 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
                     }
                 }
             }
-            SettingsCardRow {
+                SettingsRule()
                 SearchableSetting(SettingsSection.THEMES, L.settings.dialog.colorTheme,
                     keywords = "dark light night mode system", jarvis = "theme_mode") {
                     SettingsChoice(L.settings.dialog.colorTheme, mode.uppercase(), listOf(
@@ -83,7 +84,7 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
             }
         }
         part("monet", "palette", "settings.eta.monet", "settings.eta.palette", "settings.eta.accent", "settings.eta.black") {
-            ThemeGallery(MaterialTheme.colorScheme.surfaceContainer)
+            ThemeGallery(settingsCardColor())
         }
     }
 }

@@ -47,47 +47,52 @@ internal fun SettingsHeader(
     val closeLabel = L.settings.shell.close
     val titleFocus = LocalSettingsSearchNav.current?.titleFocus
     val focusableTitle = if (titleFocus == null) Modifier else Modifier.focusRequester(titleFocus).focusable()
-    GlassTopAppBar(
-        title = title,
-        contentModifier = focusableTitle.semantics(mergeDescendants = true) {
-            heading()
-            contentDescription = title
-        }.talkBackFocusMark(SettingsSearchNav.PAGE_TITLE_MARK),
-        expandable = !wide,
-        scrollBehavior = behavior,
-        isContentScrolled = scrolled,
-        backdrop = page,
-        progressiveBlur = live,
-        titleBlurRadius = 0.dp,
-        bandBrush = remember(surface) { GlassTopAppBarDefaults.bandBrush(surface) },
-        navigationIcon = {
-            val anchor = rememberChatAnchor()
-            var open by remember { mutableStateOf(false) }
-            HeaderAction(MiuixIcons.Symbol.ChevronBackward, L.common.back, live, back,
-                Modifier.chatAnchor(anchor, GlassTopAppBarDefaults.ButtonSize / 2)
-                    .semantics { customActions = listOf(CustomAccessibilityAction(closeLabel) { close(); true }) }
-                    .pointerInput(anchor) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            if (awaitLongPressOrCancellation(down.id) != null) {
-                                open = true
-                                do {
-                                    val event = awaitPointerEvent()
-                                    event.changes.forEach { it.consume() }
-                                } while (event.changes.any { it.pressed })
+    val custom = page != null && live && ai.antigem.theme.ModernUi.strength != ai.antigem.theme.ModernUi.Strength.STANDARD
+    val bar: @Composable (top.yukonga.miuix.kmp.blur.Backdrop?) -> Unit = { backdrop ->
+        GlassTopAppBar(
+            title = title,
+            contentModifier = focusableTitle.semantics(mergeDescendants = true) {
+                heading()
+                contentDescription = title
+            }.talkBackFocusMark(SettingsSearchNav.PAGE_TITLE_MARK),
+            expandable = !wide,
+            scrollBehavior = behavior,
+            isContentScrolled = scrolled,
+            backdrop = backdrop,
+            material = GlassTopAppBarDefaults.buttonMaterial().adjustBlur(),
+            progressiveBlur = live && !custom,
+            titleBlurRadius = 0.dp,
+            bandBrush = if (custom) androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Transparent) else remember(surface) { GlassTopAppBarDefaults.bandBrush(surface) },
+            navigationIcon = {
+                val anchor = rememberChatAnchor()
+                var open by remember { mutableStateOf(false) }
+                HeaderAction(MiuixIcons.Symbol.ChevronBackward, L.common.back, live, back,
+                    Modifier.chatAnchor(anchor, GlassTopAppBarDefaults.ButtonSize / 2)
+                        .semantics { customActions = listOf(CustomAccessibilityAction(closeLabel) { close(); true }) }
+                        .pointerInput(anchor) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (awaitLongPressOrCancellation(down.id) != null) {
+                                    open = true
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        event.changes.forEach { it.consume() }
+                                    } while (event.changes.any { it.pressed })
+                                }
                             }
                         }
-                    }
-            )
-            ChatDropdownMenu(anchor, open, { open = false }, horizontalAlignment = Alignment.Start) {
-                ChatMenuRow(closeLabel) { open = false; close() }
+                )
+                ChatDropdownMenu(anchor, open, { open = false }, horizontalAlignment = Alignment.Start) {
+                    ChatMenuRow(closeLabel) { open = false; close() }
+                }
+            },
+            actions = {
+                HeaderAction(MiuixIcons.Symbol.Search, L.settings.search.searchSettings, live, search,
+                    Modifier.focusRequester(searchFocus).talkBackFocusMark(SettingsSearchNav.SEARCH_MARK))
             }
-        },
-        actions = {
-            HeaderAction(MiuixIcons.Symbol.Search, L.settings.search.searchSettings, live, search,
-                Modifier.focusRequester(searchFocus).talkBackFocusMark(SettingsSearchNav.SEARCH_MARK))
-        }
-    )
+        )
+    }
+    if (custom) ChatHeaderBand(bar) else bar(page)
 }
 
 @Composable

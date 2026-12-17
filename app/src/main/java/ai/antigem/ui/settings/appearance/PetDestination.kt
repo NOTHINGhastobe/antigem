@@ -96,13 +96,8 @@ internal fun PetDestination(
 private fun PetsPage(prefs: PetPreferences, s: PetSettings, open: (SettingsSection) -> Unit, edit: (String) -> Unit) {
     val hidden = PetSession.hidden.homeValue()
     val packs = PetPacks.packs.homeValue()
-    val missing = s.kind == PetKind.PACK && packs.none { it.id == s.packId }
-    val sources = PetStore.sources.homeValue()
-    val catalogs = PetStore.catalogs.homeValue()
-    val updates = remember(sources, catalogs, packs) {
-        PetStore.all(catalogs, sources).count { PetStore.stateOf(it, packs) == PetStore.State.UPDATE }
-    }
-    val c = MaterialTheme.colorScheme
+    val listed = PetPacks.listed.homeValue()
+    val missing = listed && s.kind == PetKind.PACK && packs.none { it.id == s.packId }
     searchDependency(!hidden || !prefs.enabled, "pets.settings.showPet", L.pets.settings.showPet) {
         it == "pets.settings.showNow"
     }
@@ -114,7 +109,7 @@ private fun PetsPage(prefs: PetPreferences, s: PetSettings, open: (SettingsSecti
                     if (!missing) {
                         SettingsPetSample(s.kind, s.look(), zoom = .95f, modifier = Modifier.alpha(if (prefs.enabled) 1f else .45f),
                             packId = s.packId.takeIf { s.usesPack }, packLook = s.packLook(), workAnim = s.workAnim,
-                            interactive = false, live = LocalSettingsReady.current && prefs.enabled)
+                            interactive = false, haptics = false, live = LocalSettingsReady.current && prefs.enabled)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(if (missing) L.pets.packs.missing else s.displayName(), style = MaterialTheme.typography.titleLarge)
@@ -123,9 +118,10 @@ private fun PetsPage(prefs: PetPreferences, s: PetSettings, open: (SettingsSecti
                         }) { Text(if (missing) L.pets.settings.collection else L.pets.settings.customize) }
                     }
                 }
+                SettingsRule()
                 SearchableSetting(SettingsSection.PETS, L.pets.settings.showPet, hint = L.pets.settings.showPetSub,
                     keywords = "gemmy companion buddy animal") {
-                    SettingsSwitch(L.pets.settings.showPet, prefs.enabled, prefs::show, hint = L.pets.settings.showPetSub)
+                    SettingsSwitch(L.pets.settings.showPet, prefs.enabled, prefs::show)
                 }
                 if (hidden && prefs.enabled) SearchableSetting(SettingsSection.PETS, L.pets.settings.showNow) {
                     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,17 +132,15 @@ private fun PetsPage(prefs: PetPreferences, s: PetSettings, open: (SettingsSecti
             }
         }
         part("pets", "links") {
-            SettingsRowGroup(listOf(
-                SettingsRowItem(Icons.Outlined.Pets, c.primary, MY_PETS.title, MY_PETS.subtitle) { open(MY_PETS) },
-                SettingsRowItem(Icons.Outlined.Store, c.primary, PET_STORE.title,
-                    if (updates > 0) L.pets.store.bannerUpdates(updates) else L.pets.store.bannerSub) { open(PET_STORE) },
-                SettingsRowItem(Icons.Outlined.Add, c.primary, PET_ADD.title, PET_ADD.subtitle) { open(PET_ADD) }
-            ), c.surfaceContainer)
-            SettingsRowGroup(listOf(
-                SettingsRowItem(Icons.Outlined.Tune, c.primary, PET_BEHAVIOR.title, PET_BEHAVIOR.subtitle) { open(PET_BEHAVIOR) },
-                SettingsRowItem(Icons.Outlined.Layers, c.primary, PET_OUTSIDE.title, PET_OUTSIDE.subtitle) { open(PET_OUTSIDE) },
-                SettingsRowItem(Icons.Outlined.BatterySaver, c.primary, PET_POWER.title, PET_POWER.subtitle) { open(PET_POWER) }
-            ), c.surfaceContainer)
+            with(ai.antigem.ui.settings.home.SettingsHomeIcons) {
+                ai.antigem.ui.settings.home.DirectoryLinks(MY_PETS to Paw, PET_ADD to Add, PET_STORE to Store, open = open)
+            }
+        }
+        part("options", "links") {
+            with(ai.antigem.ui.settings.home.SettingsHomeIcons) {
+                ai.antigem.ui.settings.home.DirectoryLinks(PET_BEHAVIOR to Appearance, PET_OUTSIDE to Connections,
+                    PET_POWER to Power, open = open)
+            }
         }
     }
 }

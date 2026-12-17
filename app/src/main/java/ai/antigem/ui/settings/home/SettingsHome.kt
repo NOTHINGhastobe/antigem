@@ -10,10 +10,6 @@ import ai.antigem.ui.settings.components.SettingsGroupLabel
 import ai.antigem.ui.settings.components.SettingsList
 import ai.antigem.ui.settings.navigation.SettingsAvailability
 import ai.antigem.ui.settings.navigationGroup
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -21,15 +17,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** No runtime, account or package reads in the drawer's preparation slot. */
 @Composable
 internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) -> Unit) {
-    val dark = isAppInDarkTheme()
-    val colors = MaterialTheme.colorScheme
-    // Preserve tinted surfaces for custom themes and use charcoal on the black canvas.
-    val card = if (dark && colors.surface == Color.Black) Color(0xFF1B1B1B) else colors.surfaceContainer
-    val blue = if (dark) Color(0xFF3287FF) else Color(0xFF1264D5)
-    val green = if (dark) Color(0xFF28BC4B) else Color(0xFF098340)
-    val amber = if (dark) Color(0xFFECA900) else Color(0xFF996200)
-    val orange = if (dark) Color(0xFFFF850D) else Color(0xFFC45300)
-    val violet = if (dark) Color(0xFFA388FF) else Color(0xFF7651C7)
+    val card = ai.antigem.ui.settings.components.settingsCardColor()
+    val (blue, green, amber, orange, violet) = homeAccents()
     val icons = SettingsHomeIcons
     fun row(section: SettingsSection, icon: ImageVector, tint: Color, title: String = section.title) =
         SettingsRowItem(icon, tint, title, id = section.name) { open(section) }
@@ -56,17 +45,16 @@ internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) 
         add(row(ABOUT_HELP, icons.Info, blue))
         if (access.allows(DEVELOPER)) add(row(DEVELOPER, icons.Developer, violet))
     }
-    // The shared list already supplies 12 dp on each side.
-    SettingsList(Modifier.padding(horizontal = 4.dp)) {
+    SettingsList {
         item("nav:personal:THEMES", "theme") { ThemeCard(orange) { open(THEMES) } }
         item("personal", "heading") { SettingsGroupLabel(L.settings.home.personalize) }
-        navigationGroup("personal", personal, card, home = true)
+        navigationGroup("personal", personal, card)
         item("ai", "heading") { SettingsGroupLabel(L.browser.screen.ai) }
-        navigationGroup("ai", ai, card, home = true)
+        navigationGroup("ai", ai, card)
         item("workspace", "heading") { SettingsGroupLabel(L.common.workspace) }
-        navigationGroup("workspace", workspace, card, home = true)
+        navigationGroup("workspace", workspace, card)
         item("app", "heading") { SettingsGroupLabel(L.components.interactiveUiView.app) }
-        navigationGroup("app", app, card, home = true)
+        navigationGroup("app", app, card)
     }
 }
 
@@ -83,3 +71,14 @@ internal val SettingsSection.homeSummary: String
         SettingsSection.HOME_SCREEN -> L.settings.home.homeHint
         else -> subtitle
     }
+
+@Composable
+internal fun homeAccents(): List<Color> {
+    val dark = isAppInDarkTheme()
+    val blue = if (dark) Color(0xFF3287FF) else Color(0xFF1264D5)
+    val green = if (dark) Color(0xFF28BC4B) else Color(0xFF098340)
+    val amber = if (dark) Color(0xFFECA900) else Color(0xFF996200)
+    val orange = if (dark) Color(0xFFFF850D) else Color(0xFFC45300)
+    val violet = if (dark) Color(0xFFA388FF) else Color(0xFF7651C7)
+    return listOf(blue, green, amber, orange, violet)
+}

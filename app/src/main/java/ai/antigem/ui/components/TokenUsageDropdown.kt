@@ -134,7 +134,7 @@ internal fun TokenUsageTelemetryPill(
 }
 
 @Composable
-private fun UsageMetric(icon: ImageVector, value: String) {
+internal fun UsageMetric(icon: ImageVector, value: String) {
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Icon(icon, null, Modifier.size(14.dp), tint = ink)

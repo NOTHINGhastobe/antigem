@@ -37,7 +37,7 @@ private const val REMOVE = "remove"
 
 /** One picker per visit. Keep its destination across activity recreation and lazy row disposal. */
 @Composable
-internal fun CustomFontsPage(chatScale: Float) {
+internal fun CustomFontsPage(chatScale: Float, fromTerminal: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -91,39 +91,66 @@ internal fun CustomFontsPage(chatScale: Float) {
             }
         }
     }
+    val row = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var area by rememberSaveable { mutableStateOf(when (row) {
+        "settings.fonts.chat" -> FontTarget.CHAT
+        "settings.dialog.terminalFont" -> FontTarget.TERMINAL
+        "settings.fonts.editor" -> FontTarget.EDITOR
+        "settings.fonts.app" -> FontTarget.APP
+        "settings.fonts.remove", "settings.alpha.replaceFont" ->
+            FontTarget.entries.firstOrNull { CustomFonts.savedFile(it) != null } ?: FontTarget.APP
+        else -> if (fromTerminal) FontTarget.TERMINAL else FontTarget.APP
+    }) }
+    val saved = CustomFonts.savedFile(area)
+    val busy = updating != null || choosing != null
+    ai.antigem.ui.settings.search.searchDependency(saved == null, "settings.alpha.importFont", L.settings.alpha.importFont) {
+        it == "settings.fonts.remove" || it == "settings.alpha.replaceFont"
+    }
+    ai.antigem.ui.settings.search.searchDependency(saved != null, "settings.alpha.replaceFont", L.settings.alpha.replaceFont) {
+        it == "settings.alpha.importFont"
+    }
     SettingsForm {
-        part("app", "font", "settings.fonts.app") {
-            SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.app,
-                hint = L.settings.fonts.appHint, keywords = "typeface custom ttf otf interface") {
-                FontCard(FontTarget.APP, L.settings.fonts.app, L.settings.fonts.appHint,
-                    updating, choose)
+        part("area", "target") {
+            SettingsCardRow {
+                TargetGrid(area, listOf(FontTarget.APP to L.components.interactiveUiView.app,
+                    FontTarget.CHAT to L.common.chat, FontTarget.TERMINAL to L.common.terminal,
+                    FontTarget.EDITOR to L.settings.alpha.editor)) { if (!busy) area = it }
             }
         }
-        part("chat", "font", "settings.fonts.chat") {
-            SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.chat,
-                hint = L.settings.fonts.chatHint, keywords = "typeface custom ttf otf messages composer markdown") {
-                FontCard(FontTarget.CHAT, L.settings.fonts.chat, L.settings.fonts.chatHint,
-                    updating, choose, chatScale)
+        part("preview", "preview") { FontSample(area, chatScale) }
+        part("faces", "font", "settings.fonts.app", "settings.fonts.chat", "settings.dialog.terminalFont", "settings.fonts.editor") {
+            val faces: @Composable () -> Unit = { Families(area, busy, choose) }
+            when (area) {
+                FontTarget.APP -> SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.app,
+                    hint = L.settings.fonts.appHint, keywords = "typeface custom ttf otf interface") { faces() }
+                FontTarget.CHAT -> SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.chat,
+                    hint = L.settings.fonts.chatHint, keywords = "typeface custom ttf otf messages composer markdown") { faces() }
+                FontTarget.TERMINAL -> SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.dialog.terminalFont,
+                    hint = L.settings.fonts.terminalHint, keywords = "typeface ttf otf nerd font powerlevel10k termux") { faces() }
+                FontTarget.EDITOR -> SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.editor,
+                    hint = L.settings.fonts.editorHint, keywords = "typeface custom ttf otf ide monospace code editor") { faces() }
             }
         }
-        part("terminal", "font", "settings.dialog.terminalFont") {
-            SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.dialog.terminalFont,
-                hint = L.settings.fonts.terminalHint, keywords = "typeface ttf otf nerd font powerlevel10k termux") {
-                FontCard(FontTarget.TERMINAL, L.settings.dialog.terminalFont, L.settings.fonts.terminalHint,
-                    updating, choose)
-            }
-        }
-        part("editor", "font", "settings.fonts.editor") {
-            SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.editor,
-                hint = L.settings.fonts.editorHint, keywords = "typeface custom ttf otf ide monospace code editor") {
-                FontCard(FontTarget.EDITOR, L.settings.fonts.editor, L.settings.fonts.editorHint,
-                    updating, choose)
+        part("files", "actions", "settings.alpha.importFont", "settings.alpha.replaceFont", "settings.fonts.remove") {
+            SettingsCardRow {
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (saved == null) SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.alpha.importFont, keywords = "file ttf otf") {
+                    FontAction(L.settings.alpha.importFont, !busy) { choose(area, IMPORT) }
+                } else {
+                    SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.alpha.replaceFont) {
+                        FontAction(L.settings.alpha.replaceFont, !busy) { choose(area, IMPORT) }
+                    }
+                    SettingsRule()
+                    SearchableSetting(SettingsSection.CUSTOM_FONTS, L.settings.fonts.remove) {
+                        FontAction(L.settings.fonts.remove, !busy) { choose(area, REMOVE) }
+                    }
+                }
             }
         }
     }
     if (!LocalSettingsPresented.current) return
     removing?.let { target ->
-        SettingsRemoval(L.settings.fonts.remove, if (target == FontTarget.TERMINAL)
+        SettingsRemoval(target.heading + " · " + L.settings.fonts.remove, if (target == FontTarget.TERMINAL)
             L.settings.fonts.removeTerminal else L.settings.fonts.removeCopy, cancel = { removing = null }) {
             removing = null
             change(target) { CustomFonts.removeFile(target) }
@@ -145,11 +172,22 @@ internal fun CustomFontsPage(chatScale: Float) {
     }
 }
 
+private val FontTarget.heading: String get() = when (this) {
+    FontTarget.APP -> L.settings.fonts.app
+    FontTarget.CHAT -> L.settings.fonts.chat
+    FontTarget.TERMINAL -> L.settings.dialog.terminalFont
+    FontTarget.EDITOR -> L.settings.fonts.editor
+}
+
 @Composable
-private fun FontCard(
-    target: FontTarget, title: String, hint: String, updating: FontTarget?,
-    choose: (FontTarget, String) -> Unit, chatScale: Float = 1f
-) {
+private fun FontAction(label: String, enabled: Boolean, action: () -> Unit) {
+    TextButton(action, Modifier.fillMaxWidth(), enabled = enabled) {
+        Text(label, Modifier.weight(1f).padding(horizontal = 4.dp), fontFamily = FontFamily.Default)
+    }
+}
+
+@Composable
+private fun Families(target: FontTarget, busy: Boolean, choose: (FontTarget, String) -> Unit) {
     val current = CustomFonts.current(target)
     val file = CustomFonts.savedFile(target)
     val options = buildList {
@@ -160,9 +198,32 @@ private fun FontCard(
         add(FontOption.MONO.name to if (target.fixedWidth) L.settings.fonts.defaultMono else L.settings.fonts.mono)
         add(FontOption.JETBRAINS.name to L.settings.fonts.jetbrains)
         if (file != null) add(FontOption.FILE.name to file.ifBlank { L.settings.fonts.imported })
-        add(IMPORT to L.settings.fonts.importFile)
-        if (file != null) add(REMOVE to L.settings.fonts.remove)
     }
+    val ready = LocalSettingsReady.current
+    val imported by produceState<FontFamily?>(null, target, file, current.face, ready) {
+        value = if (!ready || file == null) null else CustomFonts.importedFamily(target)
+    }
+    Column {
+        SettingsGroupLabel(target.heading, recovery = true)
+        SettingsCardRow {
+            options.forEachIndexed { index, (key, name) ->
+                if (index > 0) SettingsRule()
+                val family = when (FontOption.valueOf(key)) {
+                    FontOption.DEFAULT -> FontFamily.Default
+                    FontOption.SERIF -> FontFamily.Serif
+                    FontOption.MONO -> FontFamily.Monospace
+                    FontOption.JETBRAINS -> ai.antigem.theme.ChatMono
+                    FontOption.FILE -> imported ?: FontFamily.Default
+                }
+                CheckedSetting(name, current.option.name == key, family, !busy, L.settings.alpha.specimen) { choose(target, key) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FontSample(target: FontTarget, chatScale: Float) {
+    val current = CustomFonts.current(target)
     val colors = MaterialTheme.colorScheme
     val canvas = when (target) {
         FontTarget.APP -> colors.surface
@@ -177,20 +238,19 @@ private fun FontCard(
             kotlin.math.abs(measureText("i") - measureText("W")) > 1f
         }
     }
-    SettingsCardRow {
-        SettingsChoice(title, current.option.name, options) { choose(target, it) }
-        if (updating == target) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SettingsPreview {
             Surface(shape = RoundedCornerShape(12.dp), color = canvas) {
                 Box(Modifier.fillMaxWidth().padding(12.dp)) {
                     when (target) {
                         FontTarget.CHAT -> MessageSample(chatScale)
-                        FontTarget.APP -> Text(L.settings.dialog.thisIsHowTheAppsText, fontFamily = current.family,
+                        FontTarget.APP -> Column {
+                            Text(L.settings.dialog.appearance, fontFamily = current.family, style = MaterialTheme.typography.titleMedium)
+                            Text(L.settings.dialog.thisIsHowTheAppsText, fontFamily = current.family,
                             color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+                        }
                         FontTarget.EDITOR, FontTarget.TERMINAL -> {
                             val terminal = target == FontTarget.TERMINAL
-                            Text(if (terminal) L.settings.shell.fontSample else L.settings.fonts.codeSample,
+                            Text(if (terminal) L.settings.alpha.terminalSample else L.settings.fonts.codeSample,
                                 fontFamily = current.family, color = if (terminal) ThemeTerminal.on(Color.White) else AppColors.editorText,
                                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
                         }
@@ -199,8 +259,5 @@ private fun FontCard(
             }
             if (uneven) Text(L.settings.fonts.proportional, style = MaterialTheme.typography.bodySmall,
                 color = colors.error, fontFamily = FontFamily.Default)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                fontFamily = FontFamily.Default)
-        }
     }
 }

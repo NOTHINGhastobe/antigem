@@ -73,7 +73,6 @@ import kotlinx.coroutines.withContext
 internal fun DeveloperOptionsScreen(
     cardBg: Color,
     cardBorder: BorderStroke,
-    hudOn: Boolean,
     onNavigate: (SettingsSection) -> Unit,
     onTurnedOff: () -> Unit,
     onCloseSettings: () -> Unit,
@@ -154,12 +153,10 @@ internal fun DeveloperOptionsScreen(
         // debugging pages (rows that open a page: found in search by the page itself)
         SettingsRowGroup(
             listOf(
-                SettingsRowItem(Icons.Outlined.Speed, c.success, SettingsSection.DIAGNOSTICS.title,
-                    if (hudOn) L.settings.dialog.hudOn else null, if (hudOn) QuotaGreen else null) { onNavigate(SettingsSection.DIAGNOSTICS) },
+                SettingsRowItem(Icons.Outlined.Speed, c.success, SettingsSection.DIAGNOSTICS.title) { onNavigate(SettingsSection.DIAGNOSTICS) },
                 SettingsRowItem(Icons.AutoMirrored.Outlined.Subject, c.accentIndigo, SettingsSection.DEV_LOGS.title) { onNavigate(SettingsSection.DEV_LOGS) },
                 SettingsRowItem(Icons.Outlined.Memory, c.accentTeal, SettingsSection.DEV_RUNTIME.title) { onNavigate(SettingsSection.DEV_RUNTIME) },
-            ),
-            cardBg
+            )
         )
 
         // tools

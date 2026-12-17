@@ -110,7 +110,7 @@ internal fun Modifier.navigationPillGlass(shape: CornerBasedShape, page: ChatBac
     }
     return glassPanel(
         backdrop = page, shape = lens, style = GlassDefaults.style(isAppInDarkTheme()),
-        material = GlassTopAppBarDefaults.buttonMaterial(),
+        material = GlassTopAppBarDefaults.buttonMaterial().adjustBlur(),
         stroke = GlassTopAppBarDefaults.buttonStroke(),
         shadow = GlassShadows.Regular, shading = false
     )
@@ -241,7 +241,7 @@ private fun BoxScope.ChatBand(capture: Modifier) {
         ) }
         val tint = remember(surface) { listOf(BlendColorEntry(surface.copy(alpha = .20f))) }
         Modifier.progressiveTextureBlur(
-            backdrop = page, shape = RectangleShape, blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
+            backdrop = page, shape = RectangleShape, blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value * ModernUi.strength.factor,
             gradient = ProgressiveBlur.Top.copy(curve = .25f),
             colors = BlurDefaults.blurColors(blendColors = tint)
         ).background(gradient)
@@ -254,15 +254,18 @@ private fun BoxScope.ChatBand(capture: Modifier) {
 }
 
 @Composable
-internal fun Modifier.livePanel(page: ChatBackdrop, shape: CornerBasedShape, opacity: Float = 1f): Modifier {
+internal fun Modifier.livePanel(page: ChatBackdrop, shape: CornerBasedShape, opacity: Float = 1f, strength: ModernUi.Strength = ModernUi.strength, popup: Boolean = false): Modifier {
     val dark = isAppInDarkTheme()
     val outline = remember(shape) {
         GlassShape(shape.topStart, shape.topEnd, shape.bottomEnd, shape.bottomStart, smoothing = 0f)
     }
     return glassPanel(
         backdrop = page, shape = outline, style = GlassDefaults.style(dark), alpha = opacity,
-        material = GlassMaterials.puredThinGlass(dark),
+        material = (if (popup) GlassMaterials.popupViewGlass(dark) else GlassMaterials.puredThinGlass(dark)).adjustBlur(strength),
         stroke = GlassEdgeStrokes.forTheme(dark, GlassEdgeStrokes.SmallLight, GlassEdgeStrokes.SmallDark),
         shadow = GlassShadows.Regular, shading = false
     )
 }
+
+internal fun GlassMaterial.adjustBlur(level: ModernUi.Strength = ModernUi.strength): GlassMaterial =
+    if (level == ModernUi.Strength.STANDARD) this else copy(blurRadius = blurRadius * level.factor)

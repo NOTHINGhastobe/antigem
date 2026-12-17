@@ -58,12 +58,6 @@ enum class JarvisSettingsPage { AGENT, PERSONALITY, SETUP, WAKE, LISTEN, VOICE, 
 fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (JarvisSettingsPage) -> Unit) {
     val P = JarvisPreferences
     val enabled by P.enabled.state.collectAsState()
-    val agentName by P.agent.state.collectAsState()
-    val hotword by P.hotword.state.collectAsState()
-    val autoSend by P.autoSend.state.collectAsState()
-    val engine by P.ttsEngine.state.collectAsState()
-    val quiet by P.quietMode.state.collectAsState()
-    val policy by P.permissionPolicy.state.collectAsState()
     val voiceSide by P.voiceAssistant.state.collectAsState()
     ai.antigem.ui.settings.search.searchDependency(!enabled, "jarvis.settings.turnOnJarvis", L.jarvis.settings.turnOnJarvis) {
         it == "jarvis.settings.floatingButtonVoice" || it == "jarvis.settings.jarvisChatsInTheChatList"
@@ -120,45 +114,28 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
         }
         val c = ai.antigem.theme.AppColors
         val I = androidx.compose.material.icons.Icons.Outlined
-        fun row(page: JarvisSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, title: String, value: String? = null) =
-            ai.antigem.ui.settings.SettingsRowItem(icon, tint, title, value) { onOpen(page) }
+        fun row(page: JarvisSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, title: String) =
+            ai.antigem.ui.settings.SettingsRowItem(icon, tint, title) { onOpen(page) }
         listOf(
             listOfNotNull(
-                row(JarvisSettingsPage.AGENT, I.SmartToy, c.info, L.jarvis.settings.voiceAgentModel, when (agentName) {
-                    AgentKind.AGY.name -> L.common.antigravity
-                    AgentKind.CLAUDE.name -> L.common.claudeCode
-                    AgentKind.OPENCODE.name -> L.drawer.chatHistoryDrawer.opencode
-                    AgentKind.CODEX.name -> L.common.codex
-                    AgentKind.DSH.name -> L.common.deepseekHarness
-                    else -> L.jarvis.settings.notSet
-                }),
+                row(JarvisSettingsPage.AGENT, I.SmartToy, c.info, L.jarvis.settings.voiceAgentModel),
                 row(JarvisSettingsPage.PERSONALITY, I.Face, c.accentPink, L.jarvis.settings.personalityYou),
                 // the setup checklist is only for a Jarvis that is turned on
                 if (enabled) row(JarvisSettingsPage.SETUP, I.Checklist, c.success, L.jarvis.settings.setup) else null
             ),
             // "chat only": nothing listens or speaks, so those pages are hidden
             if (!voiceSide) emptyList() else listOf(
-                row(JarvisSettingsPage.WAKE, I.Hearing, c.accentTeal, L.jarvis.settings.wakingJarvis, if (hotword == "phrase") L.jarvis.settings.wakePhrase else L.jarvis.settings.button),
-                row(JarvisSettingsPage.LISTEN, I.Mic, c.accentIndigo, L.jarvis.settings.listeningSending, if (autoSend) L.jarvis.settings.autoSend else L.jarvis.settings.manualSend),
-                row(JarvisSettingsPage.VOICE, I.RecordVoiceOver, c.accentAlt, L.jarvis.settings.voiceOutput, when {
-                    quiet -> L.jarvis.settings.quiet
-                    engine == "google_cloud" -> L.jarvis.settings.googleCloud
-                    engine == "openai" -> L.settings.targets.openAi
-                    else -> L.jarvis.settings.thisDevice
-                })
+                row(JarvisSettingsPage.WAKE, I.Hearing, c.accentTeal, L.jarvis.settings.wakingJarvis),
+                row(JarvisSettingsPage.LISTEN, I.Mic, c.accentIndigo, L.jarvis.settings.listeningSending),
+                row(JarvisSettingsPage.VOICE, I.RecordVoiceOver, c.accentAlt, L.jarvis.settings.voiceOutput)
             ),
             listOf(
                 row(JarvisSettingsPage.TASKS, I.TaskAlt, c.warning, L.jarvis.settings.managerTasks),
-                row(JarvisSettingsPage.APPROVALS, I.VerifiedUser, c.danger, L.common.approvals, when (policy) {
-                    "auto_readonly" -> L.jarvis.settings.autoReadOnly
-                    "auto_except_risky" -> L.jarvis.settings.autoNotRisky
-                    "auto_all" -> L.jarvis.settings.autoAll
-                    else -> L.jarvis.settings.askEachTime
-                }),
+                row(JarvisSettingsPage.APPROVALS, I.VerifiedUser, c.danger, L.common.approvals),
                 row(JarvisSettingsPage.SCREEN, I.Visibility, c.info, L.jarvis.settings.screenLook),
                 row(JarvisSettingsPage.CHAT, I.ChatBubbleOutline, JarvisCyan, L.jarvis.settings.jarvisChat)
             )
-        ).filter { it.isNotEmpty() }.forEach { ai.antigem.ui.settings.SettingsRowGroup(it, cardBg) }
+        ).filter { it.isNotEmpty() }.forEach { ai.antigem.ui.settings.SettingsRowGroup(it) }
     }
 }
 

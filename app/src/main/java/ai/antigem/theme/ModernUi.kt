@@ -16,6 +16,23 @@ internal inline fun chatEffectsAvailable(
 
 /** Shared by the main chat, floating chat and settings. Persist names so adding options won't change a choice. */
 internal object ModernUi {
+    enum class Strength(val factor: Float) { LIGHT(.45f), STANDARD(1f), STRONG(1.6f) }
+    var strength by mutableStateOf(Strength.STANDARD)
+        private set
+    var menuMotion by mutableStateOf(false)
+        private set
+    val motionSupported get() = shadersAvailable()
+
+    fun useStrength(level: Strength) {
+        strength = level
+        prefs.edit().putString("glass_strength", level.name).apply()
+    }
+
+    fun animateMenus(value: Boolean) {
+        menuMotion = value
+        prefs.edit().putBoolean("menu_motion", value).apply()
+    }
+
     enum class Marker { MONO, COLOR, NAME, HIDDEN }
 
     private lateinit var prefs: SharedPreferences
@@ -26,8 +43,6 @@ internal object ModernUi {
     var monochromeFilters by mutableStateOf(false)
         private set
     var compact by mutableStateOf(true)
-        private set
-    var artwork by mutableStateOf(true)
         private set
     var economical = false
         private set
@@ -42,11 +57,12 @@ internal object ModernUi {
             prefs.edit().putBoolean("chat_effects", initial).apply()
             initial
         }
+        strength = Strength.entries.firstOrNull { it.name == prefs.getString("glass_strength", null) } ?: Strength.STANDARD
+        menuMotion = prefs.getBoolean("menu_motion", !economical && motionSupported)
         val savedMarker = prefs.getString("chat_agent_marker", null)
         marker = Marker.entries.firstOrNull { it.name == savedMarker } ?: Marker.HIDDEN
         monochromeFilters = prefs.getBoolean("chat_monochrome_filters", false)
         compact = prefs.getBoolean("chat_compact_agents", true)
-        artwork = prefs.getBoolean("chat_welcome_art", true)
     }
 
     fun useEffects(value: Boolean) {
@@ -73,10 +89,5 @@ internal object ModernUi {
     fun useCompactPicker(value: Boolean) {
         compact = value
         prefs.edit().putBoolean("chat_compact_agents", value).apply()
-    }
-
-    fun showArtwork(value: Boolean) {
-        artwork = value
-        prefs.edit().putBoolean("chat_welcome_art", value).apply()
     }
 }

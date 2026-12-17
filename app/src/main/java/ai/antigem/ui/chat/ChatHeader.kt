@@ -89,11 +89,6 @@ internal fun ChatHeader(
     var awakeOpen by remember(more) { mutableStateOf(false) }
     val statusLabel = L.components.a11y.agentStatusValue(agents.joinToString { "${it.agent.label()}: ${it.label}" })
     val newMessage = chatSymbolVector(MiuixIcons.Symbol.NewMessage)
-    val actions = buildList {
-        addAll(shortcuts)
-        if (floating) addAll(listOf("minimize", "fullscreen"))
-        if (telemetry) add("telemetry")
-    }
     fun label(id: String): String = when (id) {
         "ide" -> L.chat.screen.openIde
         "terminal" -> L.chat.screen.openTerminal
@@ -113,17 +108,8 @@ internal fun ChatHeader(
             .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
     ) {
         val minimumCenter = with(LocalDensity.current) { 112.sp.toDp().coerceAtLeast(112.dp) }
-        val space = (maxWidth - minimumCenter - 16.dp) / 2
-        val capacity = ((space + 4.dp) / (GlassTopAppBarDefaults.ButtonSize + 4.dp)).toInt().coerceAtLeast(1)
-        val compact = maxWidth < minimumCenter + 104.dp || LocalTalkBackOn.current
-        // Respect a direct New chat without More if explicitly configured. Reserve
-        // one overflow slot before choosing the first shortcuts that fit.
-        val useMore = "more" in actions || "newchat" !in actions || actions.size > capacity || compact
+        val (visible, hidden, compact, useMore) = headerLayout(shortcuts, floating, telemetry, maxWidth, minimumCenter, LocalTalkBackOn.current)
         LaunchedEffect(useMore) { if (!useMore) menuOpen = false }
-        val direct = actions.filterNot { it == "more" }.take(capacity - if (useMore) 1 else 0)
-        val visible = actions.filter { it in direct || it == "more" }.toMutableList()
-        if (useMore && "more" !in visible) visible.add("more")
-        val hidden = actions.filterNot { it in visible || it == "newchat" }
 
         Layout(
             content = {
@@ -365,4 +351,38 @@ private fun ProjectLine(
             )
         }
     }
+}
+
+internal fun eligibleHeaderItems(items: List<String>, notes: Boolean, files: Boolean, floating: Boolean) =
+    items.filter {
+        when (it) {
+            "newchat", "ide", "terminal", "browser", "more" -> true
+            "notes" -> notes
+            "files" -> files
+            "run" -> !floating
+            else -> false
+        }
+    }
+
+internal data class HeaderLayout(val visible: List<String>, val hidden: List<String>, val compact: Boolean, val useMore: Boolean)
+
+internal fun headerLayout(shortcuts: List<String>, floating: Boolean, telemetry: Boolean,
+    maxWidth: androidx.compose.ui.unit.Dp, minimumCenter: androidx.compose.ui.unit.Dp, talkBack: Boolean): HeaderLayout {
+    val actions = buildList {
+        addAll(shortcuts)
+        if (floating) addAll(listOf("minimize", "fullscreen"))
+        if (telemetry) add("telemetry")
+    }
+    val space = (maxWidth - minimumCenter - 16.dp) / 2
+    val capacity = ((space + 4.dp) / (GlassTopAppBarDefaults.ButtonSize + 4.dp)).toInt().coerceAtLeast(1)
+    val compact = maxWidth < minimumCenter + 104.dp || talkBack
+    // Respect a direct New chat without More if explicitly configured. Reserve
+    // one overflow slot before choosing the first shortcuts that fit.
+    val useMore = "more" in actions || "newchat" !in actions || actions.size > capacity || compact
+    val direct = actions.filterNot { it == "more" }.take(capacity - if (useMore) 1 else 0)
+    val visible = actions.filter { it in direct || it == "more" }.toMutableList()
+    if (useMore && "more" !in visible) visible.add("more")
+    val hidden = actions.filterNot { it in visible || it == "newchat" }
+
+    return HeaderLayout(visible, hidden, compact, useMore)
 }

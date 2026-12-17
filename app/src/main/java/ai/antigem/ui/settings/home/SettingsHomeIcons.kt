@@ -46,6 +46,84 @@ internal object SettingsHomeIcons {
         close()
     }
 
+    val Sidebar = icon("Sidebar") {
+        box(2.5f, 4f, 19f, 16f, 3f)
+        moveTo(9f, 4f); verticalLineTo(20f)
+        moveTo(5.5f, 8f); horizontalLineTo(6f)
+    }
+    val Jump = icon("Jump") {
+        moveTo(12f, 3f); verticalLineTo(16f)
+        moveTo(6f, 10f); lineTo(12f, 16f); lineTo(18f, 10f)
+        moveTo(5f, 21f); horizontalLineTo(19f)
+    }
+    val Order = icon("Order") {
+        for (y in listOf(6f, 12f, 18f)) {
+            moveTo(4f, y); horizontalLineTo(5f)
+            moveTo(9f, y); horizontalLineTo(20f)
+        }
+    }
+    val Link = icon("Link") {
+        moveTo(9f, 15f); lineTo(15f, 9f)
+        moveTo(14f, 14f); lineTo(9f, 19f); curveTo(4f, 24f, -1f, 16f, 4f, 12f)
+        lineTo(7f, 9f)
+        moveTo(10f, 10f); lineTo(15f, 5f); curveTo(20f, 0f, 25f, 8f, 20f, 12f)
+        lineTo(17f, 15f)
+    }
+    val Clock = icon("Clock") {
+        ring(12f, 12f, 9.25f)
+        moveTo(12f, 6f); verticalLineTo(12f); lineTo(16f, 14.5f)
+    }
+    val Math = icon("Math") {
+        moveTo(3f, 4f); verticalLineTo(20f); horizontalLineTo(21f)
+        moveTo(5f, 14f); curveTo(8f, 14f, 9f, 6f, 12f, 6f)
+        curveTo(15f, 6f, 16f, 14f, 20f, 14f)
+    }
+    val Slash = icon("Slash") {
+        moveTo(7f, 7f); lineTo(2f, 12f); lineTo(7f, 17f)
+        moveTo(17f, 7f); lineTo(22f, 12f); lineTo(17f, 17f)
+        moveTo(14f, 4f); lineTo(10f, 20f)
+    }
+    val Pills = icon("Pills") {
+        box(3f, 7f, 18f, 10f, 5f)
+        for (x in listOf(8f, 12f, 16f)) ring(x, 12f, .55f)
+    }
+    val Add = icon("Add") {
+        moveTo(12f, 4f); verticalLineTo(20f)
+        moveTo(4f, 12f); horizontalLineTo(20f)
+    }
+    val Store = icon("Store") {
+        box(4f, 7f, 16f, 14f, 3f)
+        moveTo(8f, 10f); verticalLineTo(6f); curveTo(8f, 1f, 16f, 1f, 16f, 6f)
+        verticalLineTo(10f)
+    }
+    val Power = icon("Power") {
+        box(2f, 6.5f, 17f, 11f, 2.5f)
+        moveTo(22f, 10f); verticalLineTo(14f)
+        moveTo(6f, 10f); verticalLineTo(14f)
+        moveTo(9.5f, 10f); verticalLineTo(14f)
+    }
+
+    val TextSize = icon("TextSize") {
+        moveTo(2f,19f); lineTo(8f,4f); lineTo(14f,19f)
+        moveTo(4f,14f); horizontalLineTo(12f)
+        moveTo(16f,7f); horizontalLineTo(22f)
+        moveTo(19f,7f); verticalLineTo(19f)
+        moveTo(16f,19f); horizontalLineTo(22f)
+    }
+    val Font = icon("Font") {
+        moveTo(3f,7f); verticalLineTo(4f); horizontalLineTo(21f); verticalLineTo(7f)
+        moveTo(12f,4f); verticalLineTo(20f); moveTo(7f,20f); horizontalLineTo(17f)
+    }
+    val Glass = icon("Glass") {
+        box(6f,3f,15f,15f,3f)
+        moveTo(3f,9f); verticalLineTo(18f); quadTo(3f,21f,6f,21f); horizontalLineTo(15f)
+        moveTo(9f,11f); lineTo(14f,6f); moveTo(12f,14f); lineTo(17f,9f)
+    }
+    val Paw = icon("Paw") {
+        ring(4f,10f,1.6f); ring(9f,6f,1.8f); ring(15f,6f,1.8f); ring(20f,10f,1.6f)
+        moveTo(12f,11f); curveTo(8f,11f,2f,21f,8f,21f)
+        quadTo(12f,19f,16f,21f); curveTo(22f,21f,16f,11f,12f,11f)
+    }
     val Appearance = icon("Appearance") {
         moveTo(3f, 7f)
         horizontalLineTo(6f)

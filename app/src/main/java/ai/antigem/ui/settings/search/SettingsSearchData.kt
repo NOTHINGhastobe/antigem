@@ -57,7 +57,18 @@ internal object SettingsSearchData {
         // pages
         for (s in SettingsSection.entries) {
             if (s in NOT_PAGES || !available(s)) continue
-            out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, "", null, Kind.PAGE, path(s, null, includeSelf = false, chroot = chroot))
+            val aliases = when (s) {
+                SettingsSection.STEM_RENDERING -> "STEM syntax examples guide"
+                SettingsSection.CHAT_HEADER -> "chat header icons buttons shortcuts"
+                SettingsSection.AGENT_PICKER -> "new chat compact agents row"
+                SettingsSection.FLOATING_PILLS -> "floating switcher"
+                SettingsSection.GLASS_MOTION -> "blur effects dropdown animations"
+                SettingsSection.SLASH_COMMANDS -> "slash commands"
+                SettingsSection.CHAT_JUMP -> "jump to bottom button"
+                SettingsSection.STEM_BUNDLE -> "download remove cache libraries"
+                else -> ""
+            }
+            out += SettingsIndexEntry("page:${s.name}", s, null, s.title, s.subtitle, aliases, null, Kind.PAGE, path(s, null, includeSelf = false, chroot = chroot))
         }
         for (s in listOf(SettingsSection.CLAUDE_PAGE, SettingsSection.OPENCODE_PAGE, SettingsSection.CODEX_PAGE, SettingsSection.DSH_PAGE)) {
             if (!available(s)) continue

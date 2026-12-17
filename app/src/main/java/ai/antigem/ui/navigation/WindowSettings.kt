@@ -108,6 +108,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
                             saved.SaveableStateProvider(contentId) {
                                 key(directRoot) {
                                     ChatSettingsContent(
+                                        floating = nav.history.floating,
                                         vm = vm,
                                         terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableMapOf() } },
                                         windowVisible = active,

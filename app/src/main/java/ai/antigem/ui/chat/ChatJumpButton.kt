@@ -50,11 +50,7 @@ internal fun BoxScope.ChatJumpButton(
         transitionSpec = { if (targetState) tween(180) else tween(120) }, label = "Jump scale"
     ) { if (it) 1f else .84f }
 
-    val alignment = when (config.position) {
-        JumpButtonPosition.LEFT -> androidx.compose.ui.AbsoluteAlignment.BottomLeft
-        JumpButtonPosition.RIGHT -> androidx.compose.ui.AbsoluteAlignment.BottomRight
-        JumpButtonPosition.CENTER -> Alignment.BottomCenter
-    }
+    val alignment = jumpAlignment(config.position)
     // Report the top of the actual occupied area, including the configured gap.
     // With the jump hidden this zero-height box sits at the composer's top.
     val shown = transition.currentState || transition.targetState
@@ -105,6 +101,7 @@ internal fun BoxScope.ChatJumpButton(
             if (page != null && config.defaultOpacity == 1f) {
                 GlassIconButton(
                     onClick = { if (visible) onJump() }, backdrop = page, shadow = shadow,
+                    material = top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults.buttonMaterial().adjustBlur(),
                     size = 40.dp, modifier = motion, content = arrow
                 )
             } else {
@@ -117,3 +114,9 @@ internal fun BoxScope.ChatJumpButton(
         }
     }
 }
+
+internal fun jumpAlignment(position: JumpButtonPosition) = when (position) {
+        JumpButtonPosition.LEFT -> androidx.compose.ui.AbsoluteAlignment.BottomLeft
+        JumpButtonPosition.RIGHT -> androidx.compose.ui.AbsoluteAlignment.BottomRight
+        JumpButtonPosition.CENTER -> Alignment.BottomCenter
+    }

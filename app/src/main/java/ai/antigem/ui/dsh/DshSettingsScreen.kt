@@ -79,42 +79,24 @@ enum class DshSettingsPage(private val titleText: () -> String, private val subt
     val subtitle: String get() = subtitleText()
 }
 
-/** Settings → DeepSeek Harness: one row per page, each with its current state. */
+/** Settings → DeepSeek Harness: one destination per page. */
 @Composable
-fun DshSettingsGroup(backend: DshChatBackend, cardBg: Color, onOpen: (DshSettingsPage) -> Unit) {
-    val state by backend.state.collectAsState()
-    val status by backend.status.collectAsState()
-    val config by backend.settings.config.collectAsState()
-    val approvals by backend.approvals.collectAsState()
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
-        backend.refreshStatus()
-        backend.settings.load()
-        backend.refreshApprovals()
-    }
-    fun row(page: DshSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, DshAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
-    val c = config
-    val keys = c?.let { cfg -> cfg.providers.count { cfg.hasKey(it.id) } + cfg.custom_providers.size } ?: 0
+fun DshSettingsGroup(onOpen: (DshSettingsPage) -> Unit) {
+    val accents = ai.antigem.ui.settings.home.homeAccents()
+    fun row(page: DshSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector) =
+        ai.antigem.ui.settings.SettingsRowItem(icon, accents[page.ordinal % accents.size], page.title, id = page.name) { onOpen(page) }
     ai.antigem.ui.settings.SettingsRowList(
-        cardBg = cardBg,
         groups = listOf(
             listOf(
-                row(DshSettingsPage.SERVER, Icons.Outlined.Dns,
-                    if (state == DshState.READY) status?.version?.takeIf { it.isNotBlank() }?.let {
-                        if (status?.running == true) L.settings.shell.versionStatus(it, L.dsh.settings.stateRunning) else it
-                    } ?: if (status?.running == true) L.dsh.settings.stateRunning else state.label
-                    else state.label,
-                    if (state == DshState.READY) DshAccent else MaterialTheme.colorScheme.error),
-                row(DshSettingsPage.PROVIDERS, Icons.Outlined.Cloud, if (keys > 0) L.settings.shell.configured(keys) else L.dsh.settings.noKeyYet,
-                    if (keys > 0) null else ai.antigem.theme.AppColors.warning)
+                row(DshSettingsPage.SERVER, Icons.Outlined.Dns),
+                row(DshSettingsPage.PROVIDERS, Icons.Outlined.Cloud)
             ),
             listOf(
-                row(DshSettingsPage.MCP, Icons.Outlined.Hub, c?.mcp?.count { !it.disabled }?.takeIf { it > 0 }?.let { L.settings.shell.enabled(it) }),
+                row(DshSettingsPage.MCP, Icons.Outlined.Hub),
                 row(DshSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(DshSettingsPage.SKILLS, Icons.Outlined.Psychology),
-                row(DshSettingsPage.BROWSER, Icons.Outlined.Language, if (c?.web == true) L.dsh.settings.on else L.common.off),
-                row(DshSettingsPage.PERMISSIONS, Icons.Outlined.WarningAmber, ai.antigem.ui.dsh.dshApprovalLabel(approvals.default),
-                    if (approvals.default == ai.antigem.data.agent.dsh.DshApprovals.FULL) ai.antigem.theme.AppColors.warning else null)
+                row(DshSettingsPage.BROWSER, Icons.Outlined.Language),
+                row(DshSettingsPage.PERMISSIONS, Icons.Outlined.WarningAmber)
             )
         )
     )

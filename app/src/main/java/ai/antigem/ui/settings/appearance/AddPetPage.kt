@@ -7,6 +7,7 @@ import ai.antigem.ui.components.rememberFilePickerLauncher
 import ai.antigem.ui.settings.*
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.settings.search.SearchableSetting
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,7 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,7 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private class PackReview(val manifest: PackManifest, val notes: List<String>, val replacing: Boolean) {
+private class PackReview(val manifest: PackManifest, val notes: List<String>, val replacing: Boolean, val art: android.graphics.Bitmap?) {
     val decision = CompletableDeferred<Boolean>()
 }
 
@@ -47,6 +48,7 @@ private fun InspectPack(review: PackReview) {
         title = { Text(pack.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                review.art?.let { androidx.compose.foundation.Image(it.asImageBitmap(), pack.name, Modifier.fillMaxWidth().height(112.dp)) }
                 if (pack.author.isNotBlank()) Text(L.pets.packs.by(pack.author))
                 if (pack.license.isNotBlank()) Text(pack.license)
                 Text(L.pets.store.stats(pack.animations.size, pack.animations.values.sumOf { it.frames.size }, pack.states.size))
@@ -68,22 +70,23 @@ private fun InspectPack(review: PackReview) {
 
 @Composable
 internal fun AddPetPage(update: PetUpdate, onCloseSettings: () -> Unit, store: () -> Unit) {
-    val cardColor = MaterialTheme.colorScheme.surfaceContainer
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var review by remember { mutableStateOf<PackReview?>(null) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<PetPacks.ImportResult?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var showAi by rememberSaveable { mutableStateOf(false) }
+    val row = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
+    var showAi by rememberSaveable { mutableStateOf(row in setOf("pets.packs.aiIdea", "pets.packs.aiAgent",
+        "pets.packs.aiStart", "pets.packs.aiCopy")) }
     val picker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberFilePickerLauncher
         busy = true
         scope.launch {
             try {
-                result = PetPacks.importWithReview(context, uri) { pack, notes, replacing ->
+                result = PetPacks.importWithReview(context, uri) { pack, notes, replacing, art ->
                     withContext(Dispatchers.Main.immediate) {
-                        val pending = PackReview(pack, notes, replacing)
+                        val pending = PackReview(pack, notes, replacing, art)
                         review = pending
                         try { pending.decision.await() } finally { review = null }
                     }
@@ -105,19 +108,25 @@ internal fun AddPetPage(update: PetUpdate, onCloseSettings: () -> Unit, store: (
         }
     }
 
-    Column(Modifier.fillMaxSize().settingsScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(SettingsGap)) {
-        Text(L.pets.packs.titleSub, style = MaterialTheme.typography.bodyMedium)
-        PackAction(
-            emoji = "📦", title = L.pets.packs.importPack, sub = L.pets.packs.importSub, cardColor = cardColor, busy = busy,
-            modifier = Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.importPack, hint = L.pets.packs.importSub, keywords = "zip picture codex").fillMaxWidth()
-        ) { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
-        PackAction(
-            emoji = "✨", title = L.pets.packs.makeWithAi, sub = L.pets.packs.makeWithAiSub, cardColor = cardColor, busy = false, enabled = !busy,
-            modifier = Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.makeWithAi, hint = L.pets.packs.makeWithAiSub, keywords = "create draw agent picture").fillMaxWidth()
-        ) { showAi = true }
-        SettingsRowGroup(listOf(SettingsRowItem(Icons.Outlined.Store, MaterialTheme.colorScheme.primary,
-            L.pets.store.title, L.pets.store.bannerSub, onClick = store)), cardColor)
+    SettingsList {
+        item("actions") {
+            SettingsCardRow(0, 2) {
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton({
+                    picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                }, Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.importPack,
+                    hint = L.pets.packs.importSub, keywords = "zip picture codex").fillMaxWidth(), enabled = !busy) {
+                    Text(if (busy) L.pets.packs.importing else L.pets.packs.importPack)
+                }
+                SettingsRule()
+                TextButton({ showAi = true }, Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.makeWithAi,
+                    hint = L.pets.packs.makeWithAiSub, keywords = "create draw agent picture").fillMaxWidth(), enabled = !busy) {
+                    Text(L.pets.packs.makeWithAi)
+                }
+            }
+            SettingsRow(SettingsRowItem(ai.antigem.ui.settings.home.SettingsHomeIcons.Store, ai.antigem.ui.settings.home.homeAccents()[3],
+                L.pets.store.title, onClick = store), 1, 2, settingsCardColor())
+        }
     }
     if (!LocalSettingsPresented.current) return
     review?.let { InspectPack(it) }
@@ -159,27 +168,6 @@ internal fun AddPetPage(update: PetUpdate, onCloseSettings: () -> Unit, store: (
     })
 }
 
-@Composable
-private fun PackAction(emoji: String, title: String, sub: String, cardColor: Color, busy: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier
-            .clip(shape)
-            .background(cardColor)
-            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)), shape)
-            .clickable(enabled = enabled && !busy, onClick = onClick)
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp)
-        else Text(emoji, fontSize = 24.sp)
-        Spacer(Modifier.height(4.dp))
-        Text(if (busy) L.pets.packs.importing else title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(sub, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    }
-}
-
-
 private fun petPrompt(idea: String) = L.pets.packs.prompt(idea.trim().ifEmpty { L.pets.packs.defaultIdea })
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -207,11 +195,14 @@ private fun MakePetWithAiDialog(onDismiss: () -> Unit, onStarted: () -> Unit) {
                     label = { Text(L.pets.packs.aiIdea) },
                     placeholder = { Text(L.pets.packs.aiIdeaHint) },
                     minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().searchableSetting(SettingsSection.PET_ADD, L.pets.packs.aiIdea)
                 )
                 Spacer(Modifier.height(8.dp))
+                ai.antigem.ui.settings.search.searchDependency(agents.isEmpty(), "pets.packs.aiIdea", L.pets.packs.aiIdea) {
+                    it == "pets.packs.aiAgent"
+                }
                 if (agents.isNotEmpty()) {
-                    Text(L.pets.packs.aiAgent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(L.pets.packs.aiAgent, Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.aiAgent), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         agents.forEach { a ->
                             FilterChip(selected = agent == a, onClick = { selected = a.name }, label = { Text(ai.antigem.data.homescreen.HomeIcons.agentLabel(a), fontSize = 12.sp) })
@@ -219,12 +210,16 @@ private fun MakePetWithAiDialog(onDismiss: () -> Unit, onStarted: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+                SettingsGroupLabel(L.settings.alpha.preview)
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(petPrompt(idea), style = MaterialTheme.typography.bodySmall)
+                }
                 if (agents.isEmpty()) Text(L.pets.packs.enableAgent)
                 Text(L.pets.packs.aiNeedsMcp, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
-            Button(enabled = agent != null, onClick = {
+            Button(modifier = Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.aiStart), enabled = agent != null, onClick = {
                 val a = agent ?: return@Button
                 vm.startNewChat(a)
                 vm.currentConversation.value?.id?.let { id ->
@@ -235,7 +230,7 @@ private fun MakePetWithAiDialog(onDismiss: () -> Unit, onStarted: () -> Unit) {
             }) { Text(L.pets.packs.aiStart) }
         },
         dismissButton = {
-            TextButton(onClick = {
+            TextButton(modifier = Modifier.searchableSetting(SettingsSection.PET_ADD, L.pets.packs.aiCopy), onClick = {
                 copied = ai.antigem.data.clipboard.SafeClipboard.copy(context, L.pets.packs.aiTitle, petPrompt(idea))
             }) { Text(if (copied) L.common.copied else L.pets.packs.aiCopy) }
         }

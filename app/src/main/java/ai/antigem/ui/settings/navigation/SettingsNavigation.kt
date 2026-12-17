@@ -34,6 +34,8 @@ internal class SettingsNavigation(
     val confirmingLeave get() = pendingLeave != null
     var serversUnsaved by mutableStateOf(false)
 
+    fun caller(id: Long) = pages.getOrNull(pages.indexOfFirst { it.id == id } - 1)?.route?.section
+
     fun contains(id: Long) = pages.any { it.id == id }
 
     private fun leave(action: () -> Unit) {

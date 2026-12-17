@@ -115,51 +115,19 @@ import ai.antigem.ui.components.a11yMinTouchTarget
 
 /** Antigravity's own page: its MCP servers, skills & plugins, and commands & permissions. */
 @Composable
-internal fun AntigravitySettingsMenu(
-    mcpServers: List<ai.antigem.domain.model.McpServerState>,
-    allSkills: List<ai.antigem.data.remote.dto.SkillDefinitionDto>,
-    installedPlugins: List<ai.antigem.data.remote.dto.InstalledPluginDto>,
-    commandAutoExecutionPolicy: String,
-    cardBg: Color,
-    onNavigate: (SettingsSection) -> Unit
-) {
+internal fun AntigravitySettingsMenu(onNavigate: (SettingsSection) -> Unit) {
     val c = ai.antigem.theme.AppColors
-    val activeMcp = mcpServers.count { it.isEnabled }
-    val (mcpValue, mcpColor) = when {
-        mcpServers.isEmpty() -> L.settings.dialog.none to null
-        activeMcp > 0 -> L.settings.dialog.countActive(activeMcp) to QuotaGreen
-        else -> L.settings.dialog.allOff to c.warning
-    }
-    val (policyValue, policyColor) = when {
-        commandAutoExecutionPolicy.contains("EAGER", ignoreCase = true) -> L.settings.dialog.autoRun to QuotaGreen
-        commandAutoExecutionPolicy.contains("AUTO", ignoreCase = true) -> L.settings.dialog.smartSafety to c.accentTeal
-        else -> L.common.askFirst to c.warning
-    }
-    // the CLI row shows the installed version (like Claude Code's Account & CLI row)
-    val cli by ai.antigem.data.remote.BridgeInfo.agyCli.collectAsState()
-    if (LocalSettingsReady.current) LaunchedEffect(Unit) { if (cli == null) ai.antigem.data.remote.BridgeInfo.refreshAgyCli() }
-    val (cliValue, cliColor) = when {
-        cli == null -> null to null
-        cli!!.installed -> cli!!.version.ifBlank { L.common.installed } to QuotaGreen
-        else -> L.common.notInstalled to c.warning
-    }
-    val cloudOn by ai.antigem.data.agent.agy.AgyCloud.enabled.collectAsState()
-    val voiceBubbleOn by ai.antigem.data.voice.AgyVoicePreferences.bubble.collectAsState()
     SettingsRowList(
-        cardBg = cardBg,
         groups = listOf(
             listOf(
-                SettingsRowItem(Icons.Outlined.Terminal, GeminiBlue, SettingsSection.AGY_CLI.title, cliValue, cliColor) { onNavigate(SettingsSection.AGY_CLI) },
-                SettingsRowItem(Icons.Outlined.Cloud, GeminiBlue, SettingsSection.AGY_CLOUD.title,
-                    if (cloudOn) L.common.on else L.common.off, if (cloudOn) QuotaGreen else null) { onNavigate(SettingsSection.AGY_CLOUD) },
-                SettingsRowItem(Icons.Outlined.HeadsetMic, GeminiBlue, SettingsSection.AGY_VOICE.title,
-                    if (voiceBubbleOn) L.settings.dialog.floatingOn else null, if (voiceBubbleOn) QuotaGreen else null) { onNavigate(SettingsSection.AGY_VOICE) }
+                SettingsRowItem(Icons.Outlined.Terminal, GeminiBlue, SettingsSection.AGY_CLI.title) { onNavigate(SettingsSection.AGY_CLI) },
+                SettingsRowItem(Icons.Outlined.Cloud, GeminiBlue, SettingsSection.AGY_CLOUD.title) { onNavigate(SettingsSection.AGY_CLOUD) },
+                SettingsRowItem(Icons.Outlined.HeadsetMic, GeminiBlue, SettingsSection.AGY_VOICE.title) { onNavigate(SettingsSection.AGY_VOICE) }
             ),
             listOf(
-                SettingsRowItem(Icons.Outlined.Hub, GeminiBlue, SettingsSection.MCP.title, mcpValue, mcpColor) { onNavigate(SettingsSection.MCP) },
-                SettingsRowItem(Icons.Outlined.AutoAwesome, c.accentAlt, SettingsSection.SKILLS_PLUGINS.title,
-                    L.settings.dialog.allskillscountSkills(allSkills.size, installedPlugins.size)) { onNavigate(SettingsSection.SKILLS_PLUGINS) },
-                SettingsRowItem(Icons.Outlined.Security, c.warning, SettingsSection.COMMANDS.title, policyValue, policyColor) { onNavigate(SettingsSection.COMMANDS) }
+                SettingsRowItem(Icons.Outlined.Hub, GeminiBlue, SettingsSection.MCP.title) { onNavigate(SettingsSection.MCP) },
+                SettingsRowItem(Icons.Outlined.AutoAwesome, c.accentAlt, SettingsSection.SKILLS_PLUGINS.title) { onNavigate(SettingsSection.SKILLS_PLUGINS) },
+                SettingsRowItem(Icons.Outlined.Security, c.warning, SettingsSection.COMMANDS.title) { onNavigate(SettingsSection.COMMANDS) }
             )
         )
     )

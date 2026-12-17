@@ -125,35 +125,19 @@ enum class OpenCodeSettingsPage(private val titleText: () -> String, private val
     val subtitle: String get() = subtitleText()
 }
 
-/** Settings → OpenCode: one row per page, each with its current state. */
+/** Settings → OpenCode: one destination per page. */
 @Composable
-fun OpenCodeSettingsGroup(backend: OpenCodeChatBackend, cardBg: Color, onOpen: (OpenCodeSettingsPage) -> Unit) {
-    val state by backend.state.collectAsState()
-    val status by backend.status.collectAsState()
-    val mode by backend.prefs.permissionMode.collectAsState()
-    val connected by backend.connectedProviders.collectAsState()
-    val models by backend.availableModels.collectAsState()
-    var endpoints by remember { mutableStateOf<Int?>(null) }
-    var mcp by remember { mutableStateOf<Int?>(null) }
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
-        backend.refreshStatus()
-        backend.refreshModels()
-        backend.client.customProviders().onSuccess { endpoints = it.size }
-        backend.client.mcpList().onSuccess { mcp = it.size }
-    }
-    fun row(page: OpenCodeSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, OpenCodeAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
+fun OpenCodeSettingsGroup(onOpen: (OpenCodeSettingsPage) -> Unit) {
+    val accents = ai.antigem.ui.settings.home.homeAccents()
+    fun row(page: OpenCodeSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector) =
+        ai.antigem.ui.settings.SettingsRowItem(icon, accents[page.ordinal % accents.size], page.title, id = page.name) { onOpen(page) }
     ai.antigem.ui.settings.SettingsRowList(
-        cardBg = cardBg,
         groups = listOf(
-            listOf(row(OpenCodeSettingsPage.SERVER, Icons.Outlined.Dns,
-                if (state == OpenCodeState.READY) status?.version ?: state.label else state.label,
-                if (state == OpenCodeState.READY) OpenCodeAccent else MaterialTheme.colorScheme.error)),
+            listOf(row(OpenCodeSettingsPage.SERVER, Icons.Outlined.Dns)),
             listOf(
-                row(OpenCodeSettingsPage.DEFAULTS, Icons.Outlined.Tune, openCodeModeLabel(mode)),
-                row(OpenCodeSettingsPage.PROVIDERS, Icons.Outlined.Cloud,
-                    (connected.size + (endpoints ?: 0)).takeIf { it > 0 }?.let { L.settings.shell.connected(it) } ?: if (models.isNotEmpty()) L.opencode.settings.freeModels else null),
-                row(OpenCodeSettingsPage.MCP, Icons.Outlined.Hub, mcp?.takeIf { it > 0 }?.let { L.settings.shell.servers(it) }),
+                row(OpenCodeSettingsPage.DEFAULTS, Icons.Outlined.Tune),
+                row(OpenCodeSettingsPage.PROVIDERS, Icons.Outlined.Cloud),
+                row(OpenCodeSettingsPage.MCP, Icons.Outlined.Hub),
                 row(OpenCodeSettingsPage.SKILLS, Icons.Outlined.Psychology)
             )
         )

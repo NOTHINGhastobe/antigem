@@ -791,7 +791,7 @@ private fun DateSection.label(): String = when (this) {
 
 /** Optional session identity at the end of the row. */
 @Composable
-private fun SessionMarker(
+internal fun SessionMarker(
     marker: ModernUi.Marker,
     shortName: String,
     icon: @Composable (size: Dp, monochrome: Boolean) -> Unit
@@ -809,7 +809,7 @@ private fun SessionMarker(
 }
 
 @Composable
-private fun TeamMarker(marker: ModernUi.Marker, label: String, faces: @Composable (Dp) -> Unit) {
+internal fun TeamMarker(marker: ModernUi.Marker, label: String, faces: @Composable (Dp) -> Unit) {
     SessionMarker(marker, label) { size, mono ->
         if (mono) TeamsEmblemIcon(size, MaterialTheme.colorScheme.onSurfaceVariant)
         else faces(size)

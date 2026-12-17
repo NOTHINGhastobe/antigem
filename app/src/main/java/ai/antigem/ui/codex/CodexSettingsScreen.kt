@@ -82,44 +82,22 @@ enum class CodexSettingsPage(private val titleText: () -> String, private val su
     val subtitle: String get() = subtitleText()
 }
 
-/** Settings → Codex: one row per page, each with its current state. */
+/** Settings → Codex: one destination per page. */
 @Composable
-fun CodexSettingsGroup(backend: CodexChatBackend, cardBg: Color, onOpen: (CodexSettingsPage) -> Unit) {
-    val state by backend.state.collectAsState()
-    val account by backend.account.collectAsState()
-    val limits by backend.rateLimits.collectAsState()
-    val mode by backend.prefs.permissionMode.collectAsState()
-    val providers by backend.providers.collectAsState()
-    var mcp by remember { mutableStateOf<Int?>(null) }
-    if (ai.antigem.ui.settings.LocalSettingsReady.current) LaunchedEffect(Unit) {
-        backend.refreshStatus()
-        backend.mcpServerNames().onSuccess { mcp = it.size }
-    }
-    fun row(page: CodexSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
-        ai.antigem.ui.settings.SettingsRowItem(icon, CodexAccent, page.title, value, valueColor, id = page.name) { onOpen(page) }
-    val usingCustomApi = account == null && state.isReadyViaApi(null, providers.any { it.models.isNotEmpty() })
-    val accountLabel = when {
-        account?.isApiKey == true -> L.codex.settings.openaiApiKey
-        account != null -> account?.plan?.replaceFirstChar { it.uppercase() }?.let { L.settings.shell.plan(it) } ?: L.common.signedIn
-        usingCustomApi -> CodexState.SIGNED_OUT.label
-        else -> state.label
-    }
-    val accountColor = when {
-        usingCustomApi -> MaterialTheme.colorScheme.onSurfaceVariant
-        state == CodexState.READY -> CodexAccent
-        else -> MaterialTheme.colorScheme.error
-    }
+fun CodexSettingsGroup(onOpen: (CodexSettingsPage) -> Unit) {
+    val accents = ai.antigem.ui.settings.home.homeAccents()
+    fun row(page: CodexSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector) =
+        ai.antigem.ui.settings.SettingsRowItem(icon, accents[page.ordinal % accents.size], page.title, id = page.name) { onOpen(page) }
     ai.antigem.ui.settings.SettingsRowList(
-        cardBg = cardBg,
         groups = listOf(
             listOf(
-                row(CodexSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle, accountLabel, accountColor),
-                row(CodexSettingsPage.USAGE, Icons.Outlined.DataUsage, limits?.primary?.let { L.settings.shell.used(it.usedPercent.toInt()) }),
-                row(CodexSettingsPage.PROVIDERS, Icons.Outlined.Cloud, providers.size.takeIf { it > 0 }?.let { L.codex.providers.countProviders(it) })
+                row(CodexSettingsPage.ACCOUNT, Icons.Outlined.AccountCircle),
+                row(CodexSettingsPage.USAGE, Icons.Outlined.DataUsage),
+                row(CodexSettingsPage.PROVIDERS, Icons.Outlined.Cloud)
             ),
             listOf(
-                row(CodexSettingsPage.PERMISSIONS, Icons.Outlined.Tune, codexModeLabel(mode)),
-                row(CodexSettingsPage.MCP, Icons.Outlined.Hub, mcp?.takeIf { it > 0 }?.let { L.settings.shell.servers(it) }),
+                row(CodexSettingsPage.PERMISSIONS, Icons.Outlined.Tune),
+                row(CodexSettingsPage.MCP, Icons.Outlined.Hub),
                 row(CodexSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(CodexSettingsPage.SKILLS, Icons.Outlined.Psychology)
             )

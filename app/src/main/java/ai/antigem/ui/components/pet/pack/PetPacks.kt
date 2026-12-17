@@ -68,6 +68,7 @@ object PetPacks {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
 
+    internal val listed = MutableStateFlow(false)
     private val _packs = MutableStateFlow<List<PackInfo>>(emptyList())
     val packs: StateFlow<List<PackInfo>> = _packs.asStateFlow()
 
@@ -96,6 +97,7 @@ object PetPacks {
         val list = r.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.mapNotNull { d -> runCatching { infoOf(d) }.getOrNull() }
             ?.sortedBy { it.importedAt }.orEmpty()
         _packs.value = list
+        listed.value = true
     }
 
     private fun infoOf(dir: File): PackInfo? {
@@ -230,7 +232,7 @@ object PetPacks {
     /** Review exactly the extracted files that will be installed. Never hold the pack lock while
      * waiting for a decision. Cancellation discards the staging directory and the copied archive. */
     internal suspend fun importWithReview(
-        context: Context, uri: Uri, review: suspend (PackManifest, List<String>, Boolean) -> Boolean
+        context: Context, uri: Uri, review: suspend (PackManifest, List<String>, Boolean, android.graphics.Bitmap?) -> Boolean
     ): ImportResult? = withPickedZip(context, uri) { zip ->
         val root = root() ?: throw PackError("storage")
         val staging = File(root, ".import-${System.nanoTime()}")
@@ -239,7 +241,22 @@ object PetPacks {
             val manifest = PackParser.parse(staged.json)
             val target = File(root, PackParser.safeId(staged.json.optString("id")))
             val replacing = target.exists()
-            if (!review(manifest, staged.notes + manifest.warnings, replacing)) return@withPickedZip null
+            val art = runCatching {
+                val a = manifest.idle
+                val cell = a.frames.first().cell
+                val x = cell % a.cols * a.frameW
+                val y = cell / a.cols * a.frameH
+                val sheet = PackBaker.decodeSheet(File(File(staging, "source"), a.sheet), a.sheet)
+                try {
+                    val scale = minOf(1f, 240f / maxOf(a.frameW, a.frameH))
+                    val thumb = android.graphics.Bitmap.createBitmap((a.frameW * scale).toInt().coerceAtLeast(1),
+                        (a.frameH * scale).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+                    android.graphics.Canvas(thumb).drawBitmap(sheet, android.graphics.Rect(x, y, x + a.frameW, y + a.frameH),
+                        android.graphics.Rect(0, 0, thumb.width, thumb.height), null)
+                    thumb
+                } finally { sheet.recycle() }
+            }.getOrNull()
+            if (!review(manifest, staged.notes + manifest.warnings, replacing, art)) return@withPickedZip null
             lock.withLock {
                 if (!replacing && target.exists()) throw PackError("pack-changed")
                 installLocked(staging, staged.json, staged.origin, staged.notes)
