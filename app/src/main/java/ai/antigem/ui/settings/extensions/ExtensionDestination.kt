@@ -4,13 +4,14 @@ import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.settings.navigation.SettingsNavigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-
 import ai.antigem.ui.settings.SettingsSection.*
 
 @Composable
 internal fun ExtensionDestination(vm: ChatViewModel, nav: SettingsNavigation, section: SettingsSection) {
     when (section) {
-        WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES -> WebViewExtensionsScreen(section, nav::open) { vm.refreshMcpServers() }
+        WEBVIEW_EXTENSIONS, PLUGIN_REPOSITORIES -> WebViewExtensionsScreen(section, nav::open) {
+            if (ai.antigem.domain.model.AgentKind.AGY in vm.enabledAgents.value) vm.refreshMcpServers()
+        }
         PLUGIN_AUTHORS -> PluginAuthors()
         SLASH_COMMANDS -> CustomSlashCommandsScreen()
         MCP -> AntigravityServers(vm, nav)

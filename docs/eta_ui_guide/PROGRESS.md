@@ -2,7 +2,7 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
-**Current implementation · [8.8 · Agents and shared context](08-settings/agents.md#88--agents-and-shared-context) · source changes awaiting compilation and phone review.** See the [8.8 handoff](#2026-12-17--88--agents-and-shared-context). The user requested 8.8 while the [8.7 checks](#2026-12-17--87--terminal) and [compile follow-up](#2026-12-17--87--terminal-compile-failure) remain open. Keep the [8.6 checklist](#2026-12-17--86--connections), [Ubuntu compile follow-up](#2026-12-17--86--ubuntu-compile-failure), [8.5 checks](#2026-12-17--85--installation-and-device-tools) and all earlier outstanding checks. Hold 8.9.
+**Current implementation · [8.9 · Extensions and agent tools](08-settings/agents.md#89--extensions-and-agent-tools) · source changes awaiting compilation and phone review.** See the [8.9 handoff](#2026-12-17--89--extensions-and-agent-tools). The user requested 8.9 while the [8.8 review](#2026-12-17--88--agents-and-shared-context), [8.7 checks](#2026-12-17--87--terminal) and [compile follow-up](#2026-12-17--87--terminal-compile-failure) remain open. Keep the [8.6 checklist](#2026-12-17--86--connections), [Ubuntu compile follow-up](#2026-12-17--86--ubuntu-compile-failure), [8.5 checks](#2026-12-17--85--installation-and-device-tools) and earlier outstanding checks. Hold 8.10.
 
 **[8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. α1–α8 implemented in source. Awaiting manual review.
 
@@ -18,7 +18,7 @@
 | [5 · Composer and footer](05-composer.md) | Awaiting retest | User reported the reinstall working. Slow loading unconfirmed |
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
-| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.8 source passes | 8.2–8.8 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.9 source passes | 8.2–8.9 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 | [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
@@ -1202,6 +1202,38 @@ No verification commands run. Phone check pending. In both windows compare Left,
 8. Check on-device compatibility, missing runtime, downloads, cancellation, token and custom link failures, model load and unload, context limits, sampling defaults and removal confirmation. Compare the model picker and chat-specific Compact now after changes.
 
 **User result** · Awaiting review. **Next action** · Address reported 8.8 issues before 8.9. Retain the 8.7 compilation follow-up and earlier phone cases.
+
+### 2026-12-17 · 8.8–8.9 · Provider and repository compile failure
+
+The user reported three unresolved references in `compileDebugKotlin`. `OpenCodeProvidersPage.kt` now uses the shared `McpPresetRow` for the available sign-in methods. The Connect card follows the grouped presentation in [Mangi-11/Eta 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt) (GPLv3), with AntiGem’s existing connected status and add-another-account action. `PluginInstallProgress` now captures `LocalContext.current` for file size formatting. The current `ui/browser/PluginRepositories.kt` already defines `replace(previous: PluginRepo, replacement: PluginRepo)` on the imported object. The cause of that diagnostic remains unconfirmed.
+
+No verification commands run. Compilation remains pending. On the phone, open OpenCode → Providers, try a connected provider, edit a repository and inspect the byte counts during a plugin download.
+
+### 2026-12-17 · 8.9 · Extensions and agent tools
+
+**Reference and adaptation** · Compared Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95) (GPLv3), specifically `ui/screens/settings/SettingsScreen.kt` and `ui/app/AgentAppShell.kt`. Reused the existing shell, grouped cards and 12 dp group spacing. The [AntiGem home rules](08-settings/design.md) supply the 16 dp gutters, shared pure-black fill, title-only links and 24 dp outline icons. The agent-specific forms, project scopes and installation paths belong to AntiGem.
+
+**Ownership and routes**
+
+- `SettingsDirectories`, `SettingsSection`, `SettingsRoute`, `SettingsAvailability` and search now distinguish Custom commands, App plugins and Agent tools. The chooser groups supported pages by enabled agent and reuses the same destinations as Agents. OpenCode has no plugin page. On-device chat has no tool integrations. The previous `SKILLS_PLUGINS` opens Antigravity skills. Installed plugins and Google Store use `AGY_PLUGINS`. Previous repository and store results redirect to their new owners.
+- `ChatSettingsContent` sends both windows to `settings/extensions/ExtensionDestination.kt`. Removed `LegacyAgentSettings.kt` and moved the former `McpSubScreen` and editor out of `SettingsDialog.kt` into `AntigravityMcp` and `AntigravityServerEditor`. The existing hub, raw JSON and catalog operations stay with their owners. Dynamic server names still target individual records. Late raw configuration reads yield to edits.
+- `McpControls`, `ToolDialogs`, the five MCP pages and `ReaServerDialog` handle preset groups, search targets, agent context, device warnings, supported connection states, removal and discard. REA uses prerequisite visits and saved choices. The app plugin picker can open App plugins and return without adding a server. Claude has a separate MCP session per visit in `ClaudeConfigManager`, with a global session for Jarvis. Claude supports scope selection at creation and its existing device ID repair. The other vendors retain their own update, transport and restart rules.
+- `AntigravityLibrary` replaces `SkillsAndPluginsSubScreen`. `AgentSkillsPanel` retains the bridge operations, adds filtering and explicit replacement confirmation, and reads Markdown on demand. `AgentSkillsClient` localizes fallback failures. `ClaudeMcpPage` and `ClaudePluginsPage` leave `ClaudeSettingsScreen`. Claude and Codex use searchable Installed, Discover and Marketplaces choices, lazy lists and removal confirmation. DSH retains version selection, build approval and live jobs. `SetupWithAiDialog` starts on the invoking agent and relevant task. Copying the prompt never starts a chat.
+- `WebViewExtensionsScreen`, `PluginRepositoriesTab`, `PluginDetailsDialog` and `PluginUi` now live under `settings/extensions` with the existing Settings package. Installed and ZIP details reuse the permission display. `PLUGIN_REPOSITORIES` provides editable sources, per-source errors and lazy plugin records. `PLUGIN_AUTHORS` owns the Markdown guide and downloads. `PluginRepositories` persists replacements and clears refresh state on cancellation. The bridge and extension manager retain installation, approval, export and optional data deletion.
+- `CustomSlashCommandsScreen` shows source and guards changed drafts. `PromptExpansion.commandPreview` shares argument substitution with sending and omits plugin instructions from preview. The existing /plu reservation, editable seeded commands and Restore defaults semantics remain in force. New copy and sensitive warnings are in `en.json` and `ProtectedTexts.kt`.
+
+**Evidence and limitations** · Source work only. No compilation, builds, tests, lint, generated index, resource checks, installs, emulator or device verification. The installed-plugin details can only show full file and website information when the manifest is accessible locally. A remote update may flag site access that cannot be compared locally. Credentials and raw configuration drafts stay in memory and may be lost if the editor is destroyed. No new backend support for editing arbitrary Claude servers or probing unsupported transports was added.
+
+**Phone checklist** · Repeat in the main and floating windows. Include [N08, N12 and N18](08-settings/navigation.md#return-cases).
+
+1. Open Extensions from history and search. Compare identically named presets for two agents, a disabled agent, an on-device-only configuration, and an old repository or store result. Back should restore the query, list and caller. Repeat with a direct link from chat, REA and Android development.
+2. Open a searched Antigravity server. Inspect tools and errors, refresh that server and check identity. Try offline, signed-out, API-only, disabled, empty and device ID mismatch states. Edit JSON while the saved configuration loads. Check validation, formatting and discard. Try the catalog and README without installing.
+3. On each supported agent, edit a REA name and groups, open setup, then return. Check project, draft and remote warning. Try Claude in two projects and open Jarvis setup separately. Test Codex and OpenCode local and remote fields, OpenCode external records and DSH restart status. Cancel removal before using disposable servers.
+4. Inspect skill scope, source and Markdown. Try GitHub inspection, a different-source collision, update, disabled skills and folder deletion cancellation. Check the copy-only AI fallback for skills and plugins. Compare the Google catalog, large Claude and Codex marketplaces, failures, version details and DSH jobs.
+5. In App plugins try a broken source beside a working one, edit, refresh and cancel removal. View and download the author guide and SDK. Review a ZIP with new permissions, website scope and a folder conflict. Compare update and separate copy, approval, reload, export and optional data deletion. Confirm that installation alone adds no MCP server.
+6. Preview a command with and without the argument token. Try plugin and skill selection, duplicate and reserved names, draft cancellation, delete and Restore defaults. Check narrow widths, large type, RTL, light, dark, pure black, Monet, TalkBack, keyboard clearance and predictive Back cancellation.
+
+**User result** · Awaiting review. **Next action** · Address reported 8.9 issues before 8.10. Keep the previous compilation and phone cases open.
 
 ### Entry template
 

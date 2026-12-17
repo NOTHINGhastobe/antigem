@@ -40,15 +40,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.claude.ClaudePluginAction
-import ai.antigem.theme.QuotaGreen
-import ai.antigem.theme.QuotaRed
-import ai.antigem.ui.components.ClaudeAccent
 import ai.antigem.i18n.L
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.searchableSetting
@@ -140,14 +136,14 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
             ai.antigem.ui.settings.agents.AgentColumn {
                 tabs()
                 ai.antigem.ui.settings.components.SettingsCardRow {
-            if (failure != null) {
-                Text(failure.orEmpty(), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                TextButton({ deps.config.loadPlugins() }) { Text(L.common.retry) }
-            } else Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = ClaudeAccent)
-                Spacer(Modifier.width(8.dp))
-                ToolHint(L.claude.settings.loadingPluginsTheCatalogCanTake)
-            }
+                    if (failure != null) {
+                        Text(failure.orEmpty(), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                        TextButton({ deps.config.loadPlugins() }) { Text(L.common.retry) }
+                    } else Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        ToolHint(L.claude.settings.loadingPluginsTheCatalogCanTake)
+                    }
                 }
             }
             return@Column
@@ -203,7 +199,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                                 OutlinedButton(onClick = { deps.config.pluginAction("update", ClaudePluginAction(plugin = p.key)) }, enabled = op == null) { Text(L.common.update, fontSize = 12.sp) }
                                 OutlinedButton(onClick = { pending = ai.antigem.ui.settings.PluginRemoval(p.key, L.settings.extensions.removeAgentPlugin(p.key)) { deps.config.pluginAction("uninstall", ClaudePluginAction(plugin = p.key, scope = p.scope)) } }, enabled = op == null) {
-                                    Text(L.common.uninstall, fontSize = 12.sp, color = QuotaRed)
+                                    Text(L.common.uninstall, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -214,7 +210,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                         OutlinedTextField(
                             query, { query = it }, singleLine = true,
                             placeholder = { Text(L.claude.settings.searchAvailablecountPlugins(available.size)) },
-                            trailingIcon = { if (searching) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ClaudeAccent) },
+                            trailingIcon = { if (searching) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     } }
@@ -230,7 +226,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                                 }
                                 when {
                                     op != null -> PluginProgress(op)
-                                    p.key in installedIds -> Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QuotaGreen)
+                                    p.key in installedIds -> Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                     else -> Button(onClick = { deps.config.pluginAction("install", ClaudePluginAction(plugin = p.key, scope = "user")) },
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text(L.common.install, fontSize = 12.sp) }
                                 }
@@ -252,7 +248,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                             Text(L.claude.settings.addAMarketplace, style = MaterialTheme.typography.titleMedium)
                             ToolHint(L.claude.settings.githubOwnerRepoAGitUrl)
                             lastFailed?.let { failed ->
-                                ai.antigem.ui.settings.SetupWithAiLink(ClaudeAccent) { aiSetup = failed }
+                                ai.antigem.ui.settings.SetupWithAiLink(MaterialTheme.colorScheme.primary) { aiSetup = failed }
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -264,7 +260,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                                     addingMarket = marketSource
                                     deps.config.pluginAction("marketplace-add", ClaudePluginAction(source = marketSource))
                                 }, enabled = marketSource.isNotBlank() && !adding, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
-                                    if (adding) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) else Text(L.common.add)
+                                    if (adding) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(L.common.add)
                                 }
                             }
                         }
@@ -292,7 +288,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                                             Icon(Icons.Outlined.Refresh, L.claude.settings.refreshCatalog)
                                         }
                                         IconButton(onClick = { pending = ai.antigem.ui.settings.PluginRemoval(m.name, L.settings.extensions.removeMarket(m.name)) { deps.config.pluginAction("marketplace-remove", ClaudePluginAction(name = m.name)) } }) {
-                                            Icon(Icons.Outlined.Delete, L.common.remove, tint = QuotaRed.copy(alpha = 0.8f))
+                                            Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f))
                                         }
                                     }
                                 }
@@ -320,7 +316,7 @@ internal fun ClaudePluginsPage(deps: ClaudeSettingsDeps) {
                                         }
                                         when {
                                             pop != null -> PluginProgress(pop)
-                                            p.key in installedIds -> Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QuotaGreen)
+                                            p.key in installedIds -> Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                             else -> Button(onClick = { deps.config.pluginAction("install", ClaudePluginAction(plugin = p.key, scope = "user")) },
                                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text(L.common.install, fontSize = 12.sp) }
                                         }
@@ -353,7 +349,7 @@ private fun sameMarketSource(m: ai.antigem.data.agent.claude.ClaudeMarketplace, 
 @Composable
 private fun PluginProgress(action: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = ClaudeAccent)
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(6.dp))
         Text(
             when (action) {
@@ -365,7 +361,7 @@ private fun PluginProgress(action: String) {
                 "marketplace-remove" -> L.common.removing
                 else -> L.common.working
             },
-            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ClaudeAccent
+            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary
         )
     }
 }

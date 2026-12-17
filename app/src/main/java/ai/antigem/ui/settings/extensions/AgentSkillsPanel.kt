@@ -28,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,7 +101,7 @@ private fun pluginHint(agent: AgentKind, kinds: List<String>): String? {
  * Not scrollable itself: put it in a scrolling column.
  */
 @Composable
-fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
+fun AgentSkillsPanel(agent: AgentKind, onEditing: (Boolean, Boolean) -> Unit = { _, _ -> }) {
     val accent = MaterialTheme.colorScheme.primary
     var details by remember { mutableStateOf<AgentSkillDto?>(null) }
     var filter by rememberSaveable { mutableStateOf(0) }
@@ -124,6 +123,15 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
     val picked = remember { mutableStateMapOf<String, Boolean>() } // repository path → add it
     var installing by remember { mutableStateOf(false) }
 
+    if (agent != AgentKind.AGY) {
+        ai.antigem.ui.settings.agents.AgentEditGuard(source.isNotBlank() && !installing) {
+            source = ""
+            found = null
+            picked.clear()
+        }
+    }
+    androidx.compose.runtime.SideEffect { onEditing(source.isNotBlank(), installing) }
+
     suspend fun reload() {
         loading = true
         AgentSkillsClient.list(agent)
@@ -141,7 +149,6 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
                 .onSuccess {
                     toast(if (on) L.settings.agentSkills.nameTurnedOnStartANew(s.name) else L.settings.agentSkills.nameTurnedOffNewChatsWont(s.name))
                     reload()
-                    onChanged()
                 }
                 .onFailure { toast(it.message ?: L.settings.agentSkills.couldNotChangeName(s.name), ok = false) }
             busy.remove(s.id)
@@ -235,7 +242,7 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
                     HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     Row(verticalAlignment = Alignment.Top, modifier = Modifier.toggleRowSemantics(picked[s.path] == true, { picked[s.path] = it }, role = Role.Checkbox, enabled = !installing)) {
                         Checkbox(
-                            checked = picked[s.path] == true, onCheckedChange = { picked[s.path] = it }, enabled = !installing,
+                            checked = picked[s.path] == true, onCheckedChange = null, enabled = !installing,
                             colors = CheckboxDefaults.colors(checkedColor = accent),
                             modifier = Modifier.mergedIntoRow()
                         )
@@ -260,27 +267,26 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
                             val selectedSource = source.trim()
                             val collision = res.skills.any { it.path in paths && it.exists && !it.sameSource }
                             val apply: () -> Unit = {
-                            installing = true
-                            scope.launch {
-                                AgentSkillsClient.install(agent, selectedSource, paths, replace = true)
-                                    .onSuccess { r ->
-                                        val updated = r.replaced.size
-                                        toast(buildString {
-                                            append(L.settings.agentSkills.addedSkills(r.installed.size))
-                                            if (updated > 0) append(L.settings.agentSkills.countReplaced(updated))
-                                            append(L.settings.agentSkills.startANewChatToUseThem)
-                                        })
-                                        found = null
-                                        source = ""
-                                        reload()
-                                        onChanged()
+                                installing = true
+                                scope.launch {
+                                    AgentSkillsClient.install(agent, selectedSource, paths, replace = collision || res.skills.any { it.path in paths && it.sameSource })
+                                        .onSuccess { r ->
+                                            val updated = r.replaced.size
+                                            toast(buildString {
+                                                append(L.settings.agentSkills.addedSkills(r.installed.size))
+                                                if (updated > 0) append(L.settings.agentSkills.countReplaced(updated))
+                                                append(L.settings.agentSkills.startANewChatToUseThem)
+                                            })
+                                            found = null
+                                            source = ""
+                                            reload()
+                                        }
+                                        .onFailure { e ->
+                                        toast(e.message ?: L.settings.agentSkills.couldNotAddTheSkills, ok = false)
+                                        aiSetup = source.trim() to (e.message ?: L.settings.agentSkills.addingTheSkillsFailed)
                                     }
-                                    .onFailure { e ->
-                                    toast(e.message ?: L.settings.agentSkills.couldNotAddTheSkills, ok = false)
-                                    aiSetup = source.trim() to (e.message ?: L.settings.agentSkills.addingTheSkillsFailed)
+                                    installing = false
                                 }
-                                installing = false
-                            }
                             }
                             if (collision) replace = apply else apply()
                         },
@@ -336,7 +342,7 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
             // TalkBack: name, description and the box are one item; Update / Remove stay their own
             Row(Modifier.toggleRowSemantics(s.enabled, { toggle(s, it) }, role = Role.Checkbox, enabled = op == null), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
-                    checked = s.enabled, onCheckedChange = { toggle(s, it) }, enabled = op == null,
+                    checked = s.enabled, onCheckedChange = null, enabled = op == null,
                     colors = CheckboxDefaults.colors(checkedColor = accent),
                     modifier = Modifier.mergedIntoRow()
                 )
@@ -376,7 +382,7 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
                         busy[s.id] = "update"
                         scope.launch {
                             AgentSkillsClient.update(agent, s.id)
-                                .onSuccess { toast(L.settings.agentSkills.nameUpdatedStartANewChat(s.name)); reload(); onChanged() }
+                                .onSuccess { toast(L.settings.agentSkills.nameUpdatedStartANewChat(s.name)); reload() }
                                 .onFailure { toast(it.message ?: L.settings.agentSkills.couldNotUpdateName(s.name), ok = false) }
                             busy.remove(s.id)
                         }
@@ -406,7 +412,7 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
                     busy[s.id] = "remove"
                     scope.launch {
                         AgentSkillsClient.remove(agent, s.id)
-                            .onSuccess { toast(L.settings.extensions.removed(s.name)); reload(); onChanged() }
+                            .onSuccess { toast(L.settings.extensions.removed(s.name)); reload() }
                             .onFailure { toast(it.message ?: L.settings.agentSkills.couldNotRemoveName(s.name), ok = false) }
                         busy.remove(s.id)
                     }
@@ -420,7 +426,10 @@ fun AgentSkillsPanel(agent: AgentKind, onChanged: () -> Unit = {}) {
 /** [AgentSkillsPanel] in a full-height dialog, for screens whose own list can't hold it (Antigravity's Skills tab). */
 @Composable
 fun AgentSkillsDialog(agent: AgentKind, title: String, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    var dirty by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    val dismiss = toolDismiss(dirty, working, onDismiss)
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f)
@@ -428,13 +437,13 @@ fun AgentSkillsDialog(agent: AgentKind, title: String, onDismiss: () -> Unit) {
             Column(Modifier.padding(top = 12.dp)) {
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text(L.common.done) }
+                    TextButton(onClick = dismiss, enabled = !working) { Text(L.common.done) }
                 }
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AgentSkillsPanel(agent)
+                    AgentSkillsPanel(agent) { edited, busy -> dirty = edited; working = busy }
                 }
             }
         }

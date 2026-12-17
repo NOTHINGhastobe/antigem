@@ -2,8 +2,6 @@ package ai.antigem.ui.settings
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,8 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import ai.antigem.data.remote.dto.AvailableCascadePluginDto
 import ai.antigem.domain.model.McpServerState
 import ai.antigem.theme.*
+import ai.antigem.ui.settings.components.SettingsCardRow
 import ai.antigem.ui.components.MarkdownContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,20 +80,7 @@ fun CascadeMcpCatalogDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ClaudeTerracotta.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Storefront,
-                                contentDescription = null,
-                                tint = ClaudeTerracotta,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        Icon(Icons.Outlined.Storefront, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
                         Column {
                             Text(
                                 text = L.settings.cascadeMcpCatalog.cascadeMcpCatalog,
@@ -150,7 +134,7 @@ fun CascadeMcpCatalogDialog(
                 if (isLoading && availablePlugins.isEmpty()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(color = ClaudeTerracotta, modifier = Modifier.size(32.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                             Text(L.settings.cascadeMcpCatalog.loadingAvailableMcpCatalog, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                         }
                     }
@@ -206,18 +190,11 @@ private fun CascadePluginCard(
     onInstall: () -> Unit,
     onViewReadme: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-    ) {
+    SettingsCardRow {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -242,13 +219,13 @@ private fun CascadePluginCard(
                         if (plugin.trustLevel.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = GeminiBlue.copy(alpha = 0.12f)
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                             ) {
                                 Text(
                                     text = plugin.trustLevel,
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = GeminiBlue,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -268,16 +245,16 @@ private fun CascadePluginCard(
                 if (isInstalled) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = QuotaGreen.copy(alpha = 0.15f),
-                        border = BorderStroke(1.dp, QuotaGreen.copy(alpha = 0.4f))
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = QuotaGreen, modifier = Modifier.size(14.dp))
-                            Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QuotaGreen)
+                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                            Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 } else {
@@ -285,12 +262,12 @@ private fun CascadePluginCard(
                         onClick = onInstall,
                         enabled = !isInstalling,
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).height(32.dp)
                     ) {
                         if (isInstalling) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         } else {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -318,7 +295,7 @@ private fun CascadePluginCard(
                 if (commands.isNotEmpty()) {
                     val cmd = commands.values.firstOrNull()?.template
                     Text(
-                        text = "⚡ Stdio: ${cmd?.command ?: "CLI"} ${(cmd?.args ?: emptyList()).take(2).joinToString(" ")}...",
+                        text = listOf(L.settings.dialog.stdio, cmd?.command.orEmpty(), cmd?.args.orEmpty().take(2).joinToString(" ")).joinToString(" "),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
@@ -328,10 +305,10 @@ private fun CascadePluginCard(
                     )
                 } else if (remoteTemplate != null) {
                     Text(
-                        text = "🌐 Remote: ${remoteTemplate.serverUrl}",
+                        text = L.codex.mcp.remoteHttp + " · " + remoteTemplate.serverUrl,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = GeminiBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -430,7 +407,7 @@ fun ReadmePreviewDialog(
                 ) {
                     if (isLoading) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = ClaudeTerracotta)
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         }
                     } else if (error != null) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

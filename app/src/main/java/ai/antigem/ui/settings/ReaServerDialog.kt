@@ -76,6 +76,7 @@ internal fun ReaServerDialog(
     // Opens on the agent's first REA server (to change it) or a free name for a new one
     var name by rememberSaveable { mutableStateOf(existing.keys.firstOrNull() ?: generateSequence(1) { it + 1 }.map { if (it == 1) "rea" else "rea-$it" }.first { it !in takenNames }) }
     val current = existing[name]
+    var changed by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(ReaManager.Mode.ON_DEMAND) }
     var allTools by rememberSaveable { mutableStateOf(false) }
     val chosen = rememberSetupChoices<String>()
@@ -126,8 +127,9 @@ internal fun ReaServerDialog(
     val scrollScope = rememberCoroutineScope()
 
     if (!LocalSettingsReady.current) return
+    val dismiss = toolDismiss(changed, close = onDismiss)
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         title = { Text(if (current != null && canReplace) L.settings.rea.reaServerNameAgent(name, agent) else L.settings.rea.addReaToAgent(agent)) },
         text = {
             // The dialog has more than fits on a screen: a scrollbar, a fade at the bottom and a "More options
@@ -149,7 +151,7 @@ internal fun ReaServerDialog(
                     )
                 }
                 OutlinedTextField(
-                    value = name, onValueChange = { name = it.trim() }, singleLine = true,
+                    value = name, onValueChange = { changed = true; name = it.trim() }, singleLine = true,
                     label = { Text(L.settings.rea.serverName) }, isError = nameError != null,
                     supportingText = {
                         Text(nameError ?: if (current != null) L.settings.rea.changesTheExistingReaServerName(name) else if (existing.isNotEmpty()) L.settings.rea.aNewReaServerTypeAn(existing.keys.joinToString()) else L.settings.rea.aNewReaServer)
@@ -165,20 +167,20 @@ internal fun ReaServerDialog(
                     badge = L.common.recommended,
                     cost = tk(onDemandTokens),
                     text = L.settings.rea.theAgentGets4SmallTools
-                ) { mode = ReaManager.Mode.ON_DEMAND }
+                ) { changed = true; mode = ReaManager.Mode.ON_DEMAND }
                 ModeCard(
                     selected = mode == ReaManager.Mode.DIRECT,
                     title = L.settings.rea.directly,
                     badge = null,
                     cost = tk(directTokens),
                     text = L.settings.rea.everyAllowedToolIsANormal
-                ) { mode = ReaManager.Mode.DIRECT }
+                ) { changed = true; mode = ReaManager.Mode.DIRECT }
 
                 Text(L.settings.rea.toolsTheAgentMayUse, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectable(!allTools, role = Role.RadioButton) { allTools = false }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectable(!allTools, role = Role.RadioButton) { changed = true; allTools = false }) {
                     RadioButton(selected = !allTools, onClick = null, modifier = Modifier.padding(12.dp)); Text(L.settings.rea.chosenToolGroups, fontSize = 13.sp)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectable(allTools, role = Role.RadioButton) { allTools = true }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().selectable(allTools, role = Role.RadioButton) { changed = true; allTools = true }) {
                     RadioButton(selected = allTools, onClick = null, modifier = Modifier.padding(12.dp)); Text(L.settings.shell.allTools(state.allToolNames.size), fontSize = 13.sp)
                 }
                 if (!allTools) {
@@ -189,7 +191,7 @@ internal fun ReaServerDialog(
                             state.groups.forEach { g ->
                                 FilterChip(
                                     selected = g.id in chosen,
-                                    onClick = { if (g.id in chosen) chosen.remove(g.id) else chosen.add(g.id) },
+                                    onClick = { changed = true; if (g.id in chosen) chosen.remove(g.id) else chosen.add(g.id) },
                                     label = {
                                         val cost = if (mode == ReaManager.Mode.DIRECT) state.tokensFor(listOf(g.id))?.let { L.settings.shell.toolCost(formatTokens(it)) }.orEmpty() else ""
                                         Text(L.settings.shell.toolsCost(g.name, g.tools.size, cost), fontSize = 12.sp)
@@ -215,7 +217,7 @@ internal fun ReaServerDialog(
                         offerable.forEach { g ->
                             FilterChip(
                                 selected = g.id in direct,
-                                onClick = { if (g.id in direct) direct.remove(g.id) else direct.add(g.id) },
+                                onClick = { changed = true; if (g.id in direct) direct.remove(g.id) else direct.add(g.id) },
                                 label = {
                                     val cost = state.tokensFor(listOf(g.id))?.let { L.settings.shell.addedCost(formatTokens(it)) }.orEmpty()
                                     Text(L.settings.shell.groupCost(g.name, cost), fontSize = 12.sp)
@@ -239,8 +241,8 @@ internal fun ReaServerDialog(
                         if (tokens != null && tokens > 40_000) Text(L.settings.rea.thatIsALotAgentsGet, fontSize = 11.5.sp, color = Amber)
                     }
                 }
-                Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { fullSchemas = !fullSchemas }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(fullSchemas) }) {
-                    Checkbox(checked = fullSchemas, onCheckedChange = { fullSchemas = it }, modifier = Modifier.mergedIntoRow())
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { changed = true; fullSchemas = !fullSchemas }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(fullSchemas) }) {
+                    Checkbox(checked = fullSchemas, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
                     Column(Modifier.padding(top = 12.dp)) {
                         Text(L.settings.rea.fullOutputSchemas, fontSize = 13.sp)
                         Text(
@@ -278,7 +280,7 @@ internal fun ReaServerDialog(
                 }
             ) { Text(L.common.save) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
+        dismissButton = { TextButton(onClick = dismiss) { Text(L.common.cancel) } }
     )
 }
 

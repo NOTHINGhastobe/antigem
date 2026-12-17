@@ -2,10 +2,8 @@ package ai.antigem.ui.settings
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -18,9 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,7 +40,6 @@ import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.settings.components.*
 import ai.antigem.ui.settings.agents.AgentCard
 import ai.antigem.i18n.L
-import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.data.skills.AgentSkillDto
 import ai.antigem.data.skills.AgentSkillsClient
@@ -250,13 +245,7 @@ private fun SkillItemCard(
     busy: Boolean = false,
     onToggle: ((Boolean) -> Unit)? = null
 ) {
-    val categoryColor = when (skill.discoveryCategory) {
-        "DISCOVERY_CATEGORY_BUILTIN" -> MaterialTheme.colorScheme.primary
-        "DISCOVERY_CATEGORY_INSTALLED" -> MaterialTheme.colorScheme.primary
-        "DISCOVERY_CATEGORY_WORKSPACE" -> MaterialTheme.colorScheme.primary
-        else -> ai.antigem.theme.AppColors.accentAlt
-    }
-
+    val categoryColor = MaterialTheme.colorScheme.primary
     val categoryBadgeText = when (skill.discoveryCategory) {
         "DISCOVERY_CATEGORY_BUILTIN" -> L.common.builtIn
         "DISCOVERY_CATEGORY_INSTALLED" -> L.settings.skillsAndPlugins.installedPlugin
@@ -458,7 +447,7 @@ private fun InstalledPluginCard(
 ) {
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
-    if (showDeleteConfirmDialog) {
+    if (showDeleteConfirmDialog && LocalSettingsPresented.current) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text(L.settings.skillsAndPlugins.deletePlugin) },

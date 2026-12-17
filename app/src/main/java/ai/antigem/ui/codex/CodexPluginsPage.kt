@@ -1,9 +1,7 @@
 package ai.antigem.ui.codex
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -27,8 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -43,7 +38,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,12 +47,9 @@ import ai.antigem.data.agent.opencode.a
 import ai.antigem.data.agent.opencode.bool
 import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.str
-import ai.antigem.theme.QuotaGreen
-import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.AppToastHelper
 import ai.antigem.ui.components.ChatToastType
-import ai.antigem.ui.components.CodexAccent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -219,17 +210,17 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
             ai.antigem.ui.settings.agents.AgentColumn {
                 tabs()
                 ai.antigem.ui.settings.components.SettingsCardRow {
-            Column(Modifier.padding(16.dp)) {
-                if (error != null) {
-                    Text(error!!, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text(L.common.tryAgain) }
-                } else Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
-                    Spacer(Modifier.width(8.dp))
-                    Text(L.codex.plugins.loadingPlugins, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                }
-            }
+                    Column(Modifier.padding(16.dp)) {
+                        if (error != null) {
+                            Text(error!!, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = { scope.launch { reload() } }, enabled = !loading) { Text(L.common.tryAgain) }
+                        } else Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text(L.codex.plugins.loadingPlugins, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                        }
+                    }
                 }
             }
             return@Column
@@ -274,7 +265,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                         }) {
                             OutlinedButton(onClick = {
                                 pending = ai.antigem.ui.settings.PluginRemoval(p.title, L.settings.extensions.removeAgentPlugin(p.title)) { run(p.id, "uninstall", "plugin/uninstall", buildJsonObject { put("pluginId", p.id) }) { L.settings.targets.uninstalled(p.title) } }
-                            }, enabled = ops[p.id] == null) { Text(L.common.uninstall, fontSize = 12.sp, color = QuotaRed) }
+                            }, enabled = ops[p.id] == null) { Text(L.common.uninstall, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
@@ -286,7 +277,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                     items(results.size, key = { "a_" + results[it].id }) { i ->
                         val p = results[i]
                         PluginCard(p, ops[p.id]) {
-                            Button(onClick = { install(p) }, enabled = ops[p.id] == null, colors = ButtonDefaults.buttonColors(containerColor = CodexAccent)) {
+                            Button(onClick = { install(p) }, enabled = ops[p.id] == null, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                                 Text(L.common.install, fontSize = 12.sp)
                             }
                         }
@@ -304,7 +295,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                             Text(L.codex.plugins.addAMarketplace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Hint(L.codex.plugins.githubOwnerRepoOwnerRepoBranch)
                             lastFailed?.let { failed ->
-                                ai.antigem.ui.settings.SetupWithAiLink(CodexAccent) { aiSetup = failed }
+                                ai.antigem.ui.settings.SetupWithAiLink(MaterialTheme.colorScheme.primary) { aiSetup = failed }
                             }
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,8 +324,8 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                             }
                                         addingMarket = false
                                     }
-                                }, enabled = marketSource.isNotBlank() && !addingMarket, colors = ButtonDefaults.buttonColors(containerColor = CodexAccent)) {
-                                    if (addingMarket) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) else Text(L.common.add)
+                                }, enabled = marketSource.isNotBlank() && !addingMarket, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
+                                    if (addingMarket) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(L.common.add)
                                 }
                             }
                         }
@@ -367,7 +358,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                         }) { Icon(Icons.Outlined.Refresh, L.codex.plugins.updateCatalog) }
                                         if (!builtIn) IconButton(onClick = {
                                             pending = ai.antigem.ui.settings.PluginRemoval(m.title, L.settings.extensions.removeMarket(m.title)) { run("m:" + m.name, "remove", "marketplace/remove", buildJsonObject { put("marketplaceName", m.name) }) { L.settings.targets.removed(m.title) } }
-                                        }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = QuotaRed.copy(alpha = 0.8f)) }
+                                        }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)) }
                                     }
                                 }
                             }
@@ -388,7 +379,7 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                                 val p = shown[j]
                                 Column(Modifier.padding(start = 12.dp)) {
                                     PluginCard(p, ops[p.id]) {
-                                        if (!p.installed) Button(onClick = { install(p) }, enabled = ops[p.id] == null, colors = ButtonDefaults.buttonColors(containerColor = CodexAccent)) {
+                                        if (!p.installed) Button(onClick = { install(p) }, enabled = ops[p.id] == null, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                                             Text(L.common.install, fontSize = 12.sp)
                                         }
                                     }
@@ -414,7 +405,7 @@ private fun Hint(text: String) {
 @Composable
 private fun Progress(action: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = CodexAccent)
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(6.dp))
         Text(
             when (action) {
@@ -423,7 +414,7 @@ private fun Progress(action: String) {
                 "update" -> L.common.updating
                 else -> L.common.working
             },
-            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = CodexAccent
+            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary
         )
     }
 }
@@ -439,11 +430,11 @@ private fun PluginCard(p: CxPlugin, op: String?, onToggle: ((Boolean) -> Unit)? 
             if (op != null) Progress(op)
             else if (p.installed && onToggle != null) Switch(
                 checked = p.enabled, onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(checkedTrackColor = CodexAccent),
+                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
                 // TalkBack: which one this turns on or off
                 modifier = Modifier.semantics { contentDescription = p.title }
             )
-            else if (p.installed) Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QuotaGreen)
+            else if (p.installed) Text(L.common.installed, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
         }
         if (p.description.isNotBlank()) Text(p.description, fontSize = 11.5.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))

@@ -13,6 +13,7 @@ package ai.antigem.i18n
  */
 object ProtectedTexts {
     val KEYS: Set<String> = setOf(
+        "settings.extensions.unsaved",
         "settings.extensions.removeSource",
         "settings.extensions.disconnect",
         "settings.extensions.replace",

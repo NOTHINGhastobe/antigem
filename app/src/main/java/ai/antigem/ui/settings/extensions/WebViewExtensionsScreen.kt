@@ -56,6 +56,7 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
     fun freeFolder(base: String) = generateSequence(2) { it + 1 }.map { "${base.take(60)}-$it" }.first { !folderTaken(it) }
     var details by remember { mutableStateOf<BrowserExtension?>(null) }
     var manifest by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var installingZip by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     // ID of the plugin being zipped for download, and the plugin waiting for remove confirmation
     var exporting by remember { mutableStateOf<String?>(null) }
@@ -74,7 +75,12 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
         }
     }
     fun install(uri: Uri, name: String, updateId: String?, copy: Boolean, previousVersion: String?) = runOperation {
-        val installed = manager.installArchive(uri, name, updateId, asNew = copy)
+        installingZip = true
+        val installed = try {
+            manager.installArchive(uri, name, updateId, asNew = copy)
+        } finally {
+            installingZip = false
+        }
         if (previousVersion != null) L.settings.targets.updated(installed.folderName, PluginVersions.label(previousVersion), PluginVersions.label(installed.version))
             else L.settings.webViewExtensions.installedFoldernameLabel(installed.folderName, PluginVersions.label(installed.version))
     }
@@ -123,7 +129,11 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
                 if (progress != null) PluginInstallProgress(progress)
                 else if (blocked) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(if (reading) L.settings.pluginDetails.readingThePlugin else L.common.working)
+                    Text(when {
+                        reading -> L.settings.pluginDetails.readingThePlugin
+                        installingZip -> L.settings.extensions.zipProgress
+                        else -> L.common.working
+                    })
                 }
             }
         }
@@ -153,61 +163,66 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
                 }
                 if (manager.extensions.isEmpty() && !blocked) Text(L.settings.webViewExtensions.noPluginsInstalledChooseAZip)
             }
+            if (error != null || manager.lastError != null || blocked || notice != null) Spacer(Modifier.height(SettingsGap))
             feedback()
         }
         items(manager.extensions, key = { "plugin:" + it.id }) { extension ->
             AgentCard {
-                    Row(Modifier.toggleRowSemantics(extension.isEnabled, { enabled -> runOperation { manager.setEnabled(extension.id, enabled); null } }, enabled = !blocked), verticalAlignment = Alignment.CenterVertically) {
-                        PluginIcon(extension.iconPath, 24.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(extension.folderName, style = MaterialTheme.typography.titleMedium)
-                            Text(L.settings.pluginDetails.pluginId(extension.id), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(L.settings.webViewExtensions.nameLabelToolcountMcpToolsValue(extension.name, PluginVersions.label(extension.version), extension.toolCount, (if (extension.skillCount > 0) L.settings.webViewExtensions.skillsCount(extension.skillCount) else "")), style = MaterialTheme.typography.bodySmall)
-                            extension.source?.let { Text(L.settings.webViewExtensions.fromRepoValue(it.repo, (if (it.ref.isNotBlank()) "@${it.ref}" else "")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            if (extension.needsApproval) Text(L.settings.webViewExtensions.notApprovedNewInThisFolder, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                Row(Modifier.toggleRowSemantics(extension.isEnabled, { enabled -> runOperation { manager.setEnabled(extension.id, enabled); null } }, enabled = !blocked), verticalAlignment = Alignment.CenterVertically) {
+                    PluginIcon(extension.iconPath, 24.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(extension.folderName, style = MaterialTheme.typography.titleMedium)
+                        Text(L.settings.pluginDetails.pluginId(extension.id), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(L.settings.webViewExtensions.nameLabelToolcountMcpToolsValue(extension.name, PluginVersions.label(extension.version), extension.toolCount, (if (extension.skillCount > 0) L.settings.webViewExtensions.skillsCount(extension.skillCount) else "")), style = MaterialTheme.typography.bodySmall)
+                        extension.source?.let { Text(L.settings.webViewExtensions.fromRepoValue(it.repo, (if (it.ref.isNotBlank()) "@${it.ref}" else "")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (extension.needsApproval) Text(L.settings.webViewExtensions.notApprovedNewInThisFolder, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Switch(checked = extension.isEnabled, enabled = !blocked, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
+                }
+                if (extension.description.isNotBlank()) Text(extension.description, style = MaterialTheme.typography.bodySmall)
+                val source = extension.source
+                val repo = source?.let { s -> PluginRepositories.repos.firstOrNull { it.slug.equals(s.repo, ignoreCase = true) && it.ref == s.ref } }
+                val offered = PluginRepositories.updateFor(extension)
+                offered?.let { Text(L.settings.webViewExtensions.updateAvailableLabelLabel2(PluginVersions.label(extension.version), PluginVersions.label(it.version)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+                FlowRow(Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { details = extension }) { Text(L.common.details) }
+                    if (exporting == extension.id) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+                    else IconButton(enabled = !blocked && exporting == null, onClick = {
+                        scope.launch {
+                            exporting = extension.id; error = null
+                            runCatching {
+                                val zip = manager.exportZip(extension.id)
+                                try { saveToDownloads(context, zip, "application/zip") } finally { zip.parentFile?.deleteRecursively() }
+                            }.onFailure { error = L.settings.webViewExtensions.couldNotZipFoldernameMessage(extension.folderName, it.message) }
+                            exporting = null
                         }
-                        Switch(checked = extension.isEnabled, enabled = !blocked, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
-                    }
-                    if (extension.description.isNotBlank()) Text(extension.description, style = MaterialTheme.typography.bodySmall)
-                    val source = extension.source
-                    val repo = source?.let { s -> PluginRepositories.repos.firstOrNull { it.slug.equals(s.repo, ignoreCase = true) && it.ref == s.ref } }
-                    val offered = PluginRepositories.updateFor(extension)
-                    offered?.let { Text(L.settings.webViewExtensions.updateAvailableLabelLabel2(PluginVersions.label(extension.version), PluginVersions.label(it.version)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
-                    FlowRow(Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { details = extension }) { Text(L.common.details) }
-                        if (exporting == extension.id) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
-                        else IconButton(enabled = !blocked && exporting == null, onClick = {
-                            scope.launch {
-                                exporting = extension.id; error = null
-                                runCatching {
-                                    val zip = manager.exportZip(extension.id)
-                                    try { saveToDownloads(context, zip, "application/zip") } finally { zip.parentFile?.deleteRecursively() }
-                                }.onFailure { error = L.settings.webViewExtensions.couldNotZipFoldernameMessage(extension.folderName, it.message) }
-                                exporting = null
-                            }
-                        }) { Icon(Icons.Outlined.Download, L.settings.webViewExtensions.downloadAsZip) }
-                        IconButton(enabled = !blocked, onClick = { removing = extension; deleteData = false }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error) }
+                    }) { Icon(Icons.Outlined.Download, L.settings.webViewExtensions.downloadAsZip) }
+                    IconButton(enabled = !blocked, onClick = { removing = extension; deleteData = false }) { Icon(Icons.Outlined.Delete, L.common.remove, tint = MaterialTheme.colorScheme.error) }
 
-                        // the details dialog (who made it, what this version asks for) comes first, then the update
-                        if (repo != null && offered != null) TextButton(enabled = !blocked, onClick = { repoUpdate = Triple(repo, offered, extension) }) { Text(L.common.update) }
-                        TextButton(enabled = !blocked, onClick = { pickZip(extension) }) { Text(L.settings.webViewExtensions.updateZip) }
-                        TextButton(enabled = !blocked && extension.isEnabled, onClick = { runOperation { manager.reload(extension.id); null } }) { Text(L.common.reload) }
-                    }
+                    // the details dialog (who made it, what this version asks for) comes first, then the update
+                    if (repo != null && offered != null) TextButton(enabled = !blocked, onClick = { repoUpdate = Triple(repo, offered, extension) }) { Text(L.common.update) }
+                    TextButton(enabled = !blocked, onClick = { pickZip(extension) }) { Text(L.settings.webViewExtensions.updateZip) }
+                    TextButton(enabled = !blocked && extension.isEnabled, onClick = { runOperation { manager.reload(extension.id); null } }) { Text(L.common.reload) }
+                }
             }
         }
     }
     if (!LocalSettingsPresented.current) return
     details?.let { InstalledPluginDetails(it) { details = null } }
+    val previousZip = if (zip == null) null else conflict ?: update
+    val previousAsks by produceState<Set<String>?>(null, previousZip) {
+        value = previousZip?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { installedAsks(it) } }
+    }
     conflict?.takeIf { zip != null }?.let { existing -> AlertDialog(
         onDismissRequest = { zip = null; conflict = null },
         title = { Text(L.settings.webViewExtensions.pluginAlreadyInstalled) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(L.settings.targets.zipConflict(existing.folderName, existing.name))
             VersionChange(existing.version, zipVersion)
-            manifest?.let { ZipReview(it, existing) }
+            manifest?.let { ZipReview(it, existing, previousAsks) }
         } },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { TextButton(enabled = previousAsks != null, onClick = {
             val uri = zip!!; zip = null; conflict = null
             install(uri, existing.folderName, existing.id, copy = false, previousVersion = existing.version)
         }) { Text(L.common.update) } },
@@ -236,7 +251,7 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
             })
             Text(L.settings.webViewExtensions.ifYouAddedItInMcp, style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(deleteData, { deleteData = it }, role = Role.Checkbox)) {
-                Checkbox(checked = deleteData, onCheckedChange = { deleteData = it }, modifier = Modifier.mergedIntoRow())
+                Checkbox(checked = deleteData, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
                 Text(L.settings.webViewExtensions.alsoDeleteItsStoredDataOtherwise, style = MaterialTheme.typography.bodySmall)
             }
         } },
@@ -254,7 +269,7 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
                 OutlinedTextField(value = folder, onValueChange = { folder = it }, enabled = update == null, label = { Text(L.settings.webViewExtensions.folderName) }, singleLine = true,
                     isError = taken, supportingText = if (taken) {{ Text(L.settings.webViewExtensions.aPluginAlreadyUsesThisFolder) }} else null)
                 update?.let { VersionChange(it.version, zipVersion) }
-                manifest?.let { ZipReview(it, update) }
+                manifest?.let { ZipReview(it, update, previousAsks) }
                 if (update == null) Text(L.settings.webViewExtensions.versionLabel(PluginVersions.label(zipVersion)), style = MaterialTheme.typography.bodySmall)
                 Text(when {
                     update != null -> L.settings.webViewExtensions.thePluginsIdAndStoredData
@@ -262,7 +277,7 @@ internal fun WebViewExtensionsScreen(section: SettingsSection, open: (SettingsSe
                     else -> L.settings.webViewExtensions.theZipMayContainManifestJson
                 })
             } },
-            confirmButton = { TextButton(enabled = folder.isNotBlank() && !taken, onClick = {
+            confirmButton = { TextButton(enabled = folder.isNotBlank() && !taken && (update == null || previousAsks != null), onClick = {
                 val uri = zip!!; val id = update?.id; val name = folder.trim(); val copy = asNew; val previous = update?.version; zip = null
                 install(uri, name, id, copy, previous)
             }) { Text(if (update == null) L.common.install else L.common.update) } },

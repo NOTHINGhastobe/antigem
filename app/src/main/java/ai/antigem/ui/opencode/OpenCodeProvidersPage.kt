@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -111,7 +109,7 @@ import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 
-/** Subscriptions people sign in with most, shown as quick tiles (id → tile title and hint, modifier = Modifier.semantics { contentDescription = models.first().baseName }). */
+/** Frequently used sign-in methods, in display order. */
 private val QUICK get() = listOf(
     Triple("openai", "ChatGPT / OpenAI", L.opencode.providers.chatgptPlusProOrAnApi),
     Triple("github-copilot", L.opencode.providers.githubCopilot, L.opencode.providers.yourCopilotSubscription),
@@ -276,21 +274,13 @@ fun OpenCodeProvidersPage(backend: OpenCodeChatBackend) {
     )) {
         Text(L.common.connect, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))
-        val tiles = QUICK.filter { byId.containsKey(it.first) }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            tiles.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { (id, title, hint) ->
-                        val integ = byId.getValue(id)
-                        ai.antigem.ui.settings.McpPresetTile(
-                            name = title, subtitle = hint, icon = Icons.AutoMirrored.Outlined.Login, accent = MaterialTheme.colorScheme.primary,
-                            added = integ.connected, addedLabel = L.opencode.providers.connectedTapToAddAnother,
-                            modifier = Modifier.weight(1f).fillMaxHeight()
-                        ) { signingIn = integ }
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
+        QUICK.filter { it.first in byId }.forEachIndexed { index, (id, title, hint) ->
+            val integ = byId.getValue(id)
+            if (index > 0) ai.antigem.ui.settings.components.SettingsRule(40.dp)
+            ai.antigem.ui.settings.McpPresetRow(
+                tag = Modifier, name = title, subtitle = hint, icon = Icons.AutoMirrored.Outlined.Login,
+                added = integ.connected, addedLabel = L.opencode.providers.connectedTapToAddAnother
+            ) { signingIn = integ }
         }
         Spacer(Modifier.height(10.dp))
         Button(

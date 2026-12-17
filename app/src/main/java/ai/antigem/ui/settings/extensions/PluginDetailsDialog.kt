@@ -53,7 +53,7 @@ private val ALL_SITES = setOf("<all_urls>", "*://*/*", "http://*/*", "https://*/
 private fun isHost(p: String) = p.contains("://") || p == "<all_urls>"
 
 /** What an installed plugin asks for now (permissions, hosts, content-script pages), to show what an update adds. */
-private fun installedAsks(extension: BrowserExtension): Set<String> {
+internal fun installedAsks(extension: BrowserExtension): Set<String> {
     val asks = extension.permissions.toMutableSet()
     if (extension.dirPath.isBlank() || ai.antigem.data.preferences.AuthPreferences.currentRemoteMode) return asks
     runCatching {
@@ -62,7 +62,7 @@ private fun installedAsks(extension: BrowserExtension): Set<String> {
         val scripts = manifest.optJSONArray("content_scripts")
         if (scripts != null) for (i in 0 until scripts.length()) {
             val m = scripts.optJSONObject(i)?.optJSONArray("matches") ?: continue
-            (0 until m.length()).forEach { asks += m.optString(it) }
+            (0 until m.length()).forEach { asks += "content:" + m.optString(it) }
         }
     }
     return asks
@@ -165,7 +165,8 @@ private fun PermissionsSection(d: RepoPluginDetails, installed: BrowserExtension
     val hosts = (d.hostPermissions + d.permissions.filter(::isHost)).distinct()
     Text(L.settings.pluginDetails.whatItCanDo, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
     if (installed != null && before != null) {
-        val added = (names + hosts + d.sites).filter { it !in before }.distinct()
+        val added = ((names + hosts).filter { it !in before } +
+            d.sites.filter { "content:$it" !in before }).distinct()
         Surface(color = if (added.isEmpty()) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
             Column(Modifier.fillMaxWidth().padding(10.dp)) {
                 if (added.isEmpty()) Text(L.settings.pluginDetails.nothingNewInThisUpdate, style = MaterialTheme.typography.bodySmall)
@@ -264,11 +265,8 @@ private fun JSONObject.pluginInfo(installed: BrowserExtension? = null): RepoPlug
 }
 
 @Composable
-internal fun ZipReview(manifest: JSONObject, previous: BrowserExtension?) {
+internal fun ZipReview(manifest: JSONObject, previous: BrowserExtension?, before: Set<String>?) {
     val incoming = remember(manifest) { manifest.pluginInfo() }
-    val before by produceState<Set<String>?>(null, previous) {
-        value = previous?.let { withContext(Dispatchers.IO) { installedAsks(it) } }
-    }
     Text(incoming.name, style = MaterialTheme.typography.titleMedium)
     if (incoming.id.isNotBlank()) Text(L.settings.pluginDetails.pluginId(incoming.id))
     if (incoming.author.isNotBlank()) InfoLine(Icons.Outlined.Person, L.settings.pluginDetails.madeBy, incoming.author)

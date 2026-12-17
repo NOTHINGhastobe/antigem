@@ -83,8 +83,7 @@ internal fun ChatSettingsContent(
         val groups = { nav.openPrerequisite(REA_GROUPS) }
         val adb = { nav.open(ADB_CONNECT) }
         val plugins = { nav.open(WEBVIEW_EXTENSIONS) }
-        CompositionLocalProvider(LocalToolStatuses provides agentStatuses, LocalToolSetup provides nav::openPrerequisite) {
-        SettingsDestination(route, access.remote, reaPresetVisit == visit.id) { destination, chroot ->
+        SettingsDestination(route, access.remote, reaPresetVisit == visit.id, agentStatuses, nav::openPrerequisite) { destination, chroot ->
             when (destination) {
                 TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
                     section.title, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
@@ -243,7 +242,6 @@ internal fun ChatSettingsContent(
                 TROUBLESHOOT -> TroubleshootScreen(bg, border, nav::open)
                 DONATE -> ai.antigem.ui.donate.DonatePage(cardBg = bg, cardBorder = border)
             }
-            }
         }
     }
 }
@@ -254,6 +252,8 @@ private fun SettingsDestination(
     route: SettingsRoute,
     remote: Boolean,
     openReaPreset: Boolean,
+    statuses: List<AgentStatusEntry>,
+    openSetup: (SettingsSection) -> Unit,
     render: @Composable (SettingsSection, Boolean?) -> Unit
 ) {
     val section = route.section
@@ -272,7 +272,11 @@ private fun SettingsDestination(
         chroot == true -> TERMUX_ONLY
         else -> section
     }
-    CompositionLocalProvider(LocalReaPreset provides openReaPreset) {
+    CompositionLocalProvider(
+        LocalReaPreset provides openReaPreset,
+        LocalToolStatuses provides statuses,
+        LocalToolSetup provides openSetup
+    ) {
         when (target) {
             SERVER_ADDRESSES, SERVER_SSH, SERVER_CONTROL, SERVER_FORWARDS, SERVER_SECURITY, SERVER_PATHS, UBUNTU_SESSION, UBUNTU_STORAGE, UBUNTU_NETWORK, UBUNTU_PACKAGES, UBUNTU_BACKUP, UBUNTU_MAINTENANCE, GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS, APP_RESET, CONNECT_PC, UBUNTU_CHROOT, GITHUB,
             TERMUX_ONLY, MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, AGENT_TOOLS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,

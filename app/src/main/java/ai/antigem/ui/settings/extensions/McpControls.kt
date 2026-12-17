@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.agents.AgentStatusEntry
 import ai.antigem.ui.settings.agents.AgentTarget
@@ -59,7 +60,8 @@ internal fun <T> McpPresets(
     row: @Composable (T) -> Unit
 ) {
     val target = ai.antigem.ui.settings.search.LocalSettingsSearchNav.current?.target?.row
-    var expanded by rememberSaveable { mutableStateOf(target == "common.quickPresets" || target == "settings.dialog.quickPresetsTemplates") }
+    var expanded by rememberSaveable { mutableStateOf(target != null && !target.startsWith("mcp:") && target !in setOf(
+        "settings.dialog.testRefresh", "settings.dialog.addServer", "settings.dialog.browseMcpCatalogMarketplace1Click")) }
     TextButton(onClick = { expanded = !expanded }, modifier = modifier.fillMaxWidth()) {
         Text(label, Modifier.weight(1f), fontSize = 16.sp)
         Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
@@ -96,11 +98,11 @@ internal fun <T> McpPresets(
 
 @Composable
 internal fun McpPresetRow(
-    name: String, subtitle: String, icon: ImageVector, added: Boolean,
+    tag: Modifier, name: String, subtitle: String, icon: ImageVector, added: Boolean,
     enabled: Boolean = true, addedLabel: String = L.settings.dialog.addedTapToEdit,
     onClick: () -> Unit
 ) {
-    Row(Modifier.fillMaxWidth().settingsFocusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    Row(tag.fillMaxWidth().settingsFocusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Icon(icon, null, Modifier.size(24.dp), tint = homeAccents()[0])
@@ -121,5 +123,40 @@ internal fun PluginChoices(selected: Int, pick: (Int) -> Unit, titles: List<Stri
             FilterChip(selected == index, { pick(index) }, label = { Text(title) }, modifier = tags[index],
                 leadingIcon = if (selected == index) {{ Icon(Icons.Outlined.Check, null) }} else null)
         }
+    }
+}
+
+
+/** Keep management buttons outside the switch semantics and below long server names. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ConfiguredServer(
+    name: String, local: Boolean, checked: Boolean, status: String, color: androidx.compose.ui.graphics.Color,
+    address: String?, error: String?, changing: Boolean, enabled: Boolean, toggle: (Boolean) -> Unit,
+    actions: @Composable () -> Unit
+) {
+    var details by rememberSaveable(name) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().toggleRowSemantics(checked, toggle, enabled = enabled)
+        .heightIn(min = 52.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(if (local) L.codex.mcp.localCommand else L.codex.mcp.remoteHttp,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(status, style = MaterialTheme.typography.bodyMedium, color = color)
+        }
+        if (changing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Switch(checked = checked, enabled = enabled, onCheckedChange = null)
+    }
+    FlowRow(Modifier.fillMaxWidth()) {
+        if (!address.isNullOrBlank() || !error.isNullOrBlank()) {
+            TextButton({ details = !details }) { Text(if (details) L.common.hide else L.common.details) }
+        }
+        actions()
+    }
+    if (details) {
+        if (!address.isNullOrBlank()) Text(address, style = MaterialTheme.typography.bodySmall,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        if (!error.isNullOrBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.height(8.dp))
     }
 }

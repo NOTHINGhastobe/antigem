@@ -11,7 +11,6 @@ import ai.antigem.ui.settings.search.searchTarget
 import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -19,16 +18,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import org.json.JSONObject
 
 private data class McpPreset(
+    val tag: Modifier,
     val name: String,
     val subtitle: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -180,28 +176,43 @@ internal fun AntigravityMcp(
             }
             // the Network Interceptor preset only while it is on (Settings → Network Interceptor)
             val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
+            ai.antigem.ui.settings.search.searchDependency(!netcapOn, "settings.dialog.quickPresetsTemplates", L.settings.dialog.quickPresetsTemplates) { it == "netcap.preset.title" }
             val presets = listOfNotNull(
                 // No spec: opens the picker for an installed plugin's own MCP
-                McpPreset(L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, null),
-                McpPreset(L.common.pluginDeveloper, L.settings.dialog.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode,
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.customPluginMcp),
+                    L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, null),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.pluginDeveloper),
+                    L.common.pluginDeveloper, L.settings.dialog.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode,
                     localSpec(bridge.DEVELOPER_MCP_NAME, "/extension_developer")),
-                McpPreset(L.common.miniAppDeveloper, L.settings.dialog.buildTestSignMiniApps, androidx.compose.material.icons.Icons.Outlined.Apps,
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.miniAppDeveloper),
+                    L.common.miniAppDeveloper, L.settings.dialog.buildTestSignMiniApps, androidx.compose.material.icons.Icons.Outlined.Apps,
                     localSpec(bridge.MINI_APP_DEVELOPER_MCP_NAME, "/mini_app_developer")),
-                McpPreset(L.common.browser, L.common.controlTheInAppBrowser, Icons.Outlined.Language, localSpec("browser_mcp", "/browser")),
-                McpPreset(L.common.terminal, L.settings.dialog.runCommandsInTheTerminal, Icons.Outlined.Terminal, localSpec("terminal_mcp", "/terminal")),
-                McpPreset(L.settings.dialog.android, L.settings.dialog.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid,
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.browser),
+                    L.common.browser, L.common.controlTheInAppBrowser, Icons.Outlined.Language, localSpec("browser_mcp", "/browser")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.terminal),
+                    L.common.terminal, L.settings.dialog.runCommandsInTheTerminal, Icons.Outlined.Terminal, localSpec("terminal_mcp", "/terminal")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.settings.dialog.android),
+                    L.settings.dialog.android, L.settings.dialog.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid,
                     localSpec(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
-                McpPreset(L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck,
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.netcap.preset.title),
+                    L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck,
                     localSpec(bridge.NETWORK_MCP_NAME, "/network")).takeIf { netcapOn },
-                McpPreset(L.common.notesToDos, L.settings.dialog.readEditYourNotes, Icons.Outlined.EditNote, localSpec(bridge.NOTES_MCP_NAME, "/notes")),
-                McpPreset(L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
-                McpPreset(L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, localSpec(bridge.THEME_MCP_NAME, "/theme")),
-                McpPreset(L.common.language, L.settings.dialog.translateTheAppAddLanguages, Icons.Outlined.Translate, localSpec(bridge.LANGUAGE_MCP_NAME, "/language")),
-                McpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, localSpec(bridge.PET_MCP_NAME, "/pet")),
-                McpPreset(L.common.stitch, L.settings.dialog.googleStitchUiDesignApiKey, Icons.Outlined.Palette,
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.notesToDos),
+                    L.common.notesToDos, L.settings.dialog.readEditYourNotes, Icons.Outlined.EditNote, localSpec(bridge.NOTES_MCP_NAME, "/notes")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.jarvis),
+                    L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.theme),
+                    L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, localSpec(bridge.THEME_MCP_NAME, "/theme")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.language),
+                    L.common.language, L.settings.dialog.translateTheAppAddLanguages, Icons.Outlined.Translate, localSpec(bridge.LANGUAGE_MCP_NAME, "/language")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.pets.packs.mcpTitle),
+                    L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, localSpec(bridge.PET_MCP_NAME, "/pet")),
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.common.stitch),
+                    L.common.stitch, L.settings.dialog.googleStitchUiDesignApiKey, Icons.Outlined.Palette,
                     ai.antigem.domain.model.McpServerSpec(serverName = "stitch", serverUrl = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to ""))),
                 // REA runs in the terminal's proot-distro Ubuntu; the tile picks its tool groups
-                McpPreset(L.settings.extensions.rea, L.settings.dialog.reverseEngineeringApkNative, Icons.Outlined.BugReport, null,
+                McpPreset(Modifier.searchableSetting(SettingsSection.MCP, L.settings.extensions.rea),
+                    L.settings.extensions.rea, L.settings.dialog.reverseEngineeringApkNative, Icons.Outlined.BugReport, null,
                     onClick = { showReaDialog = true },
                     added = mcpServers.any { it.spec?.serverUrl.isNullOrBlank() && ai.antigem.data.rea.ReaManager.isReaCommand(it.spec?.command) })
             ).filterNotNull()
@@ -209,7 +220,7 @@ internal fun AntigravityMcp(
                 Modifier.searchableSetting(SettingsSection.MCP, L.settings.dialog.quickPresetsTemplates,
                     keywords = "browser terminal notes stitch built-in")) { p ->
                 val found = p.spec?.let { existing(it) }
-                McpPresetRow(p.name, p.subtitle, p.icon, added = found != null || p.added) {
+                McpPresetRow(p.tag, p.name, p.subtitle, p.icon, added = found != null || p.added) {
                     when {
                         p.onClick != null -> p.onClick.invoke()
                         p.spec == null -> chooseWebViewExtension = true

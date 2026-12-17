@@ -6,6 +6,11 @@
   "native_name": "English",
   "rtl": false,
   "strings": {
+    "settings.extensions.skillsServer": "Restart the app or update the server to manage skills. This server is older than the app.",
+    "settings.extensions.switches": "Couldn’t read which plugins are enabled.",
+    "settings.extensions.zipRead": "Couldn’t read the ZIP file.",
+    "settings.extensions.transport": "IDE bridge · HTTP {code}",
+    "settings.extensions.unsaved": "Discard unsaved changes?",
     "settings.extensions.agentTools": "Agent tools",
     "settings.extensions.agentHint": "MCP servers, skills and plugins for each enabled agent",
     "settings.extensions.authors": "For plugin authors",
@@ -8382,7 +8387,7 @@
       "other": "{name} · {count} tools"
     },
     "settings.webViewExtensions.fromRepoValue": "From {repo}{value}",
-    "settings.webViewExtensions.addAnEnabledPluginToYour": "Add an enabled plugin to your model in MCP settings → Custom AntiGem Plugin MCP; its skills come with it as get_skills / get_skill tools. In chat, type /plu: to point the model at a plugin or one of its skills. Updating or reloading restarts that plugin's worker; its MCP connection and stored data are kept.",
+    "settings.webViewExtensions.addAnEnabledPluginToYour": "Installing a plugin does not add it to an agent. Choose it in that agent’s MCP settings to share its tools and skills.",
     "settings.x11Desktop.installTheLinuxEnvironmentFirst": "Install the Linux environment first",
     "settings.x11Desktop.theDesktopRunsInAntigemsTerminal": "Set up the phone environment in Where agents run, then return here.",
     "settings.x11Desktop.termuxX11App": "Termux:X11 app",

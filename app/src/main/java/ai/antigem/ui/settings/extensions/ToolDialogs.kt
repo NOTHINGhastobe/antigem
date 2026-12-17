@@ -18,7 +18,7 @@ internal fun toolDismiss(dirty: Boolean, saving: Boolean = false, close: () -> U
     var prompt by remember { mutableStateOf(false) }
     if (prompt && !saving) AlertDialog(
         onDismissRequest = { prompt = false },
-        title = { Text(L.settings.agents.unsaved) },
+        title = { Text(L.settings.extensions.unsaved) },
         text = { Text(L.settings.agents.discard) },
         confirmButton = { TextButton({ prompt = false }) { Text(L.settings.serversSettings.keepEditing) } },
         dismissButton = { TextButton({ prompt = false; close() }) { Text(L.settings.serversSettings.discardChanges) } }

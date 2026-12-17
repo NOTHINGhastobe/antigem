@@ -132,6 +132,18 @@ object PluginRepositories {
         repos.add(repo); persist()
     }
 
+    fun replace(previous: PluginRepo, replacement: PluginRepo) {
+        val index = repos.indexOf(previous)
+        require(index >= 0) { L.settings.shell.unavailable }
+        require(repos.none { it != previous && it.label.equals(replacement.label, ignoreCase = true) }) {
+            L.settings.extensions.duplicate(replacement.label)
+        }
+        repos[index] = replacement
+        listings.remove(previous.label)
+        errors.remove(previous.label)
+        persist()
+    }
+
     fun remove(repo: PluginRepo) {
         repos.remove(repo); listings.remove(repo.label); errors.remove(repo.label); persist()
     }

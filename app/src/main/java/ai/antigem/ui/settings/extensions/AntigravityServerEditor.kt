@@ -2,21 +2,15 @@ package ai.antigem.ui.settings
 
 import ai.antigem.data.remote.McpDeviceId
 import ai.antigem.i18n.L
-import ai.antigem.ui.settings.components.*
-import ai.antigem.ui.settings.search.searchTarget
-import ai.antigem.ui.settings.search.searchableSetting
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +41,10 @@ internal fun AddEditMcpServerDialog(
     }
     var name by remember { mutableStateOf(initialSpec?.serverName ?: "") }
     var command by remember { mutableStateOf(initialSpec?.command ?: "") }
-    var argsText by remember { mutableStateOf(initialSpec?.args?.joinToString(" ") ?: "") }
+    fun displayArgs(args: List<String>) = args.joinToString(" ") {
+        if (it.any(Char::isWhitespace)) "\"$it\"" else it
+    }
+    var argsText by remember { mutableStateOf(displayArgs(initialSpec?.args.orEmpty())) }
     var cwdText by remember { mutableStateOf(initialSpec?.cwd ?: "") }
     var serverUrl by remember { mutableStateOf(initialSpec?.serverUrl ?: "") }
     var headersText by remember {
@@ -120,6 +117,7 @@ internal fun AddEditMcpServerDialog(
             val sUrl = obj.optString("serverUrl", "")
             if (sUrl.isNotBlank()) {
                 serverUrl = sUrl
+                headersText = ""
                 val hObj = obj.optJSONObject("headers")
                 if (hObj != null) {
                     val lines = mutableListOf<String>()
@@ -132,17 +130,19 @@ internal fun AddEditMcpServerDialog(
                 }
             } else {
                 val cmd = obj.optString("command", "")
-                if (cmd.isNotBlank()) command = cmd
+                command = cmd
+                argsText = ""
+                envText = ""
                 val argsArr = obj.optJSONArray("args")
                 if (argsArr != null) {
                     val list = mutableListOf<String>()
                     for (i in 0 until argsArr.length()) {
                         list.add(argsArr.optString(i))
                     }
-                    argsText = list.joinToString(" ")
+                    argsText = displayArgs(list)
                 }
                 val cwd = obj.optString("cwd", "")
-                if (cwd.isNotBlank()) cwdText = cwd
+                cwdText = cwd
                 val envObj = obj.optJSONObject("env")
                 if (envObj != null) {
                     val lines = mutableListOf<String>()
@@ -200,6 +200,7 @@ internal fun AddEditMcpServerDialog(
     val fields = listOf(name, command, argsText, cwdText, serverUrl, headersText, envText)
     val original = remember { fields }
     val liveFields by rememberUpdatedState(fields)
+    var lastStructured by remember { mutableStateOf(original) }
     var initialRaw by remember { mutableStateOf(rawJsonText) }
     val dismiss = toolDismiss(fields != original || rawJsonText != initialRaw, close = onDismiss)
     LaunchedEffect(initialSpec) {
@@ -255,8 +256,9 @@ internal fun AddEditMcpServerDialog(
                                 .clickable {
                                     if (mode != m) {
                                         if (m == McpEditMode.RAW) {
-                                            if (fields != original || initialSpec == null && rawJsonText == initialRaw) {
+                                            if (fields != lastStructured || initialSpec == null && rawJsonText == initialRaw) {
                                                 rawJsonText = buildJsonFromFields()
+                                                lastStructured = fields
                                             }
                                         } else if (mode == McpEditMode.RAW) {
                                             try {
@@ -266,6 +268,7 @@ internal fun AddEditMcpServerDialog(
                                                 return@clickable
                                             }
                                             parseFieldsFromJson(rawJsonText)
+                                            lastStructured = listOf(name, command, argsText, cwdText, serverUrl, headersText, envText)
                                         }
                                         mode = m
                                         validationError = null

@@ -48,10 +48,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ai.antigem.domain.model.AgentKind
-import ai.antigem.ui.components.AgyAccent
-import ai.antigem.ui.components.ClaudeAccent
-import ai.antigem.ui.components.CodexAccent
-import ai.antigem.ui.components.OpenCodeAccent
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.LocalTalkBackOn
 import ai.antigem.ui.components.a11yMinTouchTarget
@@ -248,7 +244,7 @@ fun SetupWithAiDialog(source: String, agent: AgentKind, reason: String?, initial
                         onClick = { if (copyText(context, prompt)) copied = true },
                         colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) {
-                        Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = Color.White)
+                        Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(6.dp))
                         Text(if (copied) L.common.copied else L.settings.setupWithAi.copyPrompt)
                     }

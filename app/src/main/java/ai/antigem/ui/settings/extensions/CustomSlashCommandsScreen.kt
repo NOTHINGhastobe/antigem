@@ -97,6 +97,7 @@ private fun CustomSlashCommandDialog(initial: CustomSlashCommand?, onDismiss: ()
     var pluginId by rememberSaveable(initial?.name) { mutableStateOf(initial?.pluginId.orEmpty()) }
     var skill by rememberSaveable(initial?.name) { mutableStateOf(initial?.skill.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { BrowserExtensionManager.instance.loadExtensions() }
     val plugins = BrowserExtensionManager.instance.extensions.filter { it.isEnabled || it.id == pluginId }
     val plugin = plugins.firstOrNull { it.id == pluginId }
     val skills = plugin?.skills.orEmpty()
@@ -121,10 +122,11 @@ private fun CustomSlashCommandDialog(initial: CustomSlashCommand?, onDismiss: ()
                 Text(L.settings.customSlashCommands.useArgumentsInTheExpansionTo, style = MaterialTheme.typography.bodySmall)
                 SettingsGroupLabel(L.settings.alpha.preview)
                 val args = L.settings.alpha.exampleFile
-                val token = "\$ARGUMENTS"
+                val template = expansion.trim()
                 Text("/" + name + " " + args, fontFamily = FontFamily.Monospace)
-                if (expansion.isNotBlank()) Text(if (token in expansion) expansion.replace(token, args)
-                    else expansion + " " + args, style = MaterialTheme.typography.bodyMedium)
+                if (template.isNotBlank() || pluginId.isNotBlank()) Text(
+                    ai.antigem.data.remote.PromptExpansion.commandPreview(template, args),
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 6, overflow = TextOverflow.Ellipsis)
                 if (plugin != null) Text(listOf(plugin.name, skill).filter { it.isNotBlank() }.joinToString(" · "))
                 SettingsRule(0.dp)
                 SearchableSetting(SettingsSection.SLASH_COMMANDS, L.settings.customSlashCommands.plugin) {
