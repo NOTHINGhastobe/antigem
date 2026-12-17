@@ -1398,6 +1398,12 @@ The phone screenshot showed a dark vertical seam between Tasks and Activity and 
 
 Source change only. Compilation and phone review remain pending. Switch tabs by tap and swipe on the hub and team page, then scroll beneath the header. Check that the first card stays aligned throughout and the composer still samples the conversation.
 
+### 2026-12-17 · 8.2 · Settings home without group headings
+
+At the user's request, `SettingsHome.kt` omits the four headings above the navigation cards. The groups follow the order in AntiGem's existing home layout and use the shared 12 dp gap, including below Theme. This adapts the separate heading and card pattern in Mangi-11’s [Eta SettingsScreen.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L418-L459) (GPLv3). Search and nested pages are unchanged.
+
+Source edit only. Compilation and phone review are pending. Check the spacing below Theme and between groups on Settings home.
+
 ### Entry template
 
 - **Date and phase** — …

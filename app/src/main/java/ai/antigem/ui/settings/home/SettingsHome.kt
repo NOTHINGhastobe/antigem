@@ -6,11 +6,14 @@ import ai.antigem.theme.isAppInDarkTheme
 import ai.antigem.ui.settings.SettingsRowItem
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.SettingsSection.*
-import ai.antigem.ui.settings.components.SettingsGroupLabel
+import ai.antigem.ui.settings.components.SettingsGap
 import ai.antigem.ui.settings.components.SettingsList
 import ai.antigem.ui.settings.navigation.SettingsAvailability
 import ai.antigem.ui.settings.navigationGroup
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -46,14 +49,13 @@ internal fun SettingsHome(access: SettingsAvailability, open: (SettingsSection) 
         if (access.allows(DEVELOPER)) add(row(DEVELOPER, icons.Developer, violet))
     }
     SettingsList {
-        item("nav:personal:THEMES", "theme") { ThemeCard(orange) { open(THEMES) } }
-        item("personal", "heading") { SettingsGroupLabel(L.settings.home.personalize) }
+        item("nav:personal:THEMES", "theme") {
+            ThemeCard(orange) { open(THEMES) }
+            Spacer(Modifier.height(SettingsGap))
+        }
         navigationGroup("personal", personal, card)
-        item("ai", "heading") { SettingsGroupLabel(L.browser.screen.ai) }
         navigationGroup("ai", ai, card)
-        item("workspace", "heading") { SettingsGroupLabel(L.common.workspace) }
         navigationGroup("workspace", workspace, card)
-        item("app", "heading") { SettingsGroupLabel(L.components.interactiveUiView.app) }
         navigationGroup("app", app, card)
     }
 }
