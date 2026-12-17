@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 internal fun ChatSettingsContent(
     vm: ChatViewModel,
     floating: Boolean,
+    serverDrafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft>,
     terminalDrafts: MutableMap<Long, ai.antigem.ui.settings.terminal.SshDraft>,
     windowVisible: Boolean,
     launch: SettingsLaunch?,
@@ -75,8 +76,9 @@ internal fun ChatSettingsContent(
     SettingsScreen(launch, access, {
         val servers = vm.mcpServers.homeValue()
         remember(servers) { servers.map { it.name } }
-    }, windowVisible, onDismiss) { visit, nav ->
+    }, windowVisible, onDismiss, serverDrafts) { visit, nav ->
         val route = visit.route
+        SideEffect { serverDrafts.keys.removeAll { !nav.contains(it) } }
         SideEffect { terminalDrafts.keys.removeAll { !nav.contains(it) } }
         val bg = ai.antigem.ui.settings.components.settingsCardColor()
         val border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
@@ -88,13 +90,14 @@ internal fun ChatSettingsContent(
         SettingsDestination(route, access.remote, reaPresetVisit == visit.id) { destination, chroot ->
             when (destination) {
                 TERMUX_ONLY -> ai.antigem.ui.settings.chroot.TermuxOnlyNotice(
-                    section.title, bg, border, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
+                    section.title, note = if (section == BACKUPS) L.settings.dialog.theUbuntuChrootHasItsOwn else null
                 ) { nav.open(SERVERS) }
                 MAIN -> SettingsHome(access, nav::open)
                 AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP,
                 CHAT_NAVIGATION, HOME_SCREEN, FLOATING_PILLS ->
                     ai.antigem.ui.settings.home.SettingsDirectory(section, access, nav::open) {
-                        ai.antigem.ui.settings.chat.LayoutKey(section, vm.chatHeaderItems.homeValue(), floating,
+                        if (section == CONNECTIONS) ai.antigem.ui.settings.connections.RuntimeSummary(vm.isBridgeOnline.homeValue(), vm.isServerOnline.homeValue())
+                        else ai.antigem.ui.settings.chat.LayoutKey(section, vm.chatHeaderItems.homeValue(), floating,
                             vm.isDevModeEnabled.homeValue(), vm.floatingSwitcherHandleIcon.homeValue(),
                             vm.floatingSwitcherItems.homeValue(), vm.floatingSwitcherOrientation.homeValue())
                     }
@@ -143,15 +146,18 @@ internal fun ChatSettingsContent(
                     onSetFloatingSwitcherAutoCollapseSec = vm::setFloatingSwitcherAutoCollapseSec,
                     onResetFloatingSwitcherPosition = vm::resetFloatingSwitcherPosition
                 )
-                SERVERS -> LegacyServersPage(vm, nav, visit.id, bg, border, onInstallLocalTools)
-                UBUNTU_CHROOT -> ai.antigem.ui.settings.chroot.ChrootManageScreen(
+                APP_RESET -> ai.antigem.ui.settings.connections.ResetPage()
+                SERVERS, SERVER_ADDRESSES, SERVER_SSH, SERVER_CONTROL, SERVER_FORWARDS, SERVER_SECURITY, SERVER_PATHS ->
+                    ai.antigem.ui.settings.connections.ServerPage(vm, nav, visit, onInstallLocalTools)
+                UBUNTU_CHROOT, UBUNTU_SESSION, UBUNTU_STORAGE, UBUNTU_NETWORK, UBUNTU_PACKAGES, UBUNTU_BACKUP, UBUNTU_MAINTENANCE -> ai.antigem.ui.settings.chroot.ChrootManageScreen(
+                    section = section,
+                    open = { page, path -> nav.open(SettingsRoute.Ubuntu(path, page)) },
+                    link = nav::open,
                     path = (route as SettingsRoute.Ubuntu).path,
-                    cardBg = bg,
-                    cardBorder = border,
                     onOpenTerminal = onOpenTerminal,
-                    onDeleted = { nav.open(SERVERS) }
+                    onDeleted = { if (nav.visit.id == visit.id) nav.open(SERVERS) }
                 )
-                CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(cardBg = bg, cardBorder = border)
+                CONNECT_PC -> ai.antigem.ui.pc.ConnectPcScreen(onTerminal = onOpenTerminal)
                 WEBVIEW_EXTENSIONS -> WebViewExtensionsScreen(onChanged = { vm.refreshMcpServers() })
                 SLASH_COMMANDS -> CustomSlashCommandsScreen()
                 LOCAL -> ai.antigem.ui.local.LocalAgentSettingsScreen()
@@ -223,7 +229,8 @@ internal fun ChatSettingsContent(
                 CODEX_PAGE -> ai.antigem.ui.codex.CodexSettingsScreen(vm.codexBackend, (route as SettingsRoute.Codex).page, rea, groups)
                 DSH_PAGE -> ai.antigem.ui.dsh.DshSettingsScreen(vm.dshBackend, (route as SettingsRoute.Dsh).page, rea, groups)
                 UTILITIES -> Unit // Empty compatibility ID, excluded by SettingsAvailability.
-                GITHUB -> GitHubScreen(bg, border) { project ->
+                GITHUB, GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS -> GitHubScreen(section, nav::open) { project ->
+                    if (nav.visit.id != visit.id || nav.searchOpen) return@GitHubScreen
                     IdeDaemonManager.setActiveProject(project)
                     vm.onProjectChanged(project.path)
                     nav.done()
@@ -292,7 +299,8 @@ private fun SettingsDestination(
     }
     CompositionLocalProvider(LocalReaPreset provides openReaPreset) {
         when (target) {
-            MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
+            SERVER_ADDRESSES, SERVER_SSH, SERVER_CONTROL, SERVER_FORWARDS, SERVER_SECURITY, SERVER_PATHS, UBUNTU_SESSION, UBUNTU_STORAGE, UBUNTU_NETWORK, UBUNTU_PACKAGES, UBUNTU_BACKUP, UBUNTU_MAINTENANCE, GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS, APP_RESET, CONNECT_PC, UBUNTU_CHROOT, GITHUB,
+            TERMUX_ONLY, MAIN, AGENTS, CONNECTIONS, DEVICE_TOOLS, EXTENSIONS, DATA_RECOVERY, ABOUT_HELP, NOTIFICATIONS,
             MESSAGE_DETAILS, AGENT_STEPS, CHAT_LINKS, AGENT_PICKER, CHAT_HEADER, CHAT_SIDEBAR, CHAT_JUMP,
             PILL_HANDLE, PILL_PAGES, PILL_OVERVIEW, PILL_POSITION,
             LANGUAGE_STORE, LANGUAGE_CREATE,

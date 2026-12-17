@@ -35,7 +35,7 @@ internal fun Bundle.restoreRoute(): SettingsRoute? {
         SettingsSection.LANGUAGE_TEXTS -> argument?.let { SettingsRoute.LanguageTexts(it) }
         SettingsSection.REA_GROUPS -> argument?.let { SettingsRoute.ReaGroup(it) } ?: SettingsRoute.of(section)
         SettingsSection.PET_EDIT -> argument?.let { SettingsRoute.Pet(it) }
-        SettingsSection.UBUNTU_CHROOT -> SettingsRoute.Ubuntu(argument)
+        SettingsSection.UBUNTU_CHROOT, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE -> SettingsRoute.Ubuntu(argument, section)
         else -> SettingsRoute.fromSearch(section, argument)
     }
 }

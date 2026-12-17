@@ -47,7 +47,7 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
 
     private val items = entries.map { Item(it) }
     // Retain row IDs for older recents while showing a single result for a page and its matching title.
-    private val sharedTitles = setOf(SettingsSection.STEM_BUNDLE, SettingsSection.AGENT_PICKER, SettingsSection.PILL_OVERVIEW, SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
+    private val sharedTitles = setOf(SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE, SettingsSection.GITHUB_ACCOUNT, SettingsSection.GITHUB_IDENTITY, SettingsSection.GITHUB_REPOS, SettingsSection.STEM_BUNDLE, SettingsSection.AGENT_PICKER, SettingsSection.PILL_OVERVIEW, SettingsSection.LANGUAGE_STORE, SettingsSection.HOME_WIDGETS,
         SettingsSection.HOME_LOOK, SettingsSection.HOME_MENU)
     private val pageTitles = entries.filter { it.kind == SettingsIndexEntry.Kind.PAGE && it.page == null }
         .associate { it.section to it.title }
@@ -68,6 +68,9 @@ internal class SettingsSearchIndex(entries: List<SettingsIndexEntry>) {
         }
         // Recently opened rows from before the home split.
         val owners = when (id.substringBefore('/')) {
+            "SERVERS" -> listOf("SERVER_ADDRESSES", "SERVER_SSH", "SERVER_CONTROL", "SERVER_FORWARDS", "SERVER_SECURITY", "SERVER_PATHS", "APP_RESET")
+            "UBUNTU_CHROOT" -> listOf("UBUNTU_SESSION", "UBUNTU_STORAGE", "UBUNTU_NETWORK", "UBUNTU_PACKAGES", "UBUNTU_BACKUP", "UBUNTU_MAINTENANCE")
+            "GITHUB" -> listOf("GITHUB_ACCOUNT", "GITHUB_IDENTITY", "GITHUB_REPOS")
             "CHAT_HEADER" -> listOf("AGENT_PICKER")
             "CHAT_NAVIGATION" -> listOf("MESSAGE_DETAILS", "AGENT_STEPS", "CHAT_LINKS", "CHAT_HEADER", "AGENT_PICKER", "CHAT_SIDEBAR", "CHAT_JUMP")
             "FLOATING_PILLS" -> listOf("PILL_HANDLE", "PILL_PAGES", "PILL_OVERVIEW", "PILL_POSITION")

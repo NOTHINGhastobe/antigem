@@ -32,6 +32,7 @@ internal fun SettingsScreen(
     mcpNames: @Composable () -> List<String>,
     windowVisible: Boolean,
     onDismiss: () -> Unit,
+    serverDrafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft>? = null,
     content: @Composable (ai.antigem.ui.settings.navigation.SettingsVisit, SettingsNavigation) -> Unit,
 ) {
     val context = LocalContext.current
@@ -53,6 +54,7 @@ internal fun SettingsScreen(
         save = { it.save() },
         restore = { saved -> createNavigation().apply { restore(saved, launch) } }
     )) { createNavigation() }
+    if (serverDrafts != null) nav.drafts = serverDrafts
     val pageStates = rememberSaveableStateHolder()
     // A cross-link may pop several visits, including pages already out of composition.
     val retainedIds = remember { mutableSetOf<Long>() }
@@ -65,7 +67,7 @@ internal fun SettingsScreen(
         }
         retainedIds.add(nav.visit.id)
     }
-    LaunchedEffect(launch, presented, waitingForInstallState, nav.confirmingLeave) {
+    LaunchedEffect(launch, presented, waitingForInstallState, nav.confirmingLeave, nav.saving) {
         if (presented && launch != null && !waitingForInstallState && !nav.confirmingLeave) nav.receive(launch)
     }
     val current = nav.current

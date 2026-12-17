@@ -2070,15 +2070,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveServerUrls(hubUrl: String, bridgeUrl: String) {
-        viewModelScope.launch {
-            if (hubUrl.isNotBlank()) {
-                authPrefs.saveAgyHubUrl(hubUrl.trim())
-                agyHubClient.clearCsrfToken()
-            }
-            if (bridgeUrl.isNotBlank()) {
-                authPrefs.saveAgyBridgeHttpUrl(bridgeUrl.trim())
-            }
+        viewModelScope.launch { persistServerUrls(hubUrl, bridgeUrl) }
+    }
+
+    internal suspend fun persistServerUrls(hubUrl: String, bridgeUrl: String) {
+        if (hubUrl.isNotBlank()) {
+            authPrefs.saveAgyHubUrl(hubUrl.trim())
+            agyHubClient.clearCsrfToken()
         }
+        if (bridgeUrl.isNotBlank()) authPrefs.saveAgyBridgeHttpUrl(bridgeUrl.trim())
     }
 
     fun saveTerminalPreferences(fontSize: Int, cursorStyle: String, bufferSize: Int, theme: String) {

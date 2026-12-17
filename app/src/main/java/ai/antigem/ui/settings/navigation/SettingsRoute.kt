@@ -19,7 +19,7 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
     data class LanguageTexts(val id: String) : SettingsRoute(SettingsSection.LANGUAGE_TEXTS)
     data class Pet(val id: String) : SettingsRoute(SettingsSection.PET_EDIT)
     data class ReaGroup(val id: String) : SettingsRoute(SettingsSection.REA_GROUPS)
-    data class Ubuntu(val path: String?) : SettingsRoute(SettingsSection.UBUNTU_CHROOT)
+    data class Ubuntu(val path: String?, val destination: SettingsSection = SettingsSection.UBUNTU_CHROOT) : SettingsRoute(destination)
 
     val title: String get() = when (this) {
         is Claude -> L.settings.dialog.claudeCodeTitle(page.title)
@@ -53,7 +53,7 @@ internal sealed class SettingsRoute(val section: SettingsSection) {
             SettingsSection.DSH_PAGE -> Dsh(DshSettingsPage.SERVER)
             SettingsSection.PET_EDIT -> Pet(PetKind.GEMMY.id)
             SettingsSection.LANGUAGE_TEXTS -> LanguageTexts(LanguageManager.currentId)
-            SettingsSection.UBUNTU_CHROOT -> Ubuntu(null)
+            SettingsSection.UBUNTU_CHROOT, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE -> Ubuntu(ai.antigem.data.local.chroot.ChrootManager.activePath.value, section)
             else -> Simple(section)
         }
 

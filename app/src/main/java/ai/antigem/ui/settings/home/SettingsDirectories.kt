@@ -12,6 +12,7 @@ import ai.antigem.ui.settings.navigation.SettingsRoute
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Direct links only. Features retain their editors, stores, guards and action handlers. */
@@ -97,6 +98,8 @@ internal fun SettingsDirectory(
         CONNECTIONS -> listOf(null to listOf(
             link(SERVERS, Icons.Outlined.Dns), link(CONNECT_PC, Icons.Outlined.Computer),
             link(GITHUB, Icons.Outlined.AccountTree)
+        ), null to listOf(link(ADB_CONNECT, Icons.Outlined.PhonelinkSetup),
+            SettingsRowItem(Icons.Outlined.Terminal, accents[2], L.settings.connections.terminal) { open(SettingsRoute.of(TERMINAL)) }
         ))
         DEVICE_TOOLS -> listOf(
             L.settings.setup.usePhone to listOf(link(ADB_CONNECT, Icons.Outlined.PhonelinkSetup),
@@ -115,6 +118,8 @@ internal fun SettingsDirectory(
             null to buildList {
                 add(link(FILE_PICKER, Icons.Outlined.FolderShared))
                 if (access.allows(BACKUPS)) add(link(BACKUPS, Icons.Outlined.Backup))
+                if (access.allows(UBUNTU_BACKUP)) add(link(UBUNTU_BACKUP, Icons.Outlined.Storage))
+                if (!access.pcActive && !access.remote) add(link(APP_RESET, Icons.Outlined.DeleteOutline))
                 add(link(PROJECT_CHECKPOINTS, Icons.Outlined.History))
             },
             null to listOf(link(DATA_PROTECTION, Icons.Outlined.Security))
@@ -130,6 +135,7 @@ internal fun SettingsDirectory(
         else -> emptyList()
     }
     SettingsList {
+        if (section == CONNECTIONS) item("runtime") { preview(); androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(ai.antigem.ui.settings.components.SettingsGap)) }
         groups.forEachIndexed { index, (heading, rows) ->
             if (heading != null && rows.isNotEmpty()) item("label:$index", "heading") { SettingsGroupLabel(heading) }
             navigationGroup(section.name + index, rows, color)

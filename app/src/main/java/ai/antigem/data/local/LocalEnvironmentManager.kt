@@ -754,7 +754,12 @@ object LocalEnvironmentManager {
         return "${df.format(bytes / Math.pow(1024.0, digitGroups.toDouble()))} ${units[digitGroups]}"
     }
 
+    // A background job may outlive the dialog. Keep the source in process only for an explicit retry.
+    @Volatile internal var retrySource: BootstrapSource? = null
+        private set
+
     fun resetState() {
+        retrySource = null
         _installerState.value = LocalInstallerState.Idle
     }
 
@@ -866,6 +871,7 @@ object LocalEnvironmentManager {
         requestedSource: BootstrapSource = BootstrapSource.Auto
     ): Boolean = withContext(Dispatchers.IO) {
         val source = requestedSource
+        retrySource = source
         val appContext = context.applicationContext
         val prefixDir = getPrefixDir(appContext)
         val binDir = getBinDir(appContext)
@@ -1768,6 +1774,7 @@ object LocalEnvironmentManager {
             authPreferences.setLocalToolsEnabled(true)
             authPreferences.setTerminalToolEnabled(true)
 
+            retrySource = null
             _installerState.value = LocalInstallerState.Success(
                 message = L.local.environmentManager.termuxLinuxEnvironmentVerifiedAnd,
                 prefixPath = prefixDir.absolutePath,

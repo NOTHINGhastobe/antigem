@@ -9,7 +9,9 @@ import ai.antigem.ui.settings.chain
 import android.os.Bundle
 import androidx.compose.runtime.*
 
-internal data class SettingsVisit(val id: Long, val route: SettingsRoute)
+internal data class SettingsVisit(val id: Long, val route: SettingsRoute, val editor: Long = id)
+internal val SettingsSection.serverEditor get() = this == SettingsSection.SERVERS ||
+    (parent == SettingsSection.SERVERS && this != SettingsSection.UBUNTU_CHROOT)
 
 /** The first page is the entry boundary, even when opened directly at an agent subpage.
  * A result marks one edge in this history. Links below it may cross section hierarchies. */
@@ -32,15 +34,28 @@ internal class SettingsNavigation(
     private var delivered: SettingsLaunch? = null
     private var pendingLeave by mutableStateOf<(() -> Unit)?>(null)
     val confirmingLeave get() = pendingLeave != null
-    var serversUnsaved by mutableStateOf(false)
+    var drafts: MutableMap<Long, ai.antigem.ui.settings.connections.ServerDraft> = mutableStateMapOf()
+    val serversUnsaved get() = current.section.serverEditor && drafts[visit.editor]?.dirty == true
+    val saving get() = current.section.serverEditor && drafts[visit.editor]?.saving == true
+    fun serverPage(section: SettingsSection) {
+        if (!current.section.serverEditor || !section.serverEditor || !allowed(section) ||
+            saving || confirmingLeave || searchOpen || current.section == section) return
+        search.clear()
+        val owner = visit.editor
+        val previous = pages.indexOfLast { it.editor == owner && it.route.section == section }
+        if (previous >= 0) while (pages.lastIndex > previous) pages.removeAt(pages.lastIndex)
+        else pages.add(SettingsVisit(next++, SettingsRoute.of(section), owner))
+    }
+
+    fun guardedAction(action: () -> Unit) = leave(action)
 
     fun caller(id: Long) = pages.getOrNull(pages.indexOfFirst { it.id == id } - 1)?.route?.section
 
     fun contains(id: Long) = pages.any { it.id == id }
 
     private fun leave(action: () -> Unit) {
-        if (confirmingLeave) return
-        if (current.section == SettingsSection.SERVERS && serversUnsaved) {
+        if (confirmingLeave || saving) return
+        if (serversUnsaved) {
             val id = visit.id
             pendingLeave = { if (visit.id == id) action() }
         } else action()
@@ -51,6 +66,7 @@ internal class SettingsNavigation(
     fun discard() {
         val action = pendingLeave ?: return
         pendingLeave = null
+        drafts.remove(visit.editor)
         action()
     }
 
@@ -81,7 +97,6 @@ internal class SettingsNavigation(
         leave {
             if (!allowed(route.section)) unavailable()
             else {
-                serversUnsaved = false
                 search.clear()
                 action()
             }
@@ -89,7 +104,7 @@ internal class SettingsNavigation(
     }
 
     fun receive(request: SettingsLaunch) {
-        if (request === delivered || confirmingLeave) return
+        if (request === delivered || confirmingLeave || saving) return
         delivered = request
         val route = request.route
         if (route == null || !allowed(route.section)) return unavailable()
@@ -106,6 +121,7 @@ internal class SettingsNavigation(
     }
 
     fun openSearch() {
+        if (saving) return
         search.clear()
         search.backToResults = false
         resultId = null
@@ -119,8 +135,11 @@ internal class SettingsNavigation(
 
     fun openResult(route: SettingsRoute?, onOpened: () -> Unit) {
         if (!searchOpen || route == null || !allowed(route.section)) return unavailable()
-        navigate(route) {
-            val page = SettingsVisit(next++, route)
+        val caller = current
+        val target = if (caller is SettingsRoute.Ubuntu && route is SettingsRoute.Ubuntu && caller.path != null)
+            route.copy(path = caller.path) else route
+        navigate(target) {
+            val page = SettingsVisit(next++, target)
             pages.add(page)
             resultId = page.id
             searchOpen = false
@@ -132,9 +151,13 @@ internal class SettingsNavigation(
         when {
             confirmingLeave -> keepEditing()
             searchOpen -> closeSearch()
+            saving -> return
             atRoot -> done()
+            current.section.serverEditor && pages[pages.lastIndex - 1].editor == visit.editor -> {
+                pages.removeAt(pages.lastIndex)
+                search.clear()
+            }
             else -> leave {
-                serversUnsaved = false
                 val removed = pages.removeAt(pages.lastIndex)
                 search.clear()
                 if (removed.id == resultId) {
@@ -191,13 +214,13 @@ internal class SettingsNavigation(
         putLong("next", next)
         putLong("result", resultId ?: -1)
         putLongArray("ids", pages.map { it.id }.toLongArray())
-        for (page in pages) putBundle(page.id.toString(), page.route.saveRoute())
+        for (page in pages) putBundle(page.id.toString(), page.route.saveRoute().apply { putLong("editor", page.editor) })
     }
 
     fun restore(snapshot: Bundle, launch: SettingsLaunch?) {
         val ids = snapshot.getLongArray("ids") ?: return
         val recovered = ids.asList().mapNotNull { id ->
-            snapshot.getBundle(id.toString())?.restoreRoute()?.let { SettingsVisit(id, it) }
+            snapshot.getBundle(id.toString())?.restoreRoute()?.let { SettingsVisit(id, it, snapshot.getBundle(id.toString())?.getLong("editor", id) ?: id) }
         }
         if (recovered.isEmpty()) return
         pages.clear()

@@ -63,6 +63,22 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     STEM_INSTRUCTIONS({ L.settings.alpha.instructions }, { L.settings.stemRendering.globalContextFirstMessageOfEach }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
     SERVERS({ L.settings.dialog.whereAgentsRun }, { L.settings.dialog.thisPhoneAntigemOrUbuntuChroot }),
+    SERVER_ADDRESSES({ L.settings.connections.addresses }, { L.settings.connections.serverInfo }),
+    SERVER_SSH({ L.settings.serversSettings.sshAccess }, { L.settings.connections.sshInfo }),
+    SERVER_CONTROL({ L.settings.connections.control }, { L.settings.connections.controlInfo }),
+    SERVER_FORWARDS({ L.settings.connections.forwards }, { L.settings.connections.forwardInfo }),
+    SERVER_SECURITY({ L.settings.connections.security }, { L.settings.connections.securityInfo }),
+    SERVER_PATHS({ L.settings.connections.paths }, { L.settings.connections.pathsInfo }),
+    UBUNTU_SESSION({ L.settings.connections.session }, { L.settings.connections.sessionInfo }),
+    UBUNTU_STORAGE({ L.settings.connections.storage }, { L.settings.connections.storageInfo }),
+    UBUNTU_NETWORK({ L.settings.connections.network }, { L.settings.connections.networkInfo }),
+    UBUNTU_PACKAGES({ L.settings.connections.packages }, { L.settings.connections.packagesInfo }),
+    UBUNTU_BACKUP({ L.settings.connections.ubuntuBackup }, { L.settings.connections.backupInfo }),
+    UBUNTU_MAINTENANCE({ L.settings.connections.maintenance }, { L.settings.connections.maintenanceInfo }),
+    GITHUB_ACCOUNT({ L.settings.connections.account }, { L.settings.connections.accountInfo }),
+    GITHUB_IDENTITY({ L.settings.connections.identity }, { L.settings.connections.identityInfo }),
+    GITHUB_REPOS({ L.settings.connections.repos }, { L.settings.connections.repoInfo }),
+    APP_RESET({ L.settings.connections.reset }, { L.settings.connections.resetInfo }),
     CONNECT_PC({ L.settings.dialog.connectToPc }, { L.settings.dialog.useTheAgentsOnYourPc }),
     WEBVIEW_EXTENSIONS({ L.settings.dialog.customAntigemPlugins }, { L.settings.dialog.installAndManagePluginsMcpTools }),
     SLASH_COMMANDS({ L.settings.dialog.slashCommands }, { L.settings.dialog.yourOwnCommandsAndWhatThey }),
@@ -178,7 +194,10 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         TERMUX_API -> TERMUX_SUPPORT
         X11_DESKTOP -> if (chroot) TERMINAL else TERMUX_SUPPORT
         REA_GROUPS -> REA
-        UBUNTU_CHROOT -> SERVERS
+        SERVER_ADDRESSES, SERVER_SSH, SERVER_CONTROL, SERVER_FORWARDS, SERVER_SECURITY, SERVER_PATHS, UBUNTU_CHROOT -> SERVERS
+        UBUNTU_SESSION, UBUNTU_STORAGE, UBUNTU_NETWORK, UBUNTU_PACKAGES, UBUNTU_BACKUP, UBUNTU_MAINTENANCE -> UBUNTU_CHROOT
+        GITHUB_ACCOUNT, GITHUB_IDENTITY, GITHUB_REPOS -> GITHUB
+        APP_RESET -> DATA_RECOVERY
         GLOBAL_CONTEXT, AGENT_MEMORY, EGM -> AGENTS
         AGENT_HISTORY -> AGENT_MEMORY
         CHANGELOG -> ABOUT
@@ -195,7 +214,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
  * and the X11 desktop work in the Ubuntu chroot too (they install into it), so they are not here.
  */
 private val termuxOnlySections = setOf(
-    SettingsSection.TERMUX_SUPPORT, SettingsSection.TERMUX_API, SettingsSection.BACKUPS, SettingsSection.GITHUB
+    SettingsSection.TERMUX_SUPPORT, SettingsSection.TERMUX_API, SettingsSection.BACKUPS, SettingsSection.GITHUB, SettingsSection.GITHUB_ACCOUNT, SettingsSection.GITHUB_IDENTITY, SettingsSection.GITHUB_REPOS
 )
 
 /** The Ubuntu chroot is this phone's runtime (not server mode): Termux-only pages show a notice instead. */

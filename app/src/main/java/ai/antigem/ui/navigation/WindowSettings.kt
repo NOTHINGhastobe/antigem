@@ -48,8 +48,10 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
     // Keep the foreground and closest suspended visit. Deeper sessions retain saveable
     // state and their in-memory editor drafts without running their whole composition.
     val saved = rememberSaveableStateHolder()
+    val runtime = androidx.lifecycle.viewmodel.compose.viewModel<ai.antigem.ui.settings.connections.RuntimeEditors>()
     val terminalDrafts = remember { mutableMapOf<Long, MutableMap<Long, SshDraft>>() }
     SideEffect {
+        runtime.sessions.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
         terminalDrafts.keys.retainAll(sessions.map { it.id }.toSet() + nav.history.nextVisitId)
     }
     for (index in (sessions.size - 2).coerceAtLeast(0)..sessions.size) key(index) {
@@ -65,7 +67,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
             else -> null
         }
         val active = foreground && !covered
-        var install by remember { mutableStateOf(false) }
+        var install by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var inspector by remember { mutableStateOf(false) }
         if (session == null) SideEffect {
             install = false
@@ -110,6 +112,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
                                     ChatSettingsContent(
                                         floating = nav.history.floating,
                                         vm = vm,
+                                        serverDrafts = remember(contentId) { runtime.sessions.getOrPut(contentId) { mutableStateMapOf() } },
                                         terminalDrafts = remember(contentId) { terminalDrafts.getOrPut(contentId) { mutableMapOf() } },
                                         windowVisible = active,
                                         launch = session?.settings,
@@ -132,6 +135,7 @@ internal fun WindowSettingsLayer(vm: ChatViewModel, covered: Boolean) {
             }
         }
         if (active && install) LocalToolsInstallDialog(
+            fromSettings = true,
             authPreferences = vm.authPreferences,
             onOpenTerminal = openTerminal,
             onDismiss = { install = false }

@@ -29,7 +29,8 @@ internal data class SettingsAvailability(
         SettingsSection.DEV_LOGS, SettingsSection.DEV_RUNTIME -> developer
         SettingsSection.DONATE -> Donate.enabled
         SettingsSection.ANDROID_DEV -> BuildConfig.TARGET_ABI != "x86_64"
-        SettingsSection.UBUNTU_CHROOT -> BuildConfig.HAS_CHROOT && !pcActive
+        SettingsSection.UBUNTU_CHROOT, SettingsSection.UBUNTU_SESSION, SettingsSection.UBUNTU_STORAGE, SettingsSection.UBUNTU_NETWORK, SettingsSection.UBUNTU_PACKAGES, SettingsSection.UBUNTU_BACKUP, SettingsSection.UBUNTU_MAINTENANCE -> BuildConfig.HAS_CHROOT && !pcActive
+        SettingsSection.SERVER_ADDRESSES, SettingsSection.SERVER_SSH, SettingsSection.SERVER_CONTROL, SettingsSection.SERVER_FORWARDS, SettingsSection.SERVER_SECURITY, SettingsSection.SERVER_PATHS -> !pcActive
         SettingsSection.BACKUPS -> !remote && localInstalled == true
         SettingsSection.JARVIS_SETUP -> jarvisEnabled
         SettingsSection.JARVIS_WAKE, SettingsSection.JARVIS_LISTEN, SettingsSection.JARVIS_VOICE -> voiceAssistant
