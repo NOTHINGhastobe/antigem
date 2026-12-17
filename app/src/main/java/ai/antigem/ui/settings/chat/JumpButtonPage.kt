@@ -4,6 +4,7 @@ import ai.antigem.i18n.L
 import ai.antigem.ui.settings.SettingsSection
 import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.chatSymbolVector
+import ai.antigem.ui.chat.jumpPlacement
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -231,8 +232,7 @@ internal fun JumpDiagram(opacity: Float, handle: String? = null, edge: Boolean =
                     Spacer(Modifier.fillMaxWidth(it).height(6.dp).background(c.onSurface.copy(.14f), CircleShape))
                 }
             }
-            val side = if (config.position == JumpButtonPosition.CENTER) 0.dp else config.sideOffsetDp.dp
-            Box(Modifier.align(ai.antigem.ui.chat.jumpAlignment(config.position)).padding(horizontal = side)
+            Box(Modifier.align(Alignment.BottomStart).jumpPlacement(config)
                 .padding(bottom = config.bottomOffsetDp.dp).size(40.dp).alpha(opacity)
                 .background(c.surface.copy(config.defaultOpacity), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(chatSymbolVector(MiuixIcons.Symbol.ArrowDown), null, Modifier.size(18.dp))

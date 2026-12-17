@@ -3417,20 +3417,15 @@ fun ChatScreen(
                 }
             }
 
-            ChatJumpButton(listState, inputExpanded, onBottomAreaTopChanged) {
+            ChatJumpButton(listState, inputExpanded, onBottomAreaTopChanged,
+                promptNavigation = { placement ->
+                    PromptNavigator(listState, feedItems, arrowsModifier = placement)
+                }
+            ) {
                 PromptJumpHold.release(listState)
                 shouldAutoScroll = true
                 scope.launch { listState.scrollToItem(feedItems.size + if (showWorkingRow) 1 else 0) }
             }
-
-            // Both prompt controls use the same unobscured area as the editor suggestions.
-            PromptNavigator(
-                listState = listState,
-                rows = feedItems,
-                arrowsModifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp)
-            )
         }
     }
 

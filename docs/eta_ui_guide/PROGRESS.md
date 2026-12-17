@@ -1168,6 +1168,12 @@ Compared the pinned [Eta header and pane](https://github.com/Mangi-11/Eta/tree/0
 
 Phone check pending. Check edge taps, adjacent shortcuts, glass and solid rendering, More animation, centered titles, narrow overflow, TalkBack and the Settings preview. No verification commands run.
 
+### 2026-12-17 · Phase 3 and 8.alpha · Jump placement in chat
+
+The user reported that the live down-arrow stayed centered. The standalone arrow already read the saved position. The prompt navigator had a separate centered anchor and opening it forced a 60 dp bottom offset. `ChatScreen.kt` now supplies the prompt controls to the measured stack in `ChatJumpButton.kt`. Each control uses its own measured width, the full chat lane and the selected physical edge. The stack applies the saved bottom gap once above the composer and reports its top to the floating switcher. `JumpButtonPage.kt` shares the same placement modifier. Compared [Mangi-11/Eta 0fbbd4b, AgentChatBody.kt](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt) (GPLv3). Retained the 40 dp circle and 18 dp arrow, with AntiGem’s saved placement and instant jump.
+
+No verification commands run. Phone check pending. In both windows compare Left, Center and Right against the preview with and without prompt arrows. Check side and bottom offsets, RTL, keyboard, large text, idle fade, return to latest and switcher clearance. The standalone symptom has not been reproduced on a phone.
+
 ### Entry template
 
 - **Date and phase** — …

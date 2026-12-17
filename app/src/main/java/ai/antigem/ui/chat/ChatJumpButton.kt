@@ -2,6 +2,7 @@
 // 2026-12-15, GPL-3.0. Keep AntiGem's position, opacity and idle preferences.
 package ai.antigem.ui.chat
 
+import ai.antigem.data.preferences.JumpButtonConfig
 import ai.antigem.data.preferences.JumpButtonPosition
 import ai.antigem.data.preferences.JumpButtonSetting
 import ai.antigem.i18n.L
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -38,6 +40,7 @@ internal fun BoxScope.ChatJumpButton(
     listState: LazyListState,
     expanded: Boolean,
     onBottomAreaTopChanged: (Float?) -> Unit,
+    promptNavigation: @Composable (Modifier) -> Unit,
     onJump: () -> Unit
 ) {
     val config by JumpButtonSetting.config.collectAsState()
@@ -50,18 +53,22 @@ internal fun BoxScope.ChatJumpButton(
         transitionSpec = { if (targetState) tween(180) else tween(120) }, label = "Jump scale"
     ) { if (it) 1f else .84f }
 
-    val alignment = jumpAlignment(config.position)
-    // Report the top of the actual occupied area, including the configured gap.
-    // With the jump hidden this zero-height box sits at the composer's top.
     val shown = transition.currentState || transition.targetState
-    val side = if (config.position == JumpButtonPosition.CENTER) 0.dp else config.sideOffsetDp.dp
-    val gap = if (ai.antigem.ui.components.LocalComposerChoices.current?.prompts?.arrowsOn == true) 60.dp else config.bottomOffsetDp.dp
-    Box(
-        Modifier.align(alignment)
+    // Measure the prompt pill with the arrow. Its height varies with font scale and
+    // accessibility. An empty stack reports the composer top to the floating switcher.
+    Column(
+        Modifier.align(Alignment.BottomStart).fillMaxWidth()
             .onGloballyPositioned { if (!expanded) onBottomAreaTopChanged(it.localToRoot(Offset.Zero).y) }
-            .padding(horizontal = side).padding(bottom = if (shown) gap else 0.dp)
+            .layout { measurable, constraints ->
+                val stack = measurable.measure(constraints)
+                val gap = if (stack.height == 0) 0 else config.bottomOffsetDp.dp.roundToPx()
+                layout(stack.width, (stack.height + gap).coerceAtMost(constraints.maxHeight)) {
+                    stack.place(0, 0)
+                }
+            },
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (shown) {
+        if (shown) Box(Modifier.jumpPlacement(config)) {
             val talkBack = LocalTalkBackOn.current
             var dimmed by remember { mutableStateOf(false) }
             val scrolling = listState.isScrollInProgress
@@ -112,11 +119,21 @@ internal fun BoxScope.ChatJumpButton(
                 ) { arrow() }
             }
         }
+        promptNavigation(Modifier.jumpPlacement(config))
     }
 }
 
-internal fun jumpAlignment(position: JumpButtonPosition) = when (position) {
-        JumpButtonPosition.LEFT -> androidx.compose.ui.AbsoluteAlignment.BottomLeft
-        JumpButtonPosition.RIGHT -> androidx.compose.ui.AbsoluteAlignment.BottomRight
-        JumpButtonPosition.CENTER -> Alignment.BottomCenter
+/** Measure the control at its natural width, then place it in the full chat lane.
+ * Left and right are physical edges, including for RTL languages. */
+internal fun Modifier.jumpPlacement(config: JumpButtonConfig): Modifier = layout { measurable, constraints ->
+    val control = measurable.measure(constraints.copy(minWidth = 0))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else control.width
+    val free = width - control.width
+    val inset = config.sideOffsetDp.dp.roundToPx().coerceAtMost(free)
+    val x = when (config.position) {
+        JumpButtonPosition.LEFT -> inset
+        JumpButtonPosition.CENTER -> free / 2
+        JumpButtonPosition.RIGHT -> free - inset
     }
+    layout(width, control.height) { control.place(x, 0) }
+}
