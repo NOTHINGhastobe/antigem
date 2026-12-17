@@ -1,5 +1,7 @@
 # Phase 2 · Glass, menus and touch feedback
 
+**8.alpha update.** [Glass & motion](08-settings/alpha.md) moves the one global switch to a dedicated page, adds strength and makes menu animation independent of capture on capable phones. Follow its fallback matrix for menu motion. The previous art preference becomes dormant.
+
 [Plan](README.md) · [Previous · Appearance](01-appearance.md) · [Next · Chat frame](03-chat-frame.md)
 
 **Goal.** Scrolling content moves behind sharp controls. A single switch removes the expensive rendering work everywhere it is used. The same menu opens from the same button on an older phone.

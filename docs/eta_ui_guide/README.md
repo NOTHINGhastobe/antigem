@@ -1,6 +1,6 @@
 # Bringing Eta’s design to AntiGem chat and Settings
 
-**Implementation plan · Android · [Chat and history](#work-in-this-order) · [Settings redesign](08-settings.md)**
+**Implementation plan · Android · [Chat and history](#work-in-this-order) · [Settings redesign](08-settings.md) · [Settings design rules](08-settings/design.md) · [8.alpha](08-settings/alpha.md)**
 
 Open the same conversation on the same phone in both apps. At default text size, the answer should wrap at the same words. As you scroll, the same amount of text should soften behind the header. Tap a control and the choices should grow out of it. You should still be able to pick an AntiGem project, review a diff and stop an agent without relearning the app.
 

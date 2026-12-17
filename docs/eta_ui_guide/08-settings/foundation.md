@@ -53,13 +53,13 @@ Use the pinned Miuix behavior for title size, collapse range, spring and action 
 
 ### Common components
 
-Proposed AntiGem dimensions below are starting values grounded in `SettingsRows.kt`, the sidebar and Eta’s card margins. Compare on phone before freezing them. Use a single set of tokens for every subsection and transient surface.
+Follow the [Settings design rules](design.md) at every depth. From [8.alpha](alpha.md) onward, AntiGem’s title-only home sets the list geometry and colors. The pinned Eta source remains the reference for the shell and interactions.
 
 | Component | Specification |
 | --- | --- |
-| Page / group | Base surface, 12 dp outer gutter and group separation, 18 dp outer corners, low-contrast filled cards. Align the short group label to card text padding. Use a thin inset separator between sibling rows. Avoid borders inside borders. |
-| Navigation row | 56 dp minimum, 14–16 dp inside padding, 32 dp lightly tinted icon tile with 19–20 dp line symbol, 12 dp gap, 15–16 sp medium title, 12–13 sp supporting text. Logical trailing chevron. A two-line label grows naturally. Use a quieter single-line variant for short leaves. |
-| Preview / readiness card | Same corners and horizontal grid. One small visual, one outcome sentence and up to one primary action. Size by content. Use a miniature of the actual UI or a clear tool icon. Avoid unrelated hero artwork and feature marketing. |
+| Page / group | Base surface, 16 dp outer gutter and corners, 12 dp between groups. All controls and links belong in grouped home-color cards, even single actions. Align inset separators with titles. |
+| Navigation row | 52 dp minimum, 16 dp inner inset, unboxed 24 dp outline, 16 dp gap, 16 sp medium title and mirrored home chevron. Let the title wrap. No summaries or values. |
+| Preview / readiness card | Same fill and grid. A small, labeled example next to the decision, or actual status and one next action. Keep directories clear of unrelated examples. |
 | Switch | Entire row toggles once, merged semantics, state and disabled reason. One haptic from the actual interaction. No chevron on a binary choice. A separate Configure row opens related settings. |
 | Choice | Current value and disclosure indicator. Short lists use the anchored chat dropdown with a checkmark. Large or searchable lists use a sheet or page. Render a selected state beyond color. |
 | Slider / numeric field | Name, current value with unit, meaningful endpoints, reset when supported. Keep the sample visible. Honor existing limits and persistence timing. Preserve edits while dragging, scrolling and rotating. |

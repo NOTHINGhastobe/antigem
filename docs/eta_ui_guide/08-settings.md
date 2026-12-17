@@ -8,6 +8,7 @@ Someone changing chat text should see it change in a sample message. Someone set
 
 ## Decisions
 
+- Apply the [Settings design rules](08-settings/design.md) on every page. [8.alpha](08-settings/alpha.md) supersedes earlier Appearance and Chat layouts. Keep the same title-only navigation, unboxed icons and grouped card colors at every depth.
 - Refactor each feature as it moves. Follow the [8.0A ownership and cleanup rules](08-settings/architecture.md#completion-rule-for-every-slice) in every subphase. Reduce `SettingsDialog.kt` to a thin compatibility entry point or retire it.
 - **All user-facing Settings text must use AntiGem’s i18n system.** Whenever you encounter hardcoded text during Phase 8, migrate it in the same change, including text left behind by earlier work. Follow the [localization rules](08-settings/architecture.md#settings-localization) for every page and shared component.
 - Follow the [8.0B navigation contract](08-settings/navigation.md) in both windows. Back follows the actual caller through Settings and standalone pages. Only the active branch handles it. This supersedes forced Chat returns and static-parent Back on cross-links.
@@ -51,18 +52,16 @@ Theme opens Theme & colors directly. Appearance remains the first row in Persona
     ( ‹ )                   ( ⌕ )      ( ‹ )      Settings       ( ⌕ )
                                       ··· content under glass ········
     Settings                           ╭─────────────────────────────╮
-                                       │ ◇  Agents                 › │
-    Personalize                        │    Accounts, models & tools │
-    ╭────────────────────────────╮     │ ─────────────────────────── │
-    │ ◉  Appearance        Aa  › │     │ ≋  Jarvis                 › │
-    │    Theme, text and glass   │     │    Voice, tasks & approvals │
-    │ ────────────────────────── │     │ ─────────────────────────── │
-    │ ◌  Chat & navigation     › │     │ ♧  Teams                  › │
-    │    Messages and sidebar    │     ╰─────────────────────────────╯
-    │ ────────────────────────── │
-    │ ♧  Notifications         › │     Workspace
-    ╰────────────────────────────╯     ╭─────────────────────────────╮
-    AI                                 │ >_ Terminal               › │
+    ╭────────────────────────────╮     │ ◇  Agents                 › │
+    │ ◉  Theme      [landscape] ›│     │    ─────────────────────── │
+    ╰────────────────────────────╯     │ ◇  Jarvis                 › │
+    Personalize                        │    ─────────────────────── │
+    ╭────────────────────────────╮     │ ◇  Teams                  › │
+    │ ◉  Appearance            › │     ╰─────────────────────────────╯
+    │    ─────────────────────── │     Workspace
+    │ ◌  Chat & navigation     › │     ╭─────────────────────────────╮
+    │    ─────────────────────── │     │ >_ Terminal               › │
+    │ ♧  Notifications & alerts ›│     │    ─────────────────────── │
 ```
 
 Symbols show placement only. Use Miuix symbols and the shared AntiGem icon adapters in production. A short page stays expanded on a phone. A wide layout uses a compact title and a constrained reading width. Search is available from both states.
@@ -78,8 +77,9 @@ Implement one slice at a time. The links are the working specifications, includi
 | [8.0B · App history and Back](08-settings/navigation.md) | Shared navigation rules for main and floating windows, actual caller history and exclusive Back ownership | Every covered branch is inert and the expected return paths are documented and exercised |
 | [8.1 · Shell and components](08-settings/foundation.md#81--build-one-settings-shell) | Collapsing glass, page motion, rows, forms and overlays | One nested page and its Back gesture feel like part of chat |
 | [8.2 · Home, search and navigation](08-settings/foundation.md#82--home-search-and-navigation) | New groups, icon search, stable targets and legacy destinations | Selecting a deep result and returning preserves context |
-| [8.3 · Appearance](08-settings/personal.md#83--appearance) | Theme, typography, effects, artwork and pets | Every appearance adjustment has a meaningful sample |
+| [8.3 · Appearance](08-settings/personal.md#83--appearance) | Theme, typography, effects and pets | Every appearance adjustment has a meaningful sample |
 | [8.4 · Conversations and personal tools](08-settings/personal.md#84--chat-navigation-and-notifications) | Chat, sidebar, navigation, notifications, language and home screen | Users find chat behavior outside Appearance |
+| [8.alpha · One choice at a time](08-settings/alpha.md) | Shared [design rules](08-settings/design.md), Appearance and Chat & navigation refinements | Nested cards match home, previews explain individual choices and solid menus can animate |
 | [8.5 · Installation and device tools](08-settings/setup.md) | Shared installation UI, REA, device access, automation, Android tools and network settings | A newcomer can complete one setup, recover and return to its caller |
 | [8.6 · Connections](08-settings/runtime.md#86--connections) | Phone, Ubuntu, servers, profiles, PC pairing and GitHub | Runtime choice and connection status are explicit |
 | [8.7 · Terminal](08-settings/runtime.md#87--terminal) | Interactive previews, keyboard editor, Termux integrations and X11 | Local, remote and desktop controls stay distinct |

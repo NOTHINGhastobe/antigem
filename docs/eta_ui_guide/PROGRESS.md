@@ -2,6 +2,8 @@
 
 [Implementation plan](README.md) · [AI workflow and phone testing](README.md#ai-workflow-and-phone-testing)
 
+**Current design handoff · [8.alpha · One choice at a time](08-settings/alpha.md).** The [shared Settings rules](08-settings/design.md) apply to all new and migrated pages. The [six screen studies](08-settings/alpha-preview.html) illustrate the proposal. Design complete, Android work pending. Start with α1 when implementation is requested. Keep 8.5 paused.
+
 **[8.4 · Conversations and personal tools](#2026-12-17--84--conversations-and-personal-tools) implemented in source · awaiting phone test.** The user requested continuation after the [8.3 text size fix](#2026-12-17--83--text-size-dragging). Appearance and Custom fonts remain unverified. Stop before 8.5. The 8.2 checks remain open. The N09 source fix is in place. The user approved proceeding without a further 8.0B phone test. Keep the [physical navigation results](#2026-12-16--80b-physical-navigation-results) and outstanding cases open. Cold and prepared gear measurements, earlier sidebar and [Phase 7 device results](07-verification.md#results--2026-12-16), retests and the neutral Play check remain open. Build, compile, test, lint, install and other verification commands require an explicit request in the current prompt.
 
 | Phase | Status | Phone test |
@@ -15,6 +17,7 @@
 | [6 · Sidebar](06-sidebar.md) | Awaiting retest | Settings preparation, fade and paired slide uncompiled |
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented | 8.2–8.4 uncompiled and untested. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
+| [8.alpha · One choice at a time](08-settings/alpha.md) | Source study and design complete · α1–α8 pending | N/A for planning. Existing 8.2–8.4 checks remain open. |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
@@ -992,6 +995,14 @@ Source only. No build, install or device verification. Compare the next installe
 Compared Mangi-11’s [Eta settings screens](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings), GPLv3, for grouped navigation and theme choices. The featured shortcut and five-row group are AntiGem adaptations.
 
 Source changes only. No verification commands. On the next authorized phone pass, check that Back from the shortcut returns to Settings home and Back from Appearance → Theme & colors returns to Appearance.
+
+### 2026-12-17 · 8.alpha · One choice at a time
+
+- **User feedback.** Keep the clarity of Theme and the title-only home list. Nested icon tiles, inconsistent surfaces, bare controls, the simulated conversation on Appearance, crowded font selectors and dropdown motion when glass is off need another pass. Retire the welcome artwork.
+- **Design completed.** Reviewed the routes, shared components, child pages and preview behavior for Appearance, Pets, Chat & navigation, Navigation pills and shared shortcuts. Added the [screen plan and delivery order](08-settings/alpha.md), [design rules](08-settings/design.md) and [six interactive studies](08-settings/alpha-preview.html). Linked the rules from `AGENTS.md` and aligned the guide. The studies use local sample data and approximate typography and effects. They cover selected interactions only.
+- **Source and adaptations.** Compared Mangi-11’s [Eta 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui), GPLv3. Sources include `screens/settings/SettingsScreen.kt`, `AppearanceSettingsScreen.kt`, `app/AgentAppShell.kt`, `components/TopBarBackdrop.kt`, `AgentModelPicker.kt`, `GlassBackdrop.kt`, `chat/AgentChatBody.kt` and `chat/AgentChatInputBar.kt`. Keep Eta’s grouped preferences, labeled visual choices and local slider draft. Use AntiGem home’s 16 dp margins, unboxed icons, title-only links and black-surface card rule throughout. Independent menu motion, blur strength, per-target typography and focused previews are proposed adaptations. Retain AntiGem’s project and agent controls and taller editor.
+- **Checks and phone test.** N/A for the documentation pass. No Android code changes, verification commands, browser runs, builds, installs or device tests. The prototype is untested. Existing phone cases remain open. Once implemented, use the [8.alpha review](08-settings/alpha.md#future-phone-review) in place of older checks that expect artwork, the Appearance conversation sample or tinted nested icons.
+- **Next action.** Await the user’s direction on implementation. Begin with shared cards and destination rows, then migrate the two branches in order. No 8.5 work started.
 
 ### Entry template
 

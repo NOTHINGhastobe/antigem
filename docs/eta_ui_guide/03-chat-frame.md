@@ -66,7 +66,7 @@ Eta’s phone header puts **New chat first in More**. Its sidebar has a direct N
 
 ## 4. Cover the other states
 
-- **New chat.** Keep AntiGem’s emblem preference, current agent choice and recent projects. Use Eta’s 620 dp empty-content cap and compact treatment below 420 dp available height. Let introductory art yield to the keyboard, authentication or project actions.
+- **New chat.** [8.alpha](08-settings/alpha.md#welcome-artwork-retirement) retires the welcome emblem. Keep the prompt, current agent choice and recent projects. Use Eta’s 620 dp empty-content cap and compact treatment below 420 dp available height. Prioritize the keyboard, authentication and project actions.
 - **Loading, sign-in, offline and retry.** Retain the correct connection state and action for each agent. Never flash an empty welcome state over restored messages. Place banners inside the measured safe area.
 - **Read-only and floating.** Replace missing composer height with the actual read-only note. Measure against the window, including narrow split-screen and landscape cutouts.
 - **Return to latest.** Tap to jump instantly to the bottom, even from the oldest message. For the default button use a 40 dp glass circle, 18 dp arrow and 8 dp clearance above the measured footer. Animate button opacity in/out over 160/100 ms and scale from 0.84 to 1 over 180/120 ms. Preserve user jump preferences and [prompt navigation](../../app/src/main/java/ai/antigem/ui/chat/PromptNavigator.kt).

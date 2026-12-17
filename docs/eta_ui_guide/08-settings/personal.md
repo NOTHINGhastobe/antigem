@@ -4,45 +4,17 @@
 
 ## 8.3 · Appearance
 
-Start with `ThemesSubScreen`, `AppearanceSubScreen`, `ThemeGallery.kt`, `ModernUiCard.kt`, `ThemeQuickPanel.kt` and [Phase 1](../01-appearance.md). Today Themes and Appearance both render the gallery. Appearance also owns chat behavior, the page switcher and the terminal launcher. Give each a single destination.
+**Current target.** [8.alpha](alpha.md#appearance) supersedes the original 8.3 layout. Follow the [shared design rules](design.md) in both branches and every linked page. The original implementation record remains in [Progress](../PROGRESS.md#2026-12-16--83--appearance).
 
 ### What the user sees
 
-```text
-    ( ‹ )                         ( ⌕ )
-    Appearance
-    ╭─────────────────────────────────╮
-    │  ◉  Sample project          ··· │
-    │                 Show a sample   │
-    │  A short reply with code.       │
-    │  ╭ Message…                 ↑ ╮ │
-    ╰─────────────────────────────────╯
-    Look
-    ╭─────────────────────────────────╮
-    │ Theme & colors          System ›│
-    │ Text size             App 100% ›│
-    │ Custom fonts                   ›│
-    │ Glass effects             [on]  │
-    │ Welcome artwork           [on]  │
-    ╰─────────────────────────────────╯
-    Companions
-    ╭─────────────────────────────────╮
-    │ Pets                     Gemmy ›│
-    ╰─────────────────────────────────╯
-```
+Open directly to one card containing Theme & colors, Text size, Custom fonts and Glass & motion, then a Pets card. Each destination has a plain icon, title and chevron. Move the examples onto the pages where choices are made. Retire the old conversation mockup, empty-chat selector, artwork setting and chat emblem. Keep the featured home Theme link and the same mode state in the quick panel and onboarding.
 
-Use sample strings in the active language and the app’s real surface roles. Replace the sample with the empty chat when artwork changes so the effect is obvious. Return to the chat sample with a small two-option selector. Keep a single compact sample in view while editing. Do not mount a chat screen, parser, account fetch, web view, terminal, real composer, microphone or running pet service in a preview. Preview taps cannot send messages. Announce what changed once.
-
-| Destination | Design and controls |
-| --- | --- |
-| **Theme & colors** (`THEMES`) | Compact day/night examples above System, Light and Dark. Mark the active mode and resolved appearance. Keep Monet in a separate group. When on, offer the existing palette set, System and supported accent choices, and pure black for dark Monet. A small surface/text/swatch strip shows the result. Show the saved accent even when System changes. A search for a hidden palette leads to the enabling switch with a reason. |
-| **Text size** | Two groups with different samples. **App text** shows a Settings row and a dialog line, with pending percentage, Reset and Apply. Preserve current recreation semantics and the return destination. **Chat text** shows prose, a short code line and both message roles, with current scale and named presets. Avoid double scaling a sample inside an already scaled page. Keep system font scaling. |
-| **Custom fonts** (`CUSTOM_FONTS`) | App, chat, terminal and code editor each have their own family, sample and file choice. Keep font sizes, terminal sessions and editor zoom independent. Preserve the Termux font file when trying built-ins. Use JetBrains Mono for code in chat. |
-| **Glass effects** | One global switch and a brief cost explanation. The sample shows a foreground glyph over patterned content. Use the same availability test as the real header. Unsupported devices explain why the effect is unavailable. Turning it off detaches all captures immediately. Do not introduce separate Settings blur preferences. |
-| **Welcome artwork** | Show the actual empty-state motif at a reduced size with the toggle. Keep existing artwork semantics. Preserve old theme data and leave retired wallpaper entry points retired. |
-| **Pets** (`PETS`) | Selected companion preview with Show pet and existing Show now action. Follow with My pets, Pet store, Behavior, Outside the app and Power. A still image is enough until visible. Provide a no-pet state that still opens the collection. |
-
-Keep the quick panel and onboarding on the same theme state. Display preferences for agent controls and history have moved to Chat & navigation. A small link **Customize chat controls** makes the change discoverable. Old Appearance and Themes calls remain valid.
+- **Theme & colors** retains the paired day and night choices, System, saved accent and conditional Monet choices.
+- **Text size** shows App or Chat with one sample and slider at a time. Keep App’s pending Apply and restart separate from the chat release commit.
+- **Custom fonts** selects one of four targets before showing its sample, families and file actions. Preserve existing files and independent sizes.
+- **Glass & motion** previews strength and anchored menu movement. Keep one global glass switch, independent menu animation and the [capability rules](alpha.md).
+- **Pets** keeps the selected pet and Show pet, with title-only links to the collection, store, creation and behavior controls. See the [page-by-page plan](alpha.md#pets-inside-appearance).
 
 ### Pets and the store
 
@@ -59,24 +31,19 @@ Use `PetsSettingsScreen.kt`, `PetStoreScreen.kt` and the current built-in and pa
 
 ### Chat & navigation
 
-Use the actual header and sidebar arrangements from [Phase 3](../03-chat-frame.md) and [Phase 6](../06-sidebar.md). Each leaf opens directly from a row in one of the following groups. A group heading adds no extra step.
+Follow [8.alpha’s Chat & navigation plan](alpha.md#chat--navigation) and the actual arrangements in [Phase 3](../03-chat-frame.md) and [Phase 6](../06-sidebar.md). Each destination is one title-only link. Keep examples beside the choices that change them.
 
-| Group / page | First visual | Contents |
-| --- | --- | --- |
-| Messages / **Message details** | One reply with sample token count, time and cost | Show message stats. Show reply cost remains dependent and explains when cost is available. Preserve the existing detail sheet’s behavior. |
-| Messages / **Agent steps** | The same three sample actions shown expanded and folded | Group agent steps and fold threshold. Show when the threshold applies. |
-| Messages / **Links** | A sample link with the current destination symbol | Ask, in-app or external browser for chat links. A small choice list is sufficient. Never launch the sample URL. |
-| Messages / **Math & diagrams** (`STEM_RENDERING`) | One small local example with a plain-text fallback | Offline bundle size, download, unpack, cancel, retry and remove. Group built-in and bundle-dependent formats separately. Keep per-library choices, the opt-in instruction sent to agents, exact injected text, and guide with syntax/examples. Load a live example only when requested. |
-| Sending / **Message queue** (`MESSAGE_QUEUE`) | A pending follow-up and a running reply | Enable, automatic/manual delivery, delay, persistence, pause after error and pause after stop. Explain which values take effect when automatic delivery is off. Agents links here. |
-| Layout / **Header & agent picker** | A narrow sample header with fixed project and agent context | Preserve available header buttons, visibility, limits and ordering from `ChatHeaderIconsCard`. Offer compact vs row picker from `ModernUiCard`. Show overflow on narrow screens. |
-| Layout / **Sidebar** | Two synthetic history entries and a filter label | Filter icon treatment and session marker choices, including hidden, name and color variants. Show only what the current drawer can display. Preserve saved options and the titles-only default. Sidebar stays solid. |
-| Layout / **Jump to bottom** | A tiny scroll area with active and idle states | Start/center/end as supported by the actual position preference, left/right edge distance, bottom gap, background and idle opacity, fade delay, Reset and Done. Preserve the meaning of physical left/right offsets in RTL. |
-| Layout / **Navigation pills** (`FLOATING_PILLS`) | A small page canvas and a movable example handle | Split into the four tasks below. Keep the live switcher in its real position until the relevant setting changes. |
-| Shortcuts / **Text size**, **Notifications**, **Custom commands** | Ordinary links | Reuse their canonical controls. Do not show a second switch or duplicate search result. |
+| Group | Destinations |
+| --- | --- |
+| Messages | Message details, Agent steps, Links, Math & diagrams, Message queue |
+| Layout | Header shortcuts, Agent picker, Sidebar, Jump to bottom, Navigation pills |
+| Shortcuts | Text size (Chat), Notifications & alerts, Custom commands |
+
+Retain the queue’s Agents link and the existing controls, search keys and return paths. Separate downloads and agent instructions from the rendering choices. Preserve all header shortcuts and project/agent context when splitting the picker.
 
 ### Navigation pills
 
-Start from `FloatingPillsSubScreen` and `SwitcherOverviewSettings.kt`. Keep a small canvas above each editing task. The user can see the consequence without leaving Settings.
+Start from `FloatingPillsSubScreen` and `SwitcherOverviewSettings.kt`. Follow the [four preview designs](alpha.md#navigation-pills). Keep a small canvas above each editing task. The user can see the consequence without leaving Settings.
 
 1. **Handle & size** — floating vs right-edge style, collapsed symbol, appropriate handle or pill size, orientation and auto-collapse including Never. Show the active style’s controls only.
 2. **Pages & order** — available chat, IDE, terminal, browser, notes, files, run, Teams and conditional pages. Preserve configured visibility and ordering. Use drag handles with accessible Move up/down actions. Retain existing required pages and constraints.
