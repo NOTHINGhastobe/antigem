@@ -20,6 +20,7 @@
 | [7 · Verification](07-verification.md) | Awaiting retest | User reported the previous update working. Remaining device and automation cases open |
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.11 source passes | 8.2–8.11 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 | [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
+| [Teams and group chat](#2026-12-17--teams-and-group-chat) | Phases 2–5 applied to the hub, team tabs and group conversations | Pending compilation and phone review |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
@@ -1373,6 +1374,29 @@ In `PageOverview.kt`, matched the user’s neutral phone reference for Large car
 The three-way layout selector uses AntiGem’s `navigationPillGlass` with the header button material from Mangi-11’s [Eta AgentAppShell.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L320-L397) (GPLv3). Its fixed header samples only the canvas behind the selector and uses the solid fallback when effects are unavailable.
 
 The reference screenshots predate these edits. No build or install. Pending phone review of the three layouts, the New Chat background match and the selector with blur on and off.
+
+### 2026-12-17 · Teams and group chat
+
+Compared the local checkout of Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95) (GPLv3), including `AgentAppShell.kt`, `AgentModelPicker.kt`, `TopBarBackdrop.kt`, `GlassBackdrop.kt`, `AgentChatBody.kt`, `AgentChatInputBar.kt` and the groups in `SettingsScreen.kt`. This follow-up covers the Teams destination and conversations. The earlier 8.10 Settings review stays open.
+
+- `ChatScreen.kt` and `TeamChatScreen.kt` give the drawer’s group conversation its own backdrop key. Group, team and side chats use the main chat frame, progressive header, footer fade, taller glass editor, expandable draft, send and stop controls, and jump button. The header opens member controls. The composer keeps mentions, tasks, replies, the Teams queue and the side-chat warning. A final marker lets a tall reply scroll clear of the editor.
+- `TeamsFrame.kt`, `TeamsScreen.kt`, `TeamsHomeLists.kt`, `TeamPage.kt` and `TasksUi.kt` share the chat palette, anchored actions and measured bars. The active tab supplies the backdrop. The hub keeps New above the lists. Notices, the office strip, team purpose and task filters scroll with their pages. The team Chat tab reserves the shared header height and captures its own conversation below the glass.
+
+Source edits only. No builds, tests, installs or device checks. Next phone review is pending.
+
+1. Open the same conversation from history and Teams. Scroll behind the header and editor with blur on and off. Check both themes, a narrow window, long names, the member sheet, mute actions and Back.
+2. Read an older message during a reply, then jump to the end of a long answer. Open the keyboard, expand a draft, collapse it and send. Check mentions, reply cancellation, Stop, the queue, task creation and the side-chat warning.
+3. Switch between all hub and team tabs. Check the last row clears New, the office strip scrolls away, and pending decisions, filters, notes, creation, export and Settings return still work.
+
+### 2026-12-17 · Teams and group chat · Member sheet compile failure
+
+The user's `installDebug` stopped at `compileDebugKotlin` on the `ChatPickerSheet` call in `TeamChatScreen.kt`. Restored the Material 3 opt-in on `MembersControlSheet` because the shared picker exposes the experimental `SheetState` type. Compilation and phone review remain pending.
+
+### 2026-12-17 · Teams · Header seam
+
+The phone screenshot showed a dark vertical seam between Tasks and Activity and a shifted copy of the first chat card. In `TeamsFrame.kt`, the header and New now sample the fixed pager viewport across tab changes. The embedded chat keeps a separate message layer for the editor and jump button. This follows the separate header and list sources in Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95), in `AgentAppShell.kt`, `TopBarBackdrop.kt` and `AgentChatBody.kt` (GPLv3).
+
+Source change only. Compilation and phone review remain pending. Switch tabs by tap and swipe on the hub and team page, then scroll beneath the header. Check that the first card stays aligned throughout and the composer still samples the conversation.
 
 ### Entry template
 

@@ -2663,6 +2663,9 @@ fun ChatScreen(
         )
     }
 
+    val selectedGroup by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
+    val teamPane = selectedGroup?.takeUnless { isInFloatingWindow }
+    var groupExpanded by remember(teamPane) { mutableStateOf(false) }
     val chatContent: @Composable (String?) -> Unit = { activeTeamChatId ->
         ai.antigem.ui.agents.BridgeVersionDialog()
         if (pendingLoginUrl != null) {
@@ -2832,7 +2835,11 @@ fun ChatScreen(
             ai.antigem.ui.teams.TeamChatMainScaffold(
                 vm = viewModel,
                 chatId = activeTeamChatId,
-                isVisible = !drawerState.revealed,
+                isVisible = windowVisible && !drawerState.revealed,
+                historyOpen = drawerState.open,
+                expanded = groupExpanded,
+                onExpandedChange = { groupExpanded = it },
+                onBottomAreaTopChanged = onBottomAreaTopChanged,
                 onOpenDrawer = { drawerState.show() },
                 onNewChat = newChat,
                 onChatDeleted = { ai.antigem.ui.teams.TeamsNav.closeMainChat() }
@@ -3437,18 +3444,17 @@ fun ChatScreen(
         ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
     ) {
         EtaSurface(LocalChatScheme.current) {
-            val activeTeamChatId by ai.antigem.ui.teams.TeamsNav.mainChatId.collectAsState()
             val settingsSlide = LocalDrawerSlide.current.takeIf { navigation.pane == ai.antigem.AppViewMode.CHAT }
             // Keep the same glass backing until Settings actually covers the drawer.
             val settingsCoverPage = settingsSlide?.covered ?: showSettingsDialog
+            val editorExpanded = if (teamPane != null) groupExpanded else inputExpanded
             ChatWindow(
                 visible = windowVisible || (settingsSlide != null && !settingsCoverPage),
                 // The loading placeholder captures the same page as the feed. Keep the glass
                 // source alive while incoming messages are being turned into visible rows.
-                pageVisible = !settingsCoverPage && !showArtifactsDrawer && !inputExpanded &&
-                    !(showLocalTerminalDialog && isInFloatingWindow) &&
-                    (isInFloatingWindow || activeTeamChatId == null),
-                conversation = convKey,
+                pageVisible = !settingsCoverPage && !showArtifactsDrawer && !editorExpanded &&
+                    !(showLocalTerminalDialog && isInFloatingWindow),
+                conversation = teamPane?.let { "team:$it" } ?: convKey,
                 agent = currentConv?.agent ?: newChatAgent
             ) {
                 val exposed = !showArtifactsDrawer && !(showLocalTerminalDialog && isInFloatingWindow) &&
@@ -3456,11 +3462,11 @@ fun ChatScreen(
                 HistoryPane(
                     state = drawerState,
                     active = windowVisible && exposed && !showThemePanel,
-                    gesturesEnabled = !selectingText && !inputExpanded,
+                    gesturesEnabled = !selectingText && !editorExpanded,
                     modifier = Modifier.historyBehindSettings(settingsSlide) { navigation.preview.offset(navigation.visitId) }.hiddenWhileOffscreen(exposed),
                     history = drawerContent
                 ) {
-                    chatContent(activeTeamChatId)
+                    chatContent(teamPane)
                 }
 
     // Teams overlays (New Chat Teams picker, New Group dialog, Member DM picker)
