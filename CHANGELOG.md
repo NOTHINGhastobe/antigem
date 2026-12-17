@@ -7,6 +7,10 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 3.0.0-alpha.2 (alpha) · 2026-12-17
+
+1. Added more options to Settings. The update is still in progress.
+
 ## 3.0.0-alpha.1 (alpha) · 2026-12-17
 
 1. First AntiGem v3 alpha preview (installs side-by-side as Alpha / ai.antialp)
