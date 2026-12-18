@@ -13,13 +13,15 @@ kotlin {
         val hub = "ai/antigem/data/remote/core/hubws"
         kotlin.srcDir("../../app/src/main/java/$hub")
         kotlin.srcDir("../../app/src/test/java/$hub")
-        kotlin.include("ai/**", "HubProtoJson.kt", "HubProtoSchema.kt", "HubProtoJsonTest.kt", "WireProtocolTest.kt")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/model")
+        kotlin.include("ai/**", "HubProtoJson.kt", "HubProtoSchema.kt", "HubProtoJsonTest.kt", "WireProtocolTest.kt", "ChatModelCompatibilityTest.kt")
     }
 }
 
 dependencies {
     implementation(project(":i18n-core"))
     implementation(project(":wire-proto"))
+    implementation(project(":chat-models"))
     implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")

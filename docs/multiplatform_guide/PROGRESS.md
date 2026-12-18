@@ -2,7 +2,7 @@
 
 [Start here](README.md) · [Android evidence](ANDROID.md) · [Acceptance](RELEASE.md)
 
-**[03 · Protocol generation](03.md) · Source complete, evidence pending.** Next in sequence when requested — [04 · Chat models and agent identities](04.md). Preserve the original Android path while [00](00-baseline.md) and [DL00](../device_link_guide/DL00-inventory.md) evidence is outstanding.
+**[04 · Chat models and agent identities](04.md) · Source complete, evidence pending.** Next in sequence when requested — [05 · Trajectory processing and inline media](05.md). Preserve the original Android path while [00](00-baseline.md) and [DL00](../device_link_guide/DL00-inventory.md) evidence is outstanding.
 
 Use Planned, Active, Source complete, Evidence pending, Blocked, Accepted or Reopened. Enter evidence per target. Use N/A only for a documented platform boundary. A row marked Source complete is still open. A narrow rollback reopens its dependent evidence.
 
@@ -15,7 +15,7 @@ Use this single ledger for both guides. Headless means the standalone Go service
 | [01 · Isolated desktop build](01.md) | Evidence pending | A1, A11 pending | Host details pending | Launch pending | Launch pending | N/A · JVM window only | [User reported launch success, host unspecified](01.md#selecting-the-desktop-build) |
 | [02 · Localization and generated text](02.md) | Evidence pending | A1, A10, A11 pending | 3 tests passed, live UI pending | Locale checks pending | Locale checks pending | N/A · Kotlin UI only | [Shared generator and pack locations](02.md#source-handoff) |
 | [03 · Protocol generation](03.md) | Evidence pending | A1, A2, A11 and linkage pending | 8 tests passed | JVM fixtures pending | JVM fixtures pending | N/A · Kotlin client only | [Generation, dependencies and fixtures](03.md#dependency-decision) |
-| [04 · Chat models and agent identities](04.md) | Planned | — | — | — | — | — | — |
+| [04 · Chat models and agent identities](04.md) | Evidence pending | Debug compile and 38 tests passed, A1/A2/A11 pending | 5 model tests passed | JVM fixtures pending | JVM fixtures pending | N/A · Kotlin clients only | [Shared sources and persistence](04.md#source-handoff) |
 | [05 · Trajectory processing and inline media](05.md) | Planned | — | — | — | — | — | — |
 | [06 · Profiles, preferences and secrets](06.md) | Planned | — | — | — | — | — | — |
 | [07 · Bridge and hub transport](07.md) | Planned | — | — | — | — | — | — |
@@ -147,3 +147,11 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 - Intel macOS, Microsoft JDK 21, input `858f349e2802e2ce80623dd9059b9ccc86eaa1d9` with local permission edits. Reproduced `GC overhead limit exceeded` in `:wire-proto:compileKotlin` with the default 512 MiB compiler heap. [Desktop-only Gradle settings](../../desktop/gradle.properties) now allow a 4 GiB Kotlin heap with G1 and one Gradle worker. Android settings are unchanged.
 - `./gradlew -p desktop :desktopApp:compileKotlin --console=plain` passed in 3m 29s. Then `./gradlew -p desktop test --console=plain` passed in 27s. DesktopLanguageTest 3, HubProtoJsonTest 4, WireProtocolTest 3 and WireStreamTest 1. All 11 passed with no skips. Generated Wire and shared hub codec warnings remain.
 - Results cover desktop JVM compilation and tests on this Mac. Android, other hosts, live UI changes and packaged linkage remain open. No install or app launch.
+
+### 2026-12-18 · 04 · Chat models and agent identities · Evidence pending
+
+- Clean input `272dec25f47e90ee4f8708326c837d5fa75e4f87`. [Source handoff](04.md#source-handoff) covers the desktop JVM `:chat-models` consumed by `:desktopApp`, the unchanged Android library configuration and the move of Conversation and AgentKind into the existing model source tree. No platform UI, browser, Mini Apps, bridge, cache or storage changes.
+- Intel macOS, JDK 21. `./gradlew -p desktop :desktopApp:compileKotlin :chat-models:compileKotlin --console=plain` passed. First desktop test run failed one new draft assertion because omitted clock defaults differed by 1 ms. Fixed the fixture to use fixed times for full comparisons and check saved draft fields independently. Production defaults are unchanged. `./gradlew -p desktop test --console=plain` then passed 16/16 with no skips, including five shared model tests.
+- Android debug Kotlin passed. Unit-test compilation initially failed on stale [SettingsNavigationTest](../../app/src/test/java/ai/antigem/ui/settings/navigation/SettingsNavigationTest.kt) APIs. Updated only tests to use visit-scoped agent edits for leave guards and the current search state. The first rerun exposed a stale Claude breadcrumb. Included the documented Agents parent and covered keeping edits separately from discarding them. These tests exercise the common guard, not Android server draft creation.
+- Final `./gradlew -Pandroid.builder.sdkDownload=false :app:compileDebugKotlin :app:testDebugUnitTest --tests 'ai.antigem.domain.model.ChatModelCompatibilityTest' --tests 'ai.antigem.data.agent.queue.*' --tests 'ai.antigem.ui.settings.navigation.SettingsNavigationTest' --console=plain` passed 38/38 with no skips (5 model, 5 queue file, 16 queue manager, 12 navigation). Existing compiler and deprecation warnings remain.
+- No installation, emulator, device or packaging checks. Next evidence is to reopen a matching pre-change profile on a phone, check draft restoration, and compare A1/A2/A11 including Compose skipping. Windows and Linux still need JVM runs. If Android regresses, move the two definitions back to app together and detach their desktop consumer tests until resolved. Retain the stored files unchanged. Next when requested is 05.

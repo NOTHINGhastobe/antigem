@@ -1,6 +1,6 @@
 # AntiGem on Android, macOS, Windows and Linux
 
-**18 December 2026 • [Phase 03 protocol generation](03.md) added • [Evidence pending](PROGRESS.md)**
+**18 December 2026 • [Phase 04 shared chat models](04.md) added • [Evidence pending](PROGRESS.md)**
 
 Keep one implementation of portable features and preserve native Android performance. The plan now covers **75 phases** across two guides. The existing 00–43 identifiers stay stable. DL00–DL30 insert Device Link work where it is needed. Follow the index in order.
 
