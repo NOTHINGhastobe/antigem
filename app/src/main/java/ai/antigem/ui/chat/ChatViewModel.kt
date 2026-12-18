@@ -97,9 +97,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val dshBackend = ai.antigem.data.agent.dsh.DshChatBackend(application, viewModelScope, store, dshPrefs, toolPreviews = true)
 
     /** Agent of the conversation on screen; chat actions go to that agent's backend. */
-    val activeAgent: StateFlow<AgentKind> = store.currentConversation
-        .map { it?.agent ?: AgentKind.AGY }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, AgentKind.AGY)
+    val activeAgent: StateFlow<AgentKind> = store.activeAgent(viewModelScope, AgentKind.AGY)
 
     init {
         // chats opened before show their kept newest part at once while their agent loads them (see messages)
@@ -1176,9 +1174,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val showArchivedChats: StateFlow<Boolean> = _showArchivedChats.asStateFlow()
     fun setShowArchivedChats(on: Boolean) { _showArchivedChats.value = on }
     fun stopStreaming() {
-        val conv = store.currentConversation.value
-        if (conv != null) messageQueue.finished(conv.agent, conv.id, stopped = true, userStop = true)
-        backendOf(conv?.agent).stopStreaming()
+        store.stop(messageQueue, backendOf(store.currentConversation.value?.agent))
     }
 
     /** Messages sent while the agent was working, waiting to be delivered (queued-messages card). */
@@ -2283,12 +2279,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
-        store.onTurnEnded = { agent, id, failed, stopped ->
-            viewModelScope.launch { messageQueue.finished(agent, id, failed, stopped) }
-        }
-        store.onThreadMoved = { agent, from, to ->
-            viewModelScope.launch { messageQueue.rekey(agent, from, to) }
-        }
+        store.bindQueue(viewModelScope, messageQueue::finished, messageQueue::rekey)
         viewModelScope.launch {
             // State changes wake the queue. Only a backend terminal event releases the next automatic send.
             merge(

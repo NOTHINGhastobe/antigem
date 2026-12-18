@@ -11,7 +11,10 @@ kotlin {
     jvmToolchain(21)
     sourceSets.named("main") {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote/core")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.include(
+            "AgentChatBackend.kt", "ChatSessionStore.kt", "queue/QueueFiles.kt",
+            "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
             "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
             "hubws/HubProtoJson.kt", "hubws/HubProtoSchema.kt", "hubws/HubWebSocket.kt",
             "hubws/WebSocketGrpcClient.kt",
@@ -22,7 +25,9 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/$hub")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/model")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/chat")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/data/agent/queue")
         kotlin.include(
+            "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
             "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt"
@@ -41,6 +46,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation("net.java.dev.jna:jna:5.17.0")
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation("com.google.jimfs:jimfs:1.3.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.0")
 }

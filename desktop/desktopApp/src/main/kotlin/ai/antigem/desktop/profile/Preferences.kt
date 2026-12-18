@@ -105,6 +105,7 @@ internal class PreferenceFile<T : Any>(
     serializer: KSerializer<T>,
     private val replace: (Path, Path) -> Unit,
     private val beforeWrite: suspend () -> Access.Problem? = { null },
+    private val limit: Int = 32 * 1024,
     private val valid: (T?, T) -> Boolean,
 ) {
     private val codec = Snapshot.serializer(serializer)
@@ -131,7 +132,7 @@ internal class PreferenceFile<T : Any>(
                     val body = json.encodeToString(codec, snapshot).encodeToByteArray()
                     val buffer = ByteBuffer.allocate(HEADER + body.size)
                     buffer.putInt(SCHEMA).put(checksum(body)).put(body).flip()
-                    if (buffer.remaining() > LIMIT) return@withLock Access.Problem.STORAGE_ERROR
+                    if (buffer.remaining() > limit) return@withLock Access.Problem.STORAGE_ERROR
                     val staged = Files.createTempFile(path.parent, ".preferences-", ".tmp")
                     try {
                         FileChannel.open(staged, WRITE, NOFOLLOW_LINKS).use { output ->
@@ -151,14 +152,14 @@ internal class PreferenceFile<T : Any>(
     private fun load(): Access<Snapshot<T>> {
         if (Files.isSymbolicLink(path.parent)) return Access.Problem.STORAGE_ERROR
         val bytes = try {
-            Files.newInputStream(path, NOFOLLOW_LINKS).use { it.readNBytes(LIMIT + 1) }
+            Files.newInputStream(path, NOFOLLOW_LINKS).use { it.readNBytes(limit + 1) }
         } catch (_: NoSuchFileException) {
             return Access.Problem.MISSING
         }
         if (bytes.size < HEADER) return Access.Problem.CORRUPT
         val input = ByteBuffer.wrap(bytes)
         if (input.int != SCHEMA) return Access.Problem.INCOMPATIBLE
-        if (bytes.size > LIMIT) return Access.Problem.CORRUPT
+        if (bytes.size > limit) return Access.Problem.CORRUPT
         val hash = ByteArray(32).also { input.get(it) }
         val body = bytes.copyOfRange(HEADER, bytes.size)
         if (!hash.contentEquals(checksum(body))) return Access.Problem.CORRUPT
@@ -178,7 +179,6 @@ internal class PreferenceFile<T : Any>(
         val json = Json { encodeDefaults = true }
         const val SCHEMA = 1
         const val HEADER = 4 + 32
-        const val LIMIT = 32 * 1024
         fun checksum(body: ByteArray) = MessageDigest.getInstance("SHA-256").digest(body)
     }
 }
