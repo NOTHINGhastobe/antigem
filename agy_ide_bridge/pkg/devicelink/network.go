@@ -170,9 +170,8 @@ func (n *network) dial(ctx context.Context, id string, addr netip.AddrPort) (*se
 }
 
 func (n *network) connect(ctx context.Context, id string, addr netip.AddrPort) (*session, error) {
-	if !addr.IsValid() || addr.Port() == 0 || addr.Addr().Is4In6() || addr.Addr().Is4() != n.bind.Addr().Is4() ||
-		!(addr.Addr().IsLoopback() || addr.Addr().IsGlobalUnicast() || addr.Addr().IsLinkLocalUnicast()) {
-		return nil, errNetwork
+	if err := n.verifyRoute(addr); err != nil {
+		return nil, err
 	}
 	peer, err := n.pins.active(id, "")
 	if err != nil {
@@ -200,10 +199,10 @@ func (n *network) connect(ctx context.Context, id string, addr netip.AddrPort) (
 	}
 	var timeout *quic.IdleTimeoutError
 	if !errors.As(err, &timeout) || ctx.Err() != nil {
-		return nil, err
+		return nil, reachability(err)
 	}
 	if n.tcp == nil {
-		return nil, errNetwork
+		return nil, errUDP
 	}
 	if _, err = n.pins.active(id, peer.Revision); err != nil {
 		return nil, err
@@ -419,7 +418,7 @@ func (n *network) dialTCP(ctx context.Context, peer Pin, addr netip.AddrPort) (r
 	for i := 0; i < lanes; i++ {
 		raw, e := d.DialContext(ctx, "tcp", addr.String())
 		if e != nil {
-			return nil, e
+			return nil, reachability(e)
 		}
 		stop := context.AfterFunc(ctx, func() { raw.Close() })
 		defer stop()

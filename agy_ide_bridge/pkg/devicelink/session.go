@@ -91,6 +91,7 @@ type session struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	idleTimer  *time.Timer
+	admitted   time.Time
 }
 
 func (s *session) path() string {
@@ -259,9 +260,18 @@ func (n *network) publish(s *session) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if n.sessions[s.peer.ID] != nil || len(n.sessions) >= 4 {
+	if old := n.sessions[s.peer.ID]; old != nil {
+		if old.ctx.Err() == nil {
+			// Only arbitrate overlapping connections. A later dial cannot evict a healthy owner.
+			if time.Since(old.admitted) > setup || !s.precedes(old) {
+				return errBusy
+			}
+			old.cancel()
+		}
+	} else if len(n.sessions) >= 4 {
 		return errBusy
 	}
+	s.admitted = time.Now()
 	s.idleTimer = time.AfterFunc(idle, s.cancel)
 	n.sessions[s.peer.ID] = s
 	n.workers.Go(func() {
@@ -280,7 +290,9 @@ func (n *network) publish(s *session) error {
 		readers.Wait()
 		s.idleTimer.Stop()
 		n.mu.Lock()
-		delete(n.sessions, s.peer.ID)
+		if n.sessions[s.peer.ID] == s {
+			delete(n.sessions, s.peer.ID)
+		}
 		n.mu.Unlock()
 	})
 	return nil

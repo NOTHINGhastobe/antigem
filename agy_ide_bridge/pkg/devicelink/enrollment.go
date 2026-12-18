@@ -133,7 +133,7 @@ func (a assertion) signed(der []byte) (string, error) {
 }
 
 type pairRequest struct {
-	Address, Generation                                 string
+	Address, Generation, Revision                       string
 	Fallback                                            bool
 	Action, Name, Key, Token, Peer, Signature, Decision string
 	Guest                                               int64

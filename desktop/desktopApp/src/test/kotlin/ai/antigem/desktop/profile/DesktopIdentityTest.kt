@@ -6,6 +6,7 @@ import java.io.DataOutputStream
 import java.security.SecureRandom
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Rule
@@ -93,6 +94,19 @@ class DesktopIdentityTest {
                 val session = connect(peer, listener.address)
                 assertEquals("quic", session.transport)
                 assertEquals(session.generation, host.connection(host.peers().single()).generation)
+                val route = LinkRoute.manual(listener.host, listener.port).single()
+                val seen = mutableListOf<PeerConnection>()
+                follow(peer, flowOf(route)) { seen.add(it) }
+                assertEquals(session.generation, seen.single().generation)
+                disconnect(session)
+                val remote = host.peers().single()
+                withTimeout(2_000) {
+                    while (runCatching { host.connection(remote) }.isSuccess) delay(10)
+                }
+                follow(peer, flowOf(route)) { seen.add(it) }
+                assertEquals(2, seen.size)
+                assertNotEquals(session.generation, seen.last().generation)
+                assertEquals(seen.last().generation, host.connection(remote).generation)
                 edit(peer, PeerEdit.RENAME, "Renamed")
                 assertEquals("Renamed", peers().single().alias)
                 edit(peer, PeerEdit.PAUSE)

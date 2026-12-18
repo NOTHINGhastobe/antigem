@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
 
-The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. The service records, scheduling and discovery sections describe future phases. Keep Device Link versioning independent of agent schemas and installer versions.
+The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. See [DL05](DL05.md#source-handoff) for discovery and recovery. Service records and operation scheduling describe future phases. Keep Device Link versioning independent of agent schemas and installer versions.
 
 ## Network paths
 
@@ -10,7 +10,7 @@ The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits a
 |---|---|
 | Default reachable pair | One configurable UDP listener on the host for QUIC. Multiplex streams for all permitted services. Both peers can initiate operations over one established session. The connecting party does not need public inbound agent ports. |
 | UDP unavailable | Explicitly enabled TLS/TCP listener, optionally using the same numeric port. UDP and TCP are distinct firewall permissions. Use the same authentication, operations and authorization. Keep interactive traffic separate from bulk queues. |
-| Nearby discovery | Scoped mDNS/DNS-SD with a distinct service type such as _antigem-link._udp. Discovery traffic is separate from QUIC. Provide manual and QR routes. Avoid sensitive advertising. |
+| Nearby discovery | Scoped mDNS/DNS-SD on `_antigem-link._udp.local.` with a temporary instance name and TXT `v=1`. Manual endpoints and address QR codes work independently. Always authenticate the selected pin. |
 | Real-time A/V | Link carries consent and negotiation. Native WebRTC can require other paths, including ICE candidates or TURN. One-port-only environments should expose the supported feature subset honestly. |
 | Optional internet relay | Opaque, authenticated peer-to-peer traffic through configured infrastructure. Distinct from WebRTC TURN and from generic proxying. Local-only mode works without rendezvous servers. |
 | Internal services | Owner-restricted local IPC, loopback bridge, private hub and local agent processes. No per-agent public listener and no inbound raw port selection by a peer. |
@@ -29,6 +29,12 @@ Each stream starts with exactly 43 bytes in network byte order. Seven single byt
 - After hello, encode one unsigned 32-bit length and that many bytes per request or response. Reject zero, truncation and lengths above 1024 for control or 32768 for bulk. Each lane admits one exchange at a time. The only request is a one-byte connectivity probe `01` with response `00`. Unknown payloads receive `04`. A successful probe confirms admission only. No grants, application inventory, content routing or durable acknowledgements.
 - Cap admitted sessions at four per owner, one per peer. Require QUIC address validation, cap incoming QUIC connections at 12 and concurrent TCP setup handlers at 20. Allow two inbound QUIC streams, zero unidirectional streams, 64 KiB receive window per stream and 256 KiB per connection. No datagrams, proactive keepalive or early data. TCP uses OS socket buffers. Both paths limit inbound probes to 32 per lane per one-second window and use no application backlog.
 - Allow four seconds for dial including fallback, 1.2 seconds of QUIC handshake inactivity, ten seconds per exchange or incomplete frame and 60 seconds of session inactivity. Earlier cancellation, credential expiry and guest deadlines win. A broken bulk stream retires independently. Control failure drains the generation. Do not replay interrupted work.
+
+## Route selection and recovery
+
+An address code is the ASCII string `antigem-route-v1|expiry|literal|port`, at most 128 characters. Expiry is Unix seconds with a maximum remaining lifetime of 120 seconds. No brackets, zone, DNS name, device key or invitation in the literal. Apply the receiving interface to IPv6 link-local addresses. Discovery, manual DNS and QR provide candidates only. Never match a peer by service name, address or TXT metadata.
+
+DL02 capability 3 operation 1 adds local `probe` and accepts the DL03 `Revision` on connect, connection and probe. Older explicit single-dial callers may omit it. Recovery callers must supply it. The on-wire operation remains the v1 connectivity probe. A probe checks the current pin and generation without exercising a service grant. Simultaneous handshakes use the lexicographically smaller initiating installation fingerprint, then the smaller exporter generation for a tie. Each registry entry owns its own teardown. Retiring an old generation must never remove its replacement.
 
 ## State and lifetime
 

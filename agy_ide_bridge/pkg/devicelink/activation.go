@@ -1,6 +1,7 @@
 package devicelink
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
@@ -10,7 +11,7 @@ import (
 
 func (r *Runtime) activate(cert tls.Certificate, pins pinStore, fallback bool) (*network, error) {
 	if err := r.enable(); err != nil {
-		return nil, errNetwork
+		return nil, publicFailure(reachability(err))
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -90,31 +91,44 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 		s.proposal = nil
 		r.disable()
 		return out, nil
-	case "connect", "connection", "disconnect":
+	case "connect", "connection", "disconnect", "probe":
 		if n == nil || n.pins.local != e.id {
 			return out, errNetwork
 		}
 		conn := n.lookup(q.Peer)
-		if q.Action == "connect" {
-			if conn != nil {
-				return out, errBusy
-			}
+		if _, err := n.pins.active(q.Peer, q.Revision); err != nil {
+			return out, err
+		}
+		if q.Action == "connect" && (conn == nil || conn.ctx.Err() != nil) {
 			addr, err := netip.ParseAddrPort(q.Address)
 			if err != nil {
-				return out, errNetwork
+				return out, errAddress
 			}
 			conn, err = n.dial(r.ctx, q.Peer, addr)
 			if err != nil {
-				for _, cause := range []error{errVersion, errCapability, errBusy, errChanged, errExpired, errStorage} {
-					if errors.Is(err, cause) {
-						return out, cause
-					}
+				// Trust and protocol failures stay terminal even if another
+				// connection appeared while this dial was in progress.
+				if !errors.Is(err, errBusy) && !errors.Is(err, context.Canceled) {
+					return out, publicFailure(err)
 				}
-				return out, errNetwork
+				// The opposite dial may have won the tie. Only return an already
+				// authenticated session for this exact pin.
+				conn = n.lookup(q.Peer)
+				if conn == nil || conn.ctx.Err() != nil {
+					return out, publicFailure(err)
+				}
 			}
 		}
-		if conn == nil {
-			return out, errNetwork
+		if conn == nil || conn.ctx.Err() != nil {
+			return out, errOffline
+		}
+		if q.Revision != "" && conn.peer.Revision != q.Revision {
+			return out, errChanged
+		}
+		if q.Action == "probe" {
+			if err := conn.probe(r.ctx); err != nil {
+				return out, publicFailure(err)
+			}
 		}
 		if q.Action == "disconnect" {
 			if q.Generation != hex.EncodeToString(conn.generation[:]) {
@@ -145,3 +159,12 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 }
 
 func (n *network) ready() bool { return n.ctx.Err() == nil && time.Now().Before(n.cert.Leaf.NotAfter) }
+
+func publicFailure(err error) error {
+	for _, cause := range []error{errVersion, errCapability, errBusy, errChanged, errExpired, errStorage, errUDP, errOffline, errAddress, errPermission, errRefused} {
+		if errors.Is(err, cause) {
+			return cause
+		}
+	}
+	return errNetwork
+}

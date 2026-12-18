@@ -184,7 +184,7 @@ func TestNoImplicitFallback(t *testing.T) {
 	pairDevices(t, a, b, 0)
 	x, y := endpointFor(t, a, "127.0.0.1:0", false), endpointFor(t, b, "127.0.0.1:0", true)
 	y.listener.Close()
-	if _, err := x.dial(t.Context(), b.id, y.bind); !errors.Is(err, errNetwork) {
+	if _, err := x.dial(t.Context(), b.id, y.bind); !errors.Is(err, errUDP) {
 		t.Fatal(err)
 	}
 }

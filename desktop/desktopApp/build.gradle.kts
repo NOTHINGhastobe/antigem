@@ -14,7 +14,7 @@ kotlin {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
         kotlin.include(
-            "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt",
+            "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt",
             "AgentChatBackend.kt", "ChatSessionStore.kt", "queue/QueueFiles.kt",
             "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
             "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
@@ -31,7 +31,7 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/agent/queue")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/devicelink")
         kotlin.include(
-            "LinkWireTest.kt", "PairingTest.kt",
+            "LinkWireTest.kt", "PairingTest.kt", "NearbyTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
@@ -45,6 +45,7 @@ dependencies {
     implementation(project(":wire-proto"))
     implementation(project(":chat-models"))
     implementation(project(":chat-engine"))
+    implementation("org.jmdns:jmdns:3.6.5")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)

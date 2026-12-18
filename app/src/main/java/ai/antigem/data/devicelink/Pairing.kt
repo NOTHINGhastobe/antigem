@@ -11,6 +11,8 @@ import java.security.MessageDigest
 import java.security.Signature
 import kotlin.io.encoding.Base64
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
@@ -29,8 +31,7 @@ internal class PairReview(
     val localName: String, val local: String, val remoteName: String, val remote: String,
     val host: Boolean, val until: Long, val guest: Long, internal val decision: String,
 )
-internal class PeerPin(val id: String, val alias: String, val state: String, val guest: Long)
-internal class LinkListener(val address: String, val fallback: Boolean)
+internal class PeerPin(val id: String, val alias: String, val state: String, val guest: Long, internal val revision: String)
 internal class PeerConnection(
     val peer: String, val generation: String, val transport: String, val resumed: Boolean, val until: Long,
 )
@@ -67,7 +68,8 @@ internal class Pairing(
     private val serial = Mutex()
     private var local = ""
     private var closed = false
-    private var listening = false
+    private var listener: LinkListener? = null
+    private val recovering = mutableMapOf<String, Job>()
     private var previous = ""
 
     private suspend fun call(action: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonObject {
@@ -82,7 +84,8 @@ internal class Pairing(
         } finally { reply.fill(0) }
         if ("Error" in json) throw PairFailure(when (val code = json.text("Error")) {
             "expired", "trust_unavailable", "identity_changed", "already_known",
-            "unsupported_version", "unsupported_capability", "session_busy", "transport_unavailable" -> code
+            "unsupported_version", "unsupported_capability", "session_busy", "transport_unavailable",
+            "network_permission", "connection_refused", "address_changed", "udp_unreachable", "offline" -> code
             else -> "invalid_enrollment"
         })
         if (json.text("Local") != local) throw PairFailure("identity_changed")
@@ -99,7 +102,8 @@ internal class Pairing(
     internal suspend fun close() = withContext(NonCancellable) {
         serial.withLock {
             try {
-                if (listening) call("offline")
+                stopRoutes()
+                if (listener != null) call("offline")
                 if (local.isNotEmpty()) call("cancel")
             } catch (_: IOException) {
                 // The owner may have already torn down this generation.
@@ -155,20 +159,87 @@ internal class Pairing(
             !parts[2].matches(Regex("[0-9a-f]{64}"))
         ) throw PairFailure("identity_changed")
         val signed = signature(currentKey(), message)
-        listening = true
         val result = call("listen") { put("Signature", signed.hexText()); put("Fallback", allowTcp) }
-        LinkListener(result.text("Address"), result["Fallback"]?.jsonPrimitive?.boolean == true)
+        LinkListener(result.text("Address"), result["Fallback"]?.jsonPrimitive?.boolean == true).also { listener = it }
     }
 
-    suspend fun offline() = onWorker { call("offline"); listening = false }
+    private fun stopRoutes() {
+        listener?.stopped?.complete(Unit)
+        recovering.values.forEach { it.cancel() }
+        recovering.clear()
+    }
+
+    suspend fun offline() = onWorker {
+        stopRoutes()
+        call("offline")
+        listener = null
+    }
 
     suspend fun connect(peer: PeerPin, address: String): PeerConnection = onWorker {
         currentKey()
-        connection(call("connect") { put("Peer", peer.id); put("Address", address) }, peer)
+        connection(call("connect") { put("Peer", peer.id); put("Revision", peer.revision); put("Address", address) }, peer)
     }
 
     suspend fun connection(peer: PeerPin): PeerConnection = onWorker {
-        connection(call("connection") { put("Peer", peer.id) }, peer)
+        connection(call("connection") { put("Peer", peer.id); put("Revision", peer.revision) }, peer)
+    }
+
+    suspend fun connect(peer: PeerPin, route: LinkRoute): PeerConnection {
+        route.check()
+        return connect(peer, route.address)
+    }
+
+    // Supply only the explicitly selected route. A null event suspends it.
+    // Reconcile against the new owner generation without replaying operations.
+    suspend fun follow(
+        peer: PeerPin, routes: Flow<LinkRoute?>, reconcile: suspend (PeerConnection) -> Unit,
+    ) = coroutineScope {
+        val owner = coroutineContext.job
+        serial.withLock {
+            if (closed || listener == null) throw PairFailure("offline")
+            if (peer.id in recovering) throw PairFailure("session_busy")
+            recovering[peer.id] = owner
+        }
+        var active: PeerConnection? = null
+        try {
+            routes.collectLatest { route ->
+                if (route == null) {
+                    active?.let { retire(it) }
+                    active = null
+                    return@collectLatest
+                }
+                route.check()
+                val live = try {
+                    onWorker {
+                        currentKey()
+                        connection(call("probe") { put("Peer", peer.id); put("Revision", peer.revision) }, peer)
+                    }
+                } catch (e: PairFailure) {
+                    if (e.reason != "offline") throw e
+                    reconnect { connect(peer, route) }
+                }
+                if (active?.generation != live.generation) {
+                    active = live
+                    reconcile(live)
+                }
+            }
+        } catch (e: PairFailure) {
+            if (e.reason == "address_changed") active?.let { retire(it) }
+            throw e
+        } finally {
+            withContext(NonCancellable) {
+                serial.withLock { if (recovering[peer.id] === owner) recovering.remove(peer.id) }
+            }
+        }
+    }
+
+    private suspend fun retire(session: PeerConnection) = onWorker {
+        try {
+            call("disconnect") { put("Peer", session.peer); put("Generation", session.generation) }
+        } catch (e: PairFailure) {
+            if (e.reason != "offline" && e.reason != "identity_changed") throw e
+        }
+        Unit
     }
 
     private fun connection(result: JsonObject, peer: PeerPin): PeerConnection {
@@ -179,6 +250,7 @@ internal class Pairing(
 
     suspend fun disconnect(session: PeerConnection) = onWorker {
         call("disconnect") { put("Peer", session.peer); put("Generation", session.generation) }
+        recovering.remove(session.peer)?.cancel()
         Unit
     }
 
@@ -212,10 +284,11 @@ internal class Pairing(
     suspend fun peers(): List<PeerPin> = onWorker {
         call("list")["Peers"]?.jsonArray.orEmpty().map {
             val p = it.jsonObject
-            PeerPin(p.text("ID"), p.text("Alias"), p.text("State"), p.seconds("Guest"))
+            PeerPin(p.text("ID"), p.text("Alias"), p.text("State"), p.seconds("Guest"), p.text("Revision"))
         }
     }
     suspend fun edit(peer: PeerPin, action: PeerEdit, alias: String = "") = onWorker {
+        if (action != PeerEdit.RENAME) recovering.remove(peer.id)?.cancel()
         call(action.name.lowercase()) { put("Peer", peer.id); put("Name", alias) }
         Unit
     }
