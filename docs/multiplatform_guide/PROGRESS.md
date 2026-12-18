@@ -104,7 +104,7 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 - Keep Android native and prioritize phone performance.
 - Extend the existing Go executable with pkg/devicelink and integrate it with Kotlin. No second networking daemon. Retire SSH-based app connectivity and the old VS Code dependency after parity.
 - Desktop uses an external browser extension. Exclude embedded browsing and Mini Apps.
-- Execute one phase at a time. The guide is a plan and confers no command permissions.
+- Execute one phase at a time. [Standing permission](README.md#verification-permissions) covers Kotlin compilation and automated tests without installation. The user handles installs.
 
 ## Session history
 

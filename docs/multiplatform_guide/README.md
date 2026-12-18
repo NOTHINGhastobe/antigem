@@ -13,9 +13,15 @@ The first linked service is a scoped project list in DL09. The first desktop cha
 1. Read [PROGRESS](PROGRESS.md), [scope](SCOPE.md), [architecture](ARCHITECTURE.md), [phone policy](ANDROID.md), the selected phase and the repository [instructions](../../AGENTS.md). Paths such as data/agent are relative to app/src/main/java/ai/antigem unless marked otherwise. The [source map](SOURCES.md) links the planning snapshot.
 2. Start with 00. For a request such as “implement phase 05”, work on that phase only. The previous link gives the default order. Read prior handoffs and determine actual dependencies before changing code. Do not start the next phase automatically. Large phases have separately recordable steps. If asked for one step, stop at that step.
 3. Preserve existing work, uncommitted changes and known defects. Read [project notes](../../notes.md) and open guide logs. Keep diffs narrow. Make each move reversible without destructive repository operations. A path or name in the guide is a starting point. Re-read the live implementation before moving it.
-4. Evidence checklists describe outcomes for later validation. **They never authorize commands.** Compile checks, builds, Gradle tasks, tests, lint, installs and other verification commands each require an explicit request for that action in the current prompt. No emulator unless explicitly requested. Do not infer authorization from this guide or a previous phase. Use existing evidence where applicable and mark missing evidence pending. Never claim a pass from inspection alone.
+4. Follow the [verification permissions](#verification-permissions) below. Evidence checklists grant no additional permissions. Record actual results and mark missing evidence pending. Never claim a pass from inspection alone.
 5. Keep the working Android path available until parity is demonstrated. New desktop-only work need not wait for unrelated phone measurements. Never accept a replacement of a phone hot path without the applicable reference and candidate evidence. Pending evidence follows the work to final acceptance.
 6. Update the log with changes, evidence, remaining risks and smallest recovery step. End with a concise handoff. No automatic commits, release publication or changes outside the chosen scope.
+
+## Verification permissions
+
+For all phases in this combined roadmap, including Device Link, agents have **standing permission to compile Kotlin and run relevant automated tests** without asking again. This includes Gradle tasks such as `compileKotlin`, `compileDebugKotlin`, `test` and `testDebugUnitTest`, plus their required prerequisites. Record what ran and any failures in [PROGRESS](PROGRESS.md).
+
+**The user handles installation.** Skip any task that installs an app or test APK, including connected Android tests that deploy one automatically. Full builds, packaging, lint, app launches, emulator use and other verification commands still require an explicit request in the current prompt under [AGENTS.md](../../AGENTS.md).
 
 ## Non-negotiable boundaries
 

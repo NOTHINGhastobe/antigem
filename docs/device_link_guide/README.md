@@ -30,7 +30,7 @@ One installation can share files and control a trusted computer without an agent
 
 ## Phase sequence
 
-Follow the [combined index](../multiplatform_guide/README.md#phase-index) in order, one phase per request. This local list shows where the DL phases belong. New names, CLI options and UI controls are proposals. Nothing here authorizes commands, installations or actual pairing.
+Follow the [combined index](../multiplatform_guide/README.md#phase-index) in order, one phase per request. This local list shows where the DL phases belong. New names, CLI options and UI controls are proposals. The [standing verification permissions](../multiplatform_guide/README.md#verification-permissions) cover Kotlin compilation and automated tests. The user handles installs. Actual pairing requires explicit authorization.
 
 ### After 00, before 01
 
@@ -83,7 +83,7 @@ Follow the [combined index](../multiplatform_guide/README.md#phase-index) in ord
 
 ## Ownership and completion
 
-Use the [repository instructions](../../AGENTS.md) throughout. Evidence checklists describe future results. Leave unknowns pending and do not execute a verification command without that specific authorization in the current request. Follow [Android performance rules](../multiplatform_guide/ANDROID.md) at every phase.
+Use the [repository instructions](../../AGENTS.md) throughout. Evidence checklists grant no additional permissions. Leave unknowns pending and follow [Android performance rules](../multiplatform_guide/ANDROID.md) at every phase.
 
 Each feature lands with a named operation, capability, owner, platform adapter, consent and refusal path, teardown, product UI and evidence. A hidden button, mock session, placeholder or unsupported flag alone cannot close a capability. Time-limited or optional permissions are part of the product design. Unavailable hardware or OS limits must be documented per target rather than generalized.
 
