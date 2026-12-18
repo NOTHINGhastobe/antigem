@@ -13,8 +13,8 @@ Use this single ledger for both guides. Headless means the standalone Go service
 | [00 · Android baseline and scope](00.md) | Evidence pending | A1–A11 pending | Intel host recorded | Host unconfirmed | Host unconfirmed | VPS unconfirmed | [Reference and gaps](00-baseline.md) |
 | [DL00 · Scope, peer identity and migration inventory](../device_link_guide/DL00.md) | Evidence pending | Legacy and 32-bit runs pending | Pair pending | Pair pending | Pair pending | Attach pending | [Routes, identity and workloads](../device_link_guide/DL00-inventory.md) |
 | [01 · Isolated desktop build](01.md) | Evidence pending | A1, A11 pending | Host details pending | Launch pending | Launch pending | N/A · JVM window only | [User reported launch success, host unspecified](01.md#selecting-the-desktop-build) |
-| [02 · Localization and generated text](02.md) | Evidence pending | A1, A10, A11 pending | Locale checks pending | Locale checks pending | Locale checks pending | N/A · Kotlin UI only | [Shared generator and pack locations](02.md#source-handoff) |
-| [03 · Protocol generation](03.md) | Evidence pending | A1, A2, A11 and linkage pending | JVM fixtures pending | JVM fixtures pending | JVM fixtures pending | N/A · Kotlin client only | [Generation, dependencies and fixtures](03.md#dependency-decision) |
+| [02 · Localization and generated text](02.md) | Evidence pending | A1, A10, A11 pending | 3 tests passed, live UI pending | Locale checks pending | Locale checks pending | N/A · Kotlin UI only | [Shared generator and pack locations](02.md#source-handoff) |
+| [03 · Protocol generation](03.md) | Evidence pending | A1, A2, A11 and linkage pending | 8 tests passed | JVM fixtures pending | JVM fixtures pending | N/A · Kotlin client only | [Generation, dependencies and fixtures](03.md#dependency-decision) |
 | [04 · Chat models and agent identities](04.md) | Planned | — | — | — | — | — | — |
 | [05 · Trajectory processing and inline media](05.md) | Planned | — | — | — | — | — | — |
 | [06 · Profiles, preferences and secrets](06.md) | Planned | — | — | — | — | — | — |
@@ -141,3 +141,9 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 - Input `d6b85931315a6f10e9238b57d554e1f060125442` with Phase 02 edits present. Added isolated desktop `:wire-proto` and its desktopApp dependency. Both builds use the same proto inputs. Added shared app-level Wire fixtures and a desktop loopback stream fixture. No Android production code, bridge, schema, filter, shrinker or transport changes.
 - [Dependency decision](03.md#dependency-decision) records Wire's 5.5.0 OkHttp request and existing Android 4.12.0 forces. No resolution, binary linkage, builds, tests or phone checks requested or run. No platform accepted. Keep A1/A2/A11 and the previous localization evidence open.
 - First evidence step when authorized is to compare both consumers' production and test graphs, then verify generation and the fixtures in each build. If linkage fails, isolate the desktop dependency and fixtures without changing Android's pins. Next when requested is 04.
+
+### 2026-12-18 · 02–03 · Desktop compilation and tests
+
+- Intel macOS, Microsoft JDK 21, input `858f349e2802e2ce80623dd9059b9ccc86eaa1d9` with local permission edits. Reproduced `GC overhead limit exceeded` in `:wire-proto:compileKotlin` with the default 512 MiB compiler heap. [Desktop-only Gradle settings](../../desktop/gradle.properties) now allow a 4 GiB Kotlin heap with G1 and one Gradle worker. Android settings are unchanged.
+- `./gradlew -p desktop :desktopApp:compileKotlin --console=plain` passed in 3m 29s. Then `./gradlew -p desktop test --console=plain` passed in 27s. DesktopLanguageTest 3, HubProtoJsonTest 4, WireProtocolTest 3 and WireStreamTest 1. All 11 passed with no skips. Generated Wire and shared hub codec warnings remain.
+- Results cover desktop JVM compilation and tests on this Mac. Android, other hosts, live UI changes and packaged linkage remain open. No install or app launch.
