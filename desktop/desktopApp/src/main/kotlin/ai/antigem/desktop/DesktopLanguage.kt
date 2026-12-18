@@ -4,14 +4,11 @@ import ai.antigem.i18n.I18n
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-internal val LocalLanguageVersion = staticCompositionLocalOf { 0 }
 
 /** One publisher for the process-wide L accessors, including edits to the active language. */
 internal object DesktopLanguage {

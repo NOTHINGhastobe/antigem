@@ -112,6 +112,10 @@ internal class Preferences(
         roots.config.resolve("window.prefs"), "desktop-window", serializer, replace,
     ) { _, _ -> true }
 
+    fun appearance() = PreferenceFile(
+        roots.config.resolve("appearance.prefs"), "desktop-appearance", DesktopAppearancePrefs.serializer(), replace,
+    ) { _, next -> next.isValid() }
+
     fun profile(id: ProfileId) = profile(ProfileRef(id))
 
     fun profile(ref: ProfileRef) = PreferenceFile(

@@ -5,7 +5,27 @@ plugins {
     kotlin("jvm")
     alias(libs.plugins.kotlin.serialization)
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.compose") version "1.12.2"
+    id("org.jetbrains.compose") version "1.13.0"
+}
+
+val hostSkikoTarget: String = run {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    val osName = when {
+        os.contains("mac") || os.contains("darwin") -> "macos"
+        os.contains("win") -> "windows"
+        else -> "linux"
+    }
+    val archName = when {
+        arch == "aarch64" || arch == "arm64" -> "arm64"
+        else -> "x64"
+    }
+    "$osName-$archName"
+}
+
+configurations.configureEach {
+    // ui-skiko-desktop pulls all-platform Skiko runtimes (~45 MB); keep desktop builds host-scoped.
+    exclude(group = "org.jetbrains.skiko", module = "skiko-awt-runtime-all")
 }
 
 kotlin {
@@ -17,6 +37,11 @@ kotlin {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/agents")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/theme")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/i18n")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/foundation")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/components")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/chat")
         kotlin.include(
             "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt", "PeerChannels.kt",
             "LinkedServices.kt", "HostPermissions.kt", "HostPermissionsPage.kt",
@@ -29,6 +54,14 @@ kotlin {
             "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
             "hubws/HubProtoJson.kt", "hubws/HubProtoSchema.kt", "hubws/HubWebSocket.kt",
             "hubws/WebSocketGrpcClient.kt",
+            "AppTheme.kt", "Color.kt", "Type.kt", "EtaAppearance.kt", "ThemeState.kt",
+            "ThemeFonts.kt", "ChatType.kt", "FontValidation.kt", "FontScale.kt", "UiEffects.kt",
+            "LanguageLocals.kt",
+            "PlatformUiSlots.kt",
+            "ChatBackdropCore.kt", "ChatCircleButton.kt", "ChatActionIcons.kt", "WaveDivider.kt",
+            "UiA11y.kt", "AgentBrand.kt", "MessageInk.kt", "ChatMenu.kt", "ChatMenuHost.kt",
+            "AgentStatusDot.kt",
+            "ChatFrameMetrics.kt", "ChatHeaderFrame.kt",
         )
     }
     sourceSets.named("test") {
@@ -39,12 +72,15 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/chat")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/agent/queue")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/devicelink")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/theme")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/components")
         kotlin.include(
             "LinkWireTest.kt", "PairingTest.kt", "NearbyTest.kt", "PeerChannelsTest.kt", "LinkedServicesTest.kt", "HostPermissionsTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
-            "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt"
+            "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt",
+            "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt",
         )
     }
 }
@@ -57,7 +93,23 @@ val generateBridgeVersion = tasks.register("generateBridgeVersion") {
     doLast { target.get().asFile.writeText(bridgeVersion(source.asFile)) }
 }
 
-tasks.processResources { from(generateBridgeVersion) }
+tasks.processResources {
+    from(generateBridgeVersion)
+    from("../../app/src/main/res/font") {
+        include("jetbrains_mono_regular.ttf", "jetbrains_mono_bold.ttf")
+        into("fonts")
+    }
+    from("../../app/src/main/res/drawable-nodpi") {
+        include("agent_logo_*.png")
+        into("logos")
+    }
+    from("../../app/src/main/assets/licenses") {
+        into("licenses")
+    }
+}
+
+val composeDesktopVersion = "1.13.0"
+val miuixVersion = libs.versions.miuix.get()
 
 dependencies {
     implementation(project(":i18n-core"))
@@ -67,12 +119,26 @@ dependencies {
     implementation("org.jmdns:jmdns:3.6.5")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.ibm.icu:icu4j:76.1")
-    implementation(compose.desktop.currentOs)
+    implementation("org.jetbrains.compose.desktop:desktop-jvm:$composeDesktopVersion")
+    implementation("org.jetbrains.compose.ui:ui-desktop:$composeDesktopVersion")
+    implementation("org.jetbrains.compose.foundation:foundation-desktop:$composeDesktopVersion")
+    implementation("org.jetbrains.skiko:skiko-awt-runtime-$hostSkikoTarget:0.156.1")
+    implementation("org.jetbrains.compose.material3:material3-desktop:$composeDesktopVersion")
+    implementation("org.jetbrains.compose.material:material-icons-extended-desktop:1.7.3")
+    implementation("top.yukonga.miuix.kmp:miuix-core-desktop:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-desktop:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-desktop:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-squircle-desktop:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-material-desktop:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-glass-desktop:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-desktop:$miuixVersion")
+    implementation("androidx.navigationevent:navigationevent-compose-desktop:${libs.versions.navigationEvent.get()}")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
     implementation(libs.kotlinx.serialization.json)
     implementation("net.java.dev.jna:jna:5.17.0")
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation("org.jetbrains.compose.ui:ui-test-junit4-desktop:$composeDesktopVersion")
     testImplementation("com.google.jimfs:jimfs:1.3.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.0")
 }

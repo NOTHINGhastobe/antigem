@@ -6,11 +6,22 @@ import ai.antigem.desktop.transport.*
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
 import ai.antigem.i18n.L.desktopAttach as T
+import ai.antigem.theme.AppColors
+import ai.antigem.theme.ChatMono
+import ai.antigem.theme.ChatType
+import ai.antigem.ui.agents.AgentStatusDot
+import ai.antigem.ui.chat.ChatHeaderFrame
+import ai.antigem.ui.components.AgentLogo
+import ai.antigem.ui.components.ChatHeaderBand
+import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.WaveDivider
+import ai.antigem.ui.components.capturePage
+import ai.antigem.ui.components.uiSurfacePanel
+import ai.antigem.ui.foundation.LocalUiSelectionHost
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,19 +31,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.awt.Component
 import javax.swing.JOptionPane
 import javax.swing.JPasswordField
 import kotlinx.coroutines.launch
-
-private val accent = Color(0xff186456)
-private val muted = Color(0xff52636a)
-private val ink = Color(0xff172c32)
-private val paper = Color(0xfff3f6f6)
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 
 private fun Issue.message() = when (this) {
     Issue.OFFLINE -> T.offline
@@ -68,40 +76,79 @@ private fun prompt(parent: Component, action: String): ByteArray? {
 }
 
 @Composable
-private fun Heading(value: String) = Text(value, style = MaterialTheme.typography.h6, fontWeight = FontWeight.SemiBold)
+private fun Heading(value: String) = Text(
+    value,
+    style = MaterialTheme.typography.titleMedium,
+    fontWeight = FontWeight.SemiBold,
+    color = MaterialTheme.colorScheme.onSurface,
+)
 
 @Composable
-private fun Note(value: String) = Text(value, color = muted, style = MaterialTheme.typography.body2)
+private fun Note(value: String) = Text(
+    value,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodySmall,
+)
 
 @Composable
-private fun Alert(value: String) = Text(value, color = MaterialTheme.colors.error)
+private fun Alert(value: String) = Text(
+    value,
+    color = MaterialTheme.colorScheme.error,
+    style = MaterialTheme.typography.bodyMedium,
+)
 
 @Composable
 private fun Identifier(label: String, value: String) {
     Note(label)
-    SelectionContainer {
-        Text(value, fontFamily = FontFamily.Monospace,
-            style = MaterialTheme.typography.body2.copy(textDirection = TextDirection.Ltr))
+    LocalUiSelectionHost.current.Selectable {
+        Text(
+            value,
+            fontFamily = ChatMono,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+        )
     }
 }
 
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(Modifier.fillMaxWidth().uiSurfacePanel(shape, backdrop = null)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
 @Composable
 private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), change: (String) -> Unit) {
-    OutlinedTextField(value, change, modifier, label = { Text(label) }, singleLine = true,
-        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr))
+    OutlinedTextField(
+        value = value,
+        onValueChange = change,
+        modifier = modifier,
+        label = { Text(label) },
+        singleLine = true,
+        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+    )
+}
+
+private fun WorkspaceState.statusColors(): List<Color> = when {
+    !attached -> listOf(AppColors.textSecondary.copy(alpha = 0.45f))
+    hub == HubState.READY -> listOf(AppColors.success)
+    hub == HubState.STARTING || loading -> listOf(AppColors.warning)
+    hub == HubState.ERROR -> listOf(AppColors.danger)
+    else -> listOf(AppColors.info)
 }
 
 @Composable
 internal fun WorkspaceView(
-    parent: Component, controller: WorkspaceController, preferences: Preferences,
-    restored: Placement, warning: String?, selected: (ProfileRef, EndpointId) -> Unit, quit: () -> Unit,
+    parent: Component,
+    controller: WorkspaceController,
+    preferences: Preferences,
+    restored: Placement,
+    warning: String?,
+    appearance: DesktopAppearancePrefs = DesktopAppearancePrefs(),
+    onAppearanceChange: (DesktopAppearancePrefs) -> Unit = {},
+    selected: (ProfileRef, EndpointId) -> Unit,
+    quit: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
     val focus = LocalFocusManager.current
@@ -172,20 +219,77 @@ internal fun WorkspaceView(
         choosing = null
         controller.disconnect()
     }
-    MaterialTheme(colors = lightColors(primary = accent, background = paper, onSurface = ink)) {
-        Column(Modifier.fillMaxSize().background(paper).onPreviewKeyEvent { event ->
+    val surface = MaterialTheme.colorScheme.surface
+    val pageBackdrop = LocalChatPage.current
+
+    Column(
+        Modifier.fillMaxSize().background(surface).onPreviewKeyEvent { event ->
             when {
                 event.type != KeyEventType.KeyDown -> false
                 event.key == Key.Tab -> focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                 event.key == Key.Escape && busy -> { cancel(); true }
                 else -> false
             }
-        }.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("AntiGem", color = accent, style = MaterialTheme.typography.h5, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f))
-                TextButton(onClick = quit) { Text(T.quit) }
+        }
+    ) {
+        ChatHeaderBand { bandBackdrop ->
+            Box(Modifier.fillMaxWidth().padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding, vertical = 4.dp)) {
+                ChatHeaderFrame(
+                    start = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AgentLogo(AgentKind.AGY, Modifier.size(22.dp), background = surface)
+                        }
+                    },
+                    end = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppearanceMenuButton(appearance, onAppearanceChange, backdrop = bandBackdrop)
+                            TextButton(onClick = quit) { Text(T.quit) }
+                        }
+                    },
+                    center = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                L.settings.shell.antigem,
+                                style = ChatType.title,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                AgentStatusDot(
+                                    colors = state.statusColors(),
+                                    size = 8.dp,
+                                    pulsing = busy || state.hub == HubState.STARTING,
+                                )
+                                Text(
+                                    text = when {
+                                        busy -> T.loading
+                                        state.attached && state.peer != null -> T.peer
+                                        state.attached -> T.local
+                                        else -> T.connections
+                                    },
+                                    style = ChatType.project,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                )
             }
+        }
+
+        Column(
+            Modifier.weight(1f).fillMaxWidth().capturePage(pageBackdrop)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             warning?.let { Alert(it) }
             BoxWithConstraints {
                 val selector: @Composable () -> Unit = {
@@ -209,16 +313,16 @@ internal fun WorkspaceView(
                         saved?.let { ids ->
                             if (ids.isEmpty()) Note(T.noProfile)
                             ids.forEach { id ->
-                                OutlinedButton(onClick = { choose(id) }) {
-                                    Column {
+                                OutlinedButton(onClick = { choose(id) }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
                                         Note(if (id.peer == null) T.local else T.peer)
-                                        Text(id.id.value, fontFamily = FontFamily.Monospace)
-                                        id.peer?.let { Text(it, fontFamily = FontFamily.Monospace) }
+                                        Text(id.id.value, fontFamily = ChatMono, style = MaterialTheme.typography.bodySmall)
+                                        id.peer?.let { Text(it, fontFamily = ChatMono, style = MaterialTheme.typography.bodySmall) }
                                     }
                                 }
                             }
                         }
-                        Divider()
+                        WaveDivider(T.version)
                         Note(T.detail)
                         Note(T.version + "  " + controller.version)
                     }
@@ -260,7 +364,7 @@ internal fun WorkspaceView(
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(ws, { ws = it })
-                                        Text(T.switchMode)
+                                        Text(T.switchMode, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                 }
                                 (problem ?: state.issue)?.let { Alert(it.message()) }
@@ -307,10 +411,19 @@ internal fun WorkspaceView(
     }
 }
 
+private fun Availability?.dotColor(): Color = when (this) {
+    Availability.RUNNING -> AppColors.success
+    Availability.STARTING -> AppColors.warning
+    Availability.INSTALLED -> AppColors.info
+    Availability.STOPPED, Availability.UNAVAILABLE -> AppColors.danger
+    Availability.MISSING, null -> AppColors.textSecondary.copy(alpha = 0.5f)
+}
+
 @Composable
 private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit, openCodex: (() -> Unit)? = null) {
     val linked = state.peer != null
     val idle = !state.listing && state.checking == null
+    val cardBg = AppColors.card
     Panel {
         Heading(T.workspace)
         Detail(T.bridge, T.reachable)
@@ -331,7 +444,7 @@ private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit, openCodex
             Authentication.FAILED -> T.failed
             Authentication.PRIVATE -> T.privateState
         })
-        Divider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Heading(T.agents)
         Note(if (linked) T.peerChecks else T.localChecks)
         if (!linked) Detail("Antigravity", when (state.hub) {
@@ -343,9 +456,17 @@ private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit, openCodex
         for ((kind, name) in listOf(AgentKind.AGY to "Antigravity", AgentKind.CODEX to "Codex",
             AgentKind.CLAUDE to "Claude Code", AgentKind.OPENCODE to "OpenCode", AgentKind.DSH to "DeepSeek Harness")) {
             if (!linked && kind == AgentKind.AGY) continue
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AgentLogo(kind, Modifier.size(20.dp), background = cardBg)
                 Column(Modifier.weight(1f)) {
-                    Text(name)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(name, color = MaterialTheme.colorScheme.onSurface)
+                        AgentStatusDot(
+                            colors = listOf(state.agents[kind].dotColor()),
+                            size = 8.dp,
+                            pulsing = state.checking == kind || state.agents[kind] == Availability.STARTING,
+                        )
+                    }
                     Note(if (state.checking == kind) T.checking else state.agents[kind]?.label() ?: T.unknown)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -357,12 +478,12 @@ private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit, openCodex
             }
         }
         state.readIssue?.let { Alert(it.message()) }
-        Divider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Heading(T.projects)
         OutlinedButton(onClick = { check(null) }, enabled = idle) { Text(if (state.listing) T.checking else T.list) }
         state.projects?.let { names ->
             Note(if (names.isEmpty()) T.empty else T.limit)
-            names.forEach { Text(it) }
+            names.forEach { Text(it, color = MaterialTheme.colorScheme.onSurface) }
         }
     }
 }
@@ -370,8 +491,8 @@ private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit, openCodex
 @Composable
 private fun Detail(title: String, value: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, Modifier.weight(1f))
-        Text(value, color = accent, fontWeight = FontWeight.Medium)
+        Text(title, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+        Text(value, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
     }
 }
 

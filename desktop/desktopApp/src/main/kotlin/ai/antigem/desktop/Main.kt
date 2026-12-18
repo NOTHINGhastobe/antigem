@@ -3,10 +3,9 @@ package ai.antigem.desktop
 import ai.antigem.data.devicelink.hostWindowActive
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.shell.*
+import ai.antigem.desktop.theme.DesktopTheme
 import ai.antigem.i18n.L
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.awt.Desktop
@@ -23,6 +22,7 @@ fun main(args: Array<String>) = application {
     val roots = remember { DesktopRoots.current() }
     val profiles = remember { DesktopProfiles(Preferences(roots)) }
     val file = remember { profiles.preferences.window(Placement.serializer()) }
+    val appearanceFile = remember { profiles.preferences.appearance() }
     val appScope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val controller = remember { WorkspaceController(appScope, roots, profiles, compatibleVersion()) }
     DisposableEffect(controller) { onDispose { controller.close() } }
@@ -34,13 +34,25 @@ fun main(args: Array<String>) = application {
     }
 
     var loaded by remember { mutableStateOf<Access<Snapshot<Placement>>?>(null) }
-    LaunchedEffect(Unit) { loaded = file.read() }
+    var appearanceLoaded by remember { mutableStateOf<Access<Snapshot<DesktopAppearancePrefs>>?>(null) }
+    LaunchedEffect(Unit) {
+        loaded = file.read()
+        appearanceLoaded = appearanceFile.read()
+    }
     val result = loaded ?: return@application
+    val appearanceResult = appearanceLoaded ?: return@application
     val snapshot = (result as? Access.Ready)?.value
+    val appearanceSnapshot = (appearanceResult as? Access.Ready)?.value
     val initial = remember { (snapshot?.preferences ?: Placement.initial()).clamp(Placement.desktop()) }
+    val initialAppearance = remember { (appearanceSnapshot?.preferences ?: DesktopAppearancePrefs()).normalized() }
     var latest by remember { mutableStateOf(initial) }
     var revision by remember { mutableStateOf(snapshot?.revision) }
     var unavailable by remember { mutableStateOf(result is Access.Problem && result != Access.Problem.MISSING) }
+    var appearance by remember { mutableStateOf(initialAppearance) }
+    var appearanceRevision by remember { mutableStateOf(appearanceSnapshot?.revision) }
+    var appearanceUnavailable by remember {
+        mutableStateOf(appearanceResult is Access.Problem && appearanceResult != Access.Problem.MISSING)
+    }
     var closing by remember { mutableStateOf(false) }
     val state = rememberWindowState(position = WindowPosition(initial.x.dp, initial.y.dp),
         width = initial.width.dp, height = initial.height.dp)
@@ -54,6 +66,16 @@ fun main(args: Array<String>) = application {
                 }
             }
             if (exiting) exitApplication()
+        }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { appearance }.collect { next ->
+            if (!appearanceUnavailable && (next != initialAppearance || appearanceRevision != appearanceSnapshot?.revision)) {
+                when (val saved = appearanceFile.save(appearanceRevision, next)) {
+                    is Access.Ready -> appearanceRevision = saved.value.revision
+                    is Access.Problem -> appearanceUnavailable = true
+                }
+            }
         }
     }
     var frame by remember { mutableStateOf<Frame?>(null) }
@@ -104,14 +126,23 @@ fun main(args: Array<String>) = application {
                 captureBounds()
             }
         }
-        CompositionLocalProvider(
-            LocalLanguageVersion provides language.version,
-            LocalLayoutDirection provides if (language.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        DesktopTheme(
+            prefs = appearance,
+            languageVersion = language.version,
+            rtl = language.rtl,
+            window = window,
         ) {
-            if (active && !closing) WorkspaceView(window, controller, profiles.preferences, latest,
-                if (unavailable) L.desktopAttach.restore else null,
+            if (active && !closing) WorkspaceView(
+                parent = window,
+                controller = controller,
+                preferences = profiles.preferences,
+                restored = latest,
+                warning = if (unavailable || appearanceUnavailable) L.desktopAttach.restore else null,
+                appearance = appearance,
+                onAppearanceChange = { appearance = it.normalized() },
                 selected = { profile, endpoint -> latest = latest.copy(profile = profile.id, peer = profile.peer, endpoint = endpoint) },
-                quit = ::quit)
+                quit = ::quit,
+            )
         }
     }
 }
