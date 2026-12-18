@@ -2,7 +2,7 @@
 
 [Start here](README.md) · [Android evidence](ANDROID.md) · [Acceptance](RELEASE.md)
 
-**Next proposed phase — [00](00.md).** Planning only. No application changes or migration checks have been made by this planning pass. Existing results in other guides belong to their original versions.
+**[00](00.md) · Evidence pending.** [Source reference and ownership](00-baseline.md) recorded. Next in sequence when requested — [DL00](../device_link_guide/DL00.md). Preserve the original Android path while phone evidence is outstanding.
 
 Use Planned, Active, Source complete, Evidence pending, Blocked, Accepted or Reopened. Enter evidence per target. Use N/A only for a documented platform boundary. A row marked Source complete is still open. A narrow rollback reopens its dependent evidence.
 
@@ -10,7 +10,7 @@ Use this single ledger for both guides. Headless means the standalone Go service
 
 | Phase | State | Android | macOS | Windows | Linux | Headless | Handoff |
 |---|---|---|---|---|---|---|---|
-| [00 · Android baseline and scope](00.md) | Planned | — | — | — | — | — | — |
+| [00 · Android baseline and scope](00.md) | Evidence pending | A1–A11 pending | Intel host recorded | Host unconfirmed | Host unconfirmed | VPS unconfirmed | [Reference and gaps](00-baseline.md) |
 | [DL00 · Scope, peer identity and migration inventory](../device_link_guide/DL00.md) | Planned | — | — | — | — | — | — |
 | [01 · Isolated desktop build](01.md) | Planned | — | — | — | — | — | — |
 | [02 · Localization and generated text](02.md) | Planned | — | — | — | — | — | — |
@@ -111,3 +111,9 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 2026-12-18 · Planning — documented a static Kotlin dependency and feature map and proposed phase sequence. No desktop runtime, library combination, package, device measurement or platform behavior has been validated in this pass.
 
 2026-12-18 · Scope revision — interleaved DL00–DL30 into the existing sequence and added a server evidence column. Earlier Kotlin-only scope is superseded. All rows remain planned.
+
+### 2026-12-18 · 00 · Android baseline and scope · Evidence pending
+
+- Clean input `926c37d2048529cce14180f97a3fe8c05e22bf2b`. [Reference record](00-baseline.md) captures app identity, host inventory, Android startup and retention, prior issues, workload owners and desktop exclusions. Only guide records changed. No module, runtime, installed data or default server changed.
+- Source and historical records only. No builds, tests, installs, emulator or device measurements requested or run. Prior Eta and chat results cannot establish current variation. A1–A11, legacy SSH, 32-bit remote access and package sizes remain open. No platform accepted.
+- First remaining action for 00 is to identify a matching phone artifact, private test profile, agent versions and frozen inputs before authorized reference sampling. Keep original Android code and data available. If the input differs, open a separate sheet and retain this record. Carry transport gaps into DL00 when requested.
