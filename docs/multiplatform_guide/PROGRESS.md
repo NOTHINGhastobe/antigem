@@ -2,7 +2,7 @@
 
 [Start here](README.md) · [Android evidence](ANDROID.md) · [Acceptance](RELEASE.md)
 
-**[02 · Localization and generated text](02.md) · Source complete, evidence pending.** Next in sequence when requested — [03 · Protocol generation](03.md). Preserve the original Android path while [00](00-baseline.md) and [DL00](../device_link_guide/DL00-inventory.md) evidence is outstanding.
+**[03 · Protocol generation](03.md) · Source complete, evidence pending.** Next in sequence when requested — [04 · Chat models and agent identities](04.md). Preserve the original Android path while [00](00-baseline.md) and [DL00](../device_link_guide/DL00-inventory.md) evidence is outstanding.
 
 Use Planned, Active, Source complete, Evidence pending, Blocked, Accepted or Reopened. Enter evidence per target. Use N/A only for a documented platform boundary. A row marked Source complete is still open. A narrow rollback reopens its dependent evidence.
 
@@ -14,7 +14,7 @@ Use this single ledger for both guides. Headless means the standalone Go service
 | [DL00 · Scope, peer identity and migration inventory](../device_link_guide/DL00.md) | Evidence pending | Legacy and 32-bit runs pending | Pair pending | Pair pending | Pair pending | Attach pending | [Routes, identity and workloads](../device_link_guide/DL00-inventory.md) |
 | [01 · Isolated desktop build](01.md) | Evidence pending | A1, A11 pending | Host details pending | Launch pending | Launch pending | N/A · JVM window only | [User reported launch success, host unspecified](01.md#selecting-the-desktop-build) |
 | [02 · Localization and generated text](02.md) | Evidence pending | A1, A10, A11 pending | Locale checks pending | Locale checks pending | Locale checks pending | N/A · Kotlin UI only | [Shared generator and pack locations](02.md#source-handoff) |
-| [03 · Protocol generation](03.md) | Planned | — | — | — | — | — | — |
+| [03 · Protocol generation](03.md) | Evidence pending | A1, A2, A11 and linkage pending | JVM fixtures pending | JVM fixtures pending | JVM fixtures pending | N/A · Kotlin client only | [Generation, dependencies and fixtures](03.md#dependency-decision) |
 | [04 · Chat models and agent identities](04.md) | Planned | — | — | — | — | — | — |
 | [05 · Trajectory processing and inline media](05.md) | Planned | — | — | — | — | — | — |
 | [06 · Profiles, preferences and secrets](06.md) | Planned | — | — | — | — | — | — |
@@ -135,3 +135,9 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 - User reported that desktopApp run worked before Phase 02. Input `0ad648bd8c1080e9f22431fd39134574ebc197ac` plus the local Phase 01 desktop tree and guide edits. No OS-specific or shutdown sign-off inferred.
 - Extracted the Android string task to shared build source. Desktop now has an isolated buildSrc and JVM `:i18n-core` consumer. [Phase 02](02.md) records the classpath resources, local updates, ICU4J, single language invalidation and test fixtures. No Android runtime logic, stored keys, bridge or web features changed.
 - No commands for verification, builds, tests or installs were requested or run. Next evidence is generation and lookup parity, live RTL switching, malformed updates, incremental rebuild behavior and Android A1/A10/A11. If desktop loading fails, retain English and disable the desktop consumer. If Android generator wiring fails, restore the original task declaration in Android i18n-core without changing assets or user packs. Next when requested is 03.
+
+### 2026-12-18 · 03 · Protocol generation · Evidence pending
+
+- Input `d6b85931315a6f10e9238b57d554e1f060125442` with Phase 02 edits present. Added isolated desktop `:wire-proto` and its desktopApp dependency. Both builds use the same proto inputs. Added shared app-level Wire fixtures and a desktop loopback stream fixture. No Android production code, bridge, schema, filter, shrinker or transport changes.
+- [Dependency decision](03.md#dependency-decision) records Wire's 5.5.0 OkHttp request and existing Android 4.12.0 forces. No resolution, binary linkage, builds, tests or phone checks requested or run. No platform accepted. Keep A1/A2/A11 and the previous localization evidence open.
+- First evidence step when authorized is to compare both consumers' production and test graphs, then verify generation and the fixtures in each build. If linkage fails, isolate the desktop dependency and fixtures without changing Android's pins. Next when requested is 04.

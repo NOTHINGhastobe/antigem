@@ -8,14 +8,24 @@ plugins {
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.named("test") {
+        // The hub codec is internal to :app. Exercise those exact sources without Android transport.
+        val hub = "ai/antigem/data/remote/core/hubws"
+        kotlin.srcDir("../../app/src/main/java/$hub")
+        kotlin.srcDir("../../app/src/test/java/$hub")
+        kotlin.include("ai/**", "HubProtoJson.kt", "HubProtoSchema.kt", "HubProtoJsonTest.kt", "WireProtocolTest.kt")
+    }
 }
 
 dependencies {
     implementation(project(":i18n-core"))
+    implementation(project(":wire-proto"))
     implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.serialization.json)
+    testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.0")
 }
 
 compose.desktop {
