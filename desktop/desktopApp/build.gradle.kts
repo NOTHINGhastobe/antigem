@@ -12,7 +12,9 @@ kotlin {
     sourceSets.named("main") {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote/core")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
         kotlin.include(
+            "LinkWire.kt", "LinkOwner.kt",
             "AgentChatBackend.kt", "ChatSessionStore.kt", "queue/QueueFiles.kt",
             "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
             "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
@@ -21,12 +23,15 @@ kotlin {
         )
     }
     sourceSets.named("test") {
+        resources.srcDir("../../app/src/test/resources")
         val hub = "ai/antigem/data/remote/core/hubws"
         kotlin.srcDir("../../app/src/test/java/$hub")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/model")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/chat")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/agent/queue")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/data/devicelink")
         kotlin.include(
+            "LinkWireTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",

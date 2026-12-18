@@ -22,6 +22,7 @@ const (
 type Options struct {
 	Mode    Mode
 	Managed bool
+	IPC     bool
 	Report  bool
 	State   string
 	Profile string
@@ -34,7 +35,7 @@ var errOptions = errors.New("invalid Device Link options; see --help")
 func (o Options) valid() bool {
 	id, err := uuid.Parse(o.Profile)
 	addr := o.Bind.Addr().Unmap()
-	return o.Managed && (o.Mode == Full || o.Mode == LinkOnly || o.Mode == Headless) &&
+	return o.Managed && (!o.IPC || o.Mode == LinkOnly) && (o.Mode == Full || o.Mode == LinkOnly || o.Mode == Headless) &&
 		(o.Mode == Headless) == (o.Agents != nil) && err == nil && id != uuid.Nil && id.String() == o.Profile &&
 		filepath.IsAbs(o.State) && filepath.Dir(o.State) != o.State && filepath.Clean(o.State) == o.State &&
 		o.Bind.Port() != 0 && (addr.IsLoopback() || addr.IsGlobalUnicast() || addr.IsLinkLocalUnicast())
@@ -50,6 +51,11 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 		arg := args[i]
 		name, value, equals := strings.Cut(arg, "=")
 		switch name {
+		case "--link-ipc":
+			if equals || seen[name] {
+				return o, nil, errOptions
+			}
+			o.IPC = true
 		case "--link-only", "--headless", "--link-managed", "--mode-json":
 			if equals || seen[name] {
 				return o, nil, errOptions

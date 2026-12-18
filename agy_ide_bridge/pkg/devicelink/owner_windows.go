@@ -69,3 +69,8 @@ func sameOwner(h windows.Handle) bool {
 	self, err := windows.GetCurrentProcessToken().GetTokenUser()
 	return err == nil && self.User.Sid.Equals(server.User.Sid)
 }
+
+func interruptiblePipes(in, out, null *os.File) (*pipes, error) {
+	os.Stdin, os.Stdout = null, os.Stderr
+	return &pipes{in, out}, nil
+}

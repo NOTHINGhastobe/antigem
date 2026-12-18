@@ -1,5 +1,6 @@
 package ai.antigem.desktop.session
 
+import ai.antigem.data.devicelink.*
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.queue.*
@@ -57,7 +58,7 @@ internal suspend fun <T> withDesktopChat(
                             window.cancel(CancellationException("Session detached"))
                         }
                         ensureActive()
-                        val session = DesktopChatSession(sessionScope, attached.service, journal, factory) {
+                        val session = DesktopChatSession(sessionScope, roots, attached.service, journal, factory) {
                             connection.value === attached
                         }
                         session.restore()
@@ -76,12 +77,34 @@ internal suspend fun <T> withDesktopChat(
 /** Commands run on the injected serial UI dispatcher. Backend work shares this generation only. */
 internal class DesktopChatSession(
     private val scope: CoroutineScope,
-    service: OwnerService,
+    private val roots: DesktopRoots,
+    private val service: OwnerService,
     private val journal: SessionJournal,
     factory: DesktopAgentFactory,
     private val attached: () -> Boolean,
 ) {
     private val owner = service.owner
+    /** Explicit window action only. The writer and transport generation must both still be live. */
+    suspend fun <T> withDeviceLink(bridge: java.nio.file.Path, port: Int, use: suspend LinkSession.() -> T): T =
+        coroutineScope {
+            val window = coroutineContext.job
+            val watcher = scope.coroutineContext.job.invokeOnCompletion { window.cancel() }
+            try {
+                val binding = LinkBinding(
+                    java.util.UUID.fromString(owner.host.profile.value),
+                    java.util.HexFormat.of().parseHex(owner.credentialKey(service.endpoint)),
+                    service.generation,
+                )
+                LinkOwner.bind(binding, ::live, {
+                    val state = roots.data.resolve("device-link")
+                    privateDirectory(state)
+                    LinkLaunch(bridge.toFile(), state.toFile(), port).start(binding)
+                }, use)
+            } finally {
+                watcher.dispose()
+            }
+        }
+
     private val store = ChatSessionStore()
     private val backend = factory.create(service, store, scope).also { require(it.kind == owner.kind) }
     private val fault = MutableStateFlow(false)

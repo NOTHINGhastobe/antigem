@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
 
-This is a proposed protocol design, not an existing compatible endpoint. Specify wire fixtures and exact limits in DL02–DL04 before activation. Keep Device Link versioning independent of agent schemas and installer versions.
+The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. The peer protocol below remains proposed. Specify peer fixtures and exact limits in DL03–DL04 before activation. Keep Device Link versioning independent of agent schemas and installer versions.
 
 ## Network paths
 

@@ -64,6 +64,8 @@ func Start(parent context.Context, o Options) (*Runtime, error) {
 	r.status.Ready = o.Mode == LinkOnly
 	if o.Mode == Headless {
 		err = r.enable()
+	} else if o.IPC {
+		r.owner, err = parentPipes()
 	} else {
 		r.owner, err = dialOwner(ctx, o)
 	}
@@ -79,7 +81,11 @@ func Start(parent context.Context, o Options) (*Runtime, error) {
 		r.disable()
 	})
 	if r.owner != nil {
-		r.workers.Go(r.control)
+		if o.IPC {
+			r.workers.Go(r.serveIPC)
+		} else {
+			r.workers.Go(r.control)
+		}
 	}
 	return r, nil
 }
@@ -168,13 +174,7 @@ func (r *Runtime) control() {
 		case "disable":
 			r.disable()
 		case "promote":
-			r.mu.Lock()
-			if r.status.Mode == LinkOnly {
-				r.status.Mode = Full
-				r.status.Ready = false
-				close(r.promote)
-			}
-			r.mu.Unlock()
+			r.promoteFull()
 		case "stop":
 			return
 		default:
@@ -195,4 +195,14 @@ func (r *Runtime) Close() {
 		// Hold the kernel lock through all worker and listener teardown.
 		r.lock.Close()
 	})
+}
+
+func (r *Runtime) promoteFull() {
+	r.mu.Lock()
+	if r.status.Mode == LinkOnly {
+		r.status.Mode = Full
+		r.status.Ready = false
+		close(r.promote)
+	}
+	r.mu.Unlock()
 }

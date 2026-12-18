@@ -79,6 +79,7 @@ Flags:
                             Chrome native messaging host of the AntiGem browser extension (started by Chrome)
   -d, --dir <path>          Custom workspace directory
   --link-managed            Full bridge with private lifecycle control, Link initially off
+  --link-ipc                Authenticated inherited pipes (requires --link-only)
   --link-only               Private lifecycle control only, allow in-process promotion
   --headless                Noninteractive bridge with a dedicated Link UDP bind
   --headless-agents <list>  Required with --headless: none or comma-separated agy,claude,codex,opencode,dsh
