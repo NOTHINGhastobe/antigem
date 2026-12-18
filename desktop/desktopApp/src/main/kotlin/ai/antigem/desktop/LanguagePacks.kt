@@ -1,6 +1,7 @@
 package ai.antigem.desktop
 
 import ai.antigem.build.StrictJson
+import ai.antigem.desktop.profile.DesktopRoots
 import ai.antigem.i18n.I18n
 import ai.antigem.i18n.L
 import ai.antigem.i18n.ProtectedTexts
@@ -112,16 +113,6 @@ internal class LanguagePacks(private val root: Path) {
         private val packId = Regex("[a-z0-9]+(-[a-z0-9]+)*")
         private val placeholder = Regex("\\{[A-Za-z_][A-Za-z0-9_]*\\}")
 
-        fun forCurrentUser(): LanguagePacks {
-            val home = Path.of(System.getProperty("user.home"))
-            fun directory(variable: String) = System.getenv(variable)?.let { Path.of(it) }?.takeIf { it.isAbsolute }
-            val data = when {
-                System.getProperty("os.name").startsWith("Mac") -> home.resolve("Library/Application Support/AntiGem")
-                System.getProperty("os.name").startsWith("Windows") ->
-                    (directory("LOCALAPPDATA") ?: home.resolve("AppData/Local")).resolve("AntiGem")
-                else -> (directory("XDG_DATA_HOME") ?: home.resolve(".local/share")).resolve("antigem")
-            }
-            return LanguagePacks(data.resolve("i18n"))
-        }
+        fun forCurrentUser() = LanguagePacks(DesktopRoots.current().data.resolve("i18n"))
     }
 }

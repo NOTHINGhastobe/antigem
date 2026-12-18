@@ -2,6 +2,7 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     kotlin("jvm")
+    alias(libs.plugins.kotlin.serialization)
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.compose") version "1.12.2"
 }
@@ -31,8 +32,10 @@ dependencies {
     implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
+    implementation(libs.kotlinx.serialization.json)
+    implementation("net.java.dev.jna:jna:5.17.0")
     testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.serialization.json)
+    testImplementation("com.google.jimfs:jimfs:1.3.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.0")
 }
 
