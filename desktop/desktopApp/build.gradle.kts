@@ -14,7 +14,12 @@ kotlin {
         kotlin.srcDir("../../app/src/main/java/$hub")
         kotlin.srcDir("../../app/src/test/java/$hub")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/model")
-        kotlin.include("ai/**", "HubProtoJson.kt", "HubProtoSchema.kt", "HubProtoJsonTest.kt", "WireProtocolTest.kt", "ChatModelCompatibilityTest.kt")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/chat")
+        kotlin.include(
+            "ai/**", "HubProtoJson.kt", "HubProtoSchema.kt", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
+            "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
+            "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt"
+        )
     }
 }
 
@@ -22,6 +27,7 @@ dependencies {
     implementation(project(":i18n-core"))
     implementation(project(":wire-proto"))
     implementation(project(":chat-models"))
+    implementation(project(":chat-engine"))
     implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")

@@ -26,4 +26,4 @@ dependencyResolutionManagement {
 
 // Each build has its own buildSrc. Only the language task and parser share source.
 rootProject.name = "AntiGemDesktop"
-include(":desktopApp", ":i18n-core", ":wire-proto", ":chat-models")
+include(":desktopApp", ":i18n-core", ":wire-proto", ":chat-models", ":chat-engine")
