@@ -1,6 +1,7 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.desktop.profile.*
+import ai.antigem.desktop.session.DesktopCodexRegistration
 import ai.antigem.desktop.transport.*
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
@@ -289,7 +290,10 @@ internal fun WorkspaceView(
                                 }
                             }
                         }
-                        if (state.attached) Status(state, controller::check)
+                        if (state.attached) {
+                            Status(state, controller::check, if (state.peer == null && DesktopCodexRegistration.enabled) controller::openCodex else null)
+                            CodexWorkspacePanel(controller.codex)
+                        }
                     }
                 }
                 if (maxWidth >= 760.dp) {
@@ -304,7 +308,7 @@ internal fun WorkspaceView(
 }
 
 @Composable
-private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit) {
+private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit, openCodex: (() -> Unit)? = null) {
     val linked = state.peer != null
     val idle = !state.listing && state.checking == null
     Panel {
@@ -344,7 +348,12 @@ private fun Status(state: WorkspaceState, check: (AgentKind?) -> Unit) {
                     Text(name)
                     Note(if (state.checking == kind) T.checking else state.agents[kind]?.label() ?: T.unknown)
                 }
-                OutlinedButton(onClick = { check(kind) }, enabled = idle) { Text(T.check) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (kind == AgentKind.CODEX && openCodex != null) {
+                        Button(onClick = openCodex) { Text(L.desktopCodex.open) }
+                    }
+                    OutlinedButton(onClick = { check(kind) }, enabled = idle) { Text(T.check) }
+                }
             }
         }
         state.readIssue?.let { Alert(it.message()) }

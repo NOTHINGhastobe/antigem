@@ -12,13 +12,20 @@ kotlin {
     jvmToolchain(21)
     sourceSets.named("main") {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote/core")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/memory")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/agents")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
         kotlin.include(
             "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt", "PeerChannels.kt",
             "LinkedServices.kt", "HostPermissions.kt", "HostPermissionsPage.kt",
-            "AgentChatBackend.kt", "ChatSessionStore.kt", "queue/QueueFiles.kt",
-            "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
+            "AgentChatBackend.kt", "ChatSessionStore.kt", "PromptText.kt",
+            "queue/QueueFiles.kt", "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
+            "opencode/JsonHelpers.kt", "claude/BridgeUnreachable.kt",
+            "codex/CodexBridgeClient.kt", "codex/CodexChatBackend.kt", "codex/CodexProviders.kt",
+            "codex/CodexSettings.kt", "codex/CodexTranscript.kt",
+            "MemoryPage.kt", "SlashCommandItem.kt", "AgentUninstallInfo.kt",
             "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
             "hubws/HubProtoJson.kt", "hubws/HubProtoSchema.kt", "hubws/HubWebSocket.kt",
             "hubws/WebSocketGrpcClient.kt",

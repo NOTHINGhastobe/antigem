@@ -1,5 +1,6 @@
 package ai.antigem.desktop.transport
 
+import ai.antigem.data.agent.codex.CodexBridgeTransport
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.data.remote.core.BridgeProtocol
 import ai.antigem.data.remote.core.TransportPolicy
@@ -142,6 +143,45 @@ internal class BridgeGeneration(
     override suspend fun signedIn() = owned { retryRead { hub.signedIn() } }
 
     override suspend fun cancelInvocation(cascadeId: String) = owned(write = true) { hub.cancel(cascadeId) }
+
+    /** Pinned, credentialed Codex client transport bound strictly to this generation's lifetime. */
+    internal fun codexTransport(): CodexBridgeTransport {
+        val watchAuth = Interceptor { chain ->
+            val response = chain.proceed(chain.request())
+            if (response.code == 401 || response.code == 403) rejected.complete(Fault.UNAUTHORIZED)
+            response
+        }
+        val codexHttp = client.newBuilder().addInterceptor(watchAuth).build()
+        val codexWs = ws.newBuilder().addInterceptor(watchAuth).build()
+        val base = route.bridge.toString().trimEnd('/')
+        return object : CodexBridgeTransport {
+            override val httpClient: OkHttpClient = codexHttp
+            override val wsClient: OkHttpClient = codexWs
+            override fun baseHttpUrl(): String = base
+            override fun openWebSocket(request: Request, listener: WebSocketListener): WebSocket {
+                lateinit var socket: WebSocket
+                var handle: DisposableHandle? = null
+                val wrapped = object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen(webSocket, response)
+                    override fun onMessage(webSocket: WebSocket, text: String) = listener.onMessage(webSocket, text)
+                    override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) = listener.onMessage(webSocket, bytes)
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = listener.onClosing(webSocket, code, reason)
+                    override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                        handle?.dispose()
+                        listener.onClosed(webSocket, code, reason)
+                    }
+                    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                        handle?.dispose()
+                        listener.onFailure(webSocket, t, response)
+                    }
+                }
+                socket = codexWs.newWebSocket(request, wrapped)
+                handle = lifetime.invokeOnCompletion { socket.cancel() }
+                if (!lifetime.isActive) socket.cancel()
+                return socket
+            }
+        }
+    }
 
     // The generation and the caller can both cancel an operation. Never return another owner's reply.
     private suspend fun <T> owned(write: Boolean = false, block: suspend () -> T): T {

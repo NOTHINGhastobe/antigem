@@ -1,5 +1,6 @@
 package ai.antigem.desktop.profile
 
+import ai.antigem.data.agent.codex.CodexPolicy
 import ai.antigem.domain.model.AgentKind
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -45,6 +46,18 @@ internal data class ProfilePreferences(
 
 @Serializable
 internal data class SessionPreferences(val showDividers: Boolean = true)
+
+@Serializable
+internal data class CodexSessionPrefs(
+    val model: String = "",
+    val effort: String = "",
+    val permissionMode: String = CodexPolicy.MODE_AUTO,
+    val pickerProvider: String = "",
+) {
+    init {
+        require(permissionMode in CodexPolicy.MODES)
+    }
+}
 
 @Serializable
 internal data class Snapshot<T>(val scope: String, val revision: String, val preferences: T)
@@ -121,6 +134,17 @@ internal class Preferences(
             }
         },
     ) { _, _ -> true }
+
+    fun codex(owner: SessionOwner) = PreferenceFile(
+        roots.session(owner).config.resolve("codex.prefs"),
+        owner.key, CodexSessionPrefs.serializer(), replace,
+        beforeWrite = {
+            when (val active = profile(owner.host.reference()).read()) {
+                is Access.Problem -> active
+                is Access.Ready -> if (active.value.preferences.owner != owner.host) Access.Problem.STALE else null
+            }
+        },
+    ) { _, next -> next.permissionMode in CodexPolicy.MODES }
 }
 
 /** No open writers between edits. Read and compare revisions under the same stable sidecar lock. */

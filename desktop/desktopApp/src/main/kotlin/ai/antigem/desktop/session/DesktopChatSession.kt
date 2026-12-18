@@ -252,6 +252,13 @@ internal class DesktopChatSession(
         store.stop(queue, backend)
     }
 
+    /** Stops the active reply on screen even before a turn token arrives or while awaiting approval. */
+    fun stopActive() {
+        checkLive()
+        if (!streaming.value && currentConversation.value?.isRunning != true) return
+        store.stop(queue, backend)
+    }
+
     private fun adopt(agent: AgentKind, from: String, to: String) {
         if (!live() || agent != owner.kind) return
         val book = journal.drafts

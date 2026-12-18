@@ -2,6 +2,7 @@ package ai.antigem.desktop.shell
 
 import ai.antigem.data.devicelink.*
 import ai.antigem.desktop.profile.*
+import ai.antigem.desktop.session.DesktopCodexController
 import ai.antigem.desktop.transport.*
 import ai.antigem.domain.model.AgentKind
 import java.io.IOException
@@ -102,12 +103,21 @@ internal class WorkspaceController(
 ) : AutoCloseable {
     private val mutable = MutableStateFlow(WorkspaceState())
     val state = mutable.asStateFlow()
+    val codex = DesktopCodexController(scope, roots, profiles.preferences)
     private var attempt: Job? = null
     private var slot: DesktopTransport? = null
     private var read: Job? = null
     private var closed = false
 
+    fun openCodex() {
+        val transport = slot ?: return
+        val attached = transport.state.value as? Connection.Attached ?: return
+        val bridge = attached.service as? BridgeGeneration ?: return
+        codex.open(bridge, transport.state)
+    }
+
     fun disconnect() {
+        codex.closeCodex()
         attempt?.cancel()
         attempt = null
         read?.cancel()
@@ -119,6 +129,7 @@ internal class WorkspaceController(
 
     override fun close() {
         closed = true
+        codex.close()
         disconnect()
     }
 
