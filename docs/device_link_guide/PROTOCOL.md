@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
 
-The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. See [DL05](DL05.md#source-handoff) for discovery and recovery. See [DL07](DL07.md#source-handoff) for scheduling. Service records belong to their owning phases. Keep Device Link versioning independent of agent schemas and installer versions.
+The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. See [DL05](DL05.md#source-handoff) for discovery and recovery. See [DL07](DL07.md#source-handoff) for scheduling. See [DL09](DL09.md#source-handoff) for the first service records. Keep Device Link versioning independent of agent schemas and installer versions.
 
 ## Network paths
 
@@ -64,6 +64,36 @@ DL02 capability 3 operation 1 adds local `probe` and accepts the DL03 `Revision`
 - Request `02 01 01` selects schema 1 and operation 1, connection diagnostics for this authenticated device and generation. On a current grant the host returns `00` and 64 lowercase ASCII hex digits representing a random single-use offer. Only the latest offer in this direction is valid, for at most five seconds.
 - Request `03 01 01` followed by those exact digits consumes the offer. The host rechecks visibility or operator policy, the original grant, the current session, pin revision and expiry. A successful read returns `00`, a one-byte TLS resumption flag (0 or 1) and unsigned 64-bit big-endian elapsed connection seconds. The one-time grant is spent even if the response is lost.
 - Denial returns `07` without private inventory. Unknown versions, operations, layouts and older readers use `04`. No probing other capabilities, prompt, automatic retry or transport downgrade on failure. The client allows 1.5 seconds for both exchanges together. Offers remain private to Go and have no authority on another session.
+
+## Named reads on v1.1
+
+[Dispatcher](../../agy_ide_bridge/pkg/devicelink/dispatch.go) · [Registry](../../agy_ide_bridge/pkg/devicelink/services.go) · [Kotlin codec](../../app/src/main/java/ai/antigem/data/devicelink/LinkedServices.kt)
+
+Use the reliable chat lane in the requesting direction, except for unsubscribe which uses the reserved control stop slot. Both directions work independently. Older readers reject the extension. Never retry on a different route. The private IPC v1 capability 4 operation 1 carries the local installation, pinned peer, pin revision and connection generation as four 32-byte values before the record. Validate against the active enrollment, profile and live connection. Only the 84-byte record crosses the peer link. The receiver derives the requesting device actor, profile, installation and generation from the authenticated session. No actor override, custom headers, path, endpoint or embedded RPC.
+
+| Offset | Network byte order |
+|---|---|
+| 0 | Tag 9, schema 1, method, slot, one byte each |
+| 4 | Random 16-byte nonzero request ID |
+| 20 | Signed 64-bit Unix expiry in seconds. Kotlin requests ten seconds, host accepts up to 30 seconds ahead. Allow two seconds per local Go network exchange |
+| 28 | 32-byte handle. All zero requests an offer for methods 1–4 only |
+| 60 | Random 16-byte nonzero subscription ID on methods 4–6 after negotiation, zero otherwise |
+| 76 | Unsigned 64-bit last acknowledged revision on method 5, zero otherwise |
+
+Success is byte 0 and the exact request ID, then the method payload. An offer returns a random 32-byte handle scoped to the live grant followed by its bridge version in 1–64 UTF-8 bytes. Kotlin checks the expected build before use. The handle cannot select a different grant, service, root, agent or generation. Recheck the policy at dispatch and before returning a result. A one-time grant is consumed on use even if the reply is lost. No durable mutation or automatic replay.
+
+| Method | Scope | Result after negotiation |
+|---|---|---|
+| 1 | `device.metadata`, slot 0 | Runtime role, zero byte, OS name |
+| 2 | `agent.status`, slots 1–5 for Antigravity, Claude, Codex, OpenCode and DeepSeek Harness | One byte 0 or 1 indicating whether the manager reports a running process or online hub |
+| 3 | `project.list`, root slot 1–16 | One count byte then up to 64 entries. Each entry carries 32 opaque ID bytes, one name length byte and 1–64 UTF-8 name bytes |
+| 4 | `project.watch`, root slot 1–16 | Start one subscription per grant. Unsigned 64-bit revision starting at 1 and a full list |
+| 5 | Same watch and subscription | Revision only if unchanged and acknowledged. Otherwise revision and authoritative list, including after gaps |
+| 6 | Same watch and subscription | Empty. Remove that subscription and cancel any in-flight refresh. Allowed as cleanup from a background requester |
+
+The host stores only the subscription ID, latest digest and revision. An explicit pull compares the current snapshot. Intermediate changes between pulls can collapse. A new connection requires new consent and a fresh snapshot. Local revocation, expiry, background suspension of the interactive host, data lane loss and session teardown remove the subscription. No unsolicited callbacks or polling. A failed unsubscribe can leave the single slot occupied until revocation or disconnect.
+
+Errors carry the request ID when the envelope is recognized. The local adapter reduces failures to one code and rejects oversized replies above 6,234 bytes. Codes 1, 3, 4, 5, 7, 8, 9 and 10 mean incompatible, stale, unsupported, invalid, denied, busy, transport unavailable and expired. Unknown or malformed envelopes can also receive the existing one-byte refusal. Missing or disabled managers and unapproved resources return the same denial. There is no remote service inventory or review method.
 
 ## State and lifetime
 

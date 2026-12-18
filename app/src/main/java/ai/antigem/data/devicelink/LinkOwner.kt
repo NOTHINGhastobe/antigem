@@ -140,7 +140,8 @@ internal class LinkSession(
                 }
                 result
             } catch (e: LinkFailure) {
-                if (e.fault != LinkFault.DENIED && e.fault != LinkFault.BIND_FAILED) child.destroy()
+                if (e.fault != LinkFault.DENIED && e.fault != LinkFault.BIND_FAILED &&
+                    e.fault != LinkFault.UNSUPPORTED) child.destroy()
                 throw e
             } catch (_: IOException) {
                 child.destroy()
@@ -168,7 +169,11 @@ internal class LinkSession(
         if (!enrollment.tryLock()) throw LinkFailure(LinkFault.BUSY)
         try {
             return withContext(Dispatchers.IO) {
-                val client = Pairing(name, vault) { command(LinkCommand.ENROLL, it, it.size) }
+                val client = Pairing(name, vault, service = {
+                    // Finish one bounded authenticated record before honoring cancellation.
+                    // Interrupting the private pipe here would kill every sibling session.
+                    withContext(NonCancellable) { command(LinkCommand.SERVICE, it, it.size) }
+                }) { command(LinkCommand.ENROLL, it, it.size) }
                 try {
                     client.open()
                     pairing = client

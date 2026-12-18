@@ -27,12 +27,13 @@ func (n *network) permissionCommand(q pairRequest) (pairResult, error) {
 		defer p.mu.Unlock()
 		g := p.grants[q.Decision]
 		if g == nil || g.session == nil || g.work == nil || g.work.Err() != nil ||
-			g.Operation == linkStatus || !p.allowed(g, g.session, g.target) {
+			g.Actor == deviceActor || !p.allowed(g, g.session, g.target) {
 			return out, errDenied
 		}
 		out.Grants = []permission{g.permission}
 	case "permissions":
 		out.Profile = p.pins.profile
+		out.Services = n.services.options()
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if r := p.pending; r != nil {
@@ -49,13 +50,22 @@ func (n *network) permissionCommand(q pairRequest) (pairResult, error) {
 		}
 		sort.Slice(out.Grants, func(i, j int) bool { return out.Grants[i].ID < out.Grants[j].ID })
 		out.Audit = append([]event(nil), p.audit...)
-	case "reviewStatus", "readStatus":
+	case "reviewStatus", "reviewService", "readStatus":
 		s := n.lookup(q.Peer)
 		if s == nil || q.Generation != hex.EncodeToString(s.generation[:]) || q.Revision != s.peer.Revision {
 			return out, errDenied
 		}
-		if q.Action == "reviewStatus" {
-			r, err := p.review(s, statusBinding())
+		if q.Action != "readStatus" {
+			b := statusBinding()
+			if q.Action == "reviewService" {
+				k := serviceKey{q.Method, q.Slot}
+				entry := n.services.lookup(k)
+				if entry == nil || entry.key != k || entry.Resource != q.Resource || s.minor < 1 {
+					return out, errDenied
+				}
+				b = entry.binding
+			}
+			r, err := p.review(s, b)
 			if err != nil {
 				return out, err
 			}
@@ -93,7 +103,7 @@ type statusOffer struct {
 	until time.Time
 }
 
-// The fixed v1 device diagnostic is the only registered wire operation.
+// The fixed v1 device diagnostic uses the control lane.
 // A direction-local, single-use negotiation never authorizes another lane,
 // generation, grant or actor. No resource handle or policy ID is disclosed.
 func (s *session) statusFrame(b []byte) []byte {

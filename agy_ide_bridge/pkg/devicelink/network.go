@@ -21,6 +21,7 @@ const (
 )
 
 type network struct {
+	services   *serviceRegistry
 	ctx        context.Context
 	cancel     context.CancelFunc
 	cert       tls.Certificate
@@ -48,7 +49,7 @@ func quicPolicy() *quic.Config {
 	}
 }
 
-func listen(ctx context.Context, udp net.PacketConn, cert tls.Certificate, pins pinStore, fallback, operator bool) (*network, error) {
+func listen(ctx context.Context, udp net.PacketConn, cert tls.Certificate, pins pinStore, fallback, operator bool, services *serviceRegistry) (*network, error) {
 	policy, err := loadPolicy(pins, operator)
 	if err != nil {
 		return nil, err
@@ -56,6 +57,7 @@ func listen(ctx context.Context, udp net.PacketConn, cert tls.Certificate, pins 
 	ctx, cancel := context.WithCancel(ctx)
 	n := &network{ctx: ctx, cancel: cancel, cert: cert, pins: pins, policy: policy, cache: tls.NewLRUClientSessionCache(16),
 		bind: udp.LocalAddr().(*net.UDPAddr).AddrPort(), sessions: make(map[string]*session), joining: make(map[[32]byte]*join)}
+	n.services = services
 	slots := make(chan struct{}, 12)
 	n.transport = &quic.Transport{Conn: udp, VerifySourceAddress: func(net.Addr) bool { return true },
 		ConnContext: func(ctx context.Context, _ *quic.ClientInfo) (context.Context, error) {

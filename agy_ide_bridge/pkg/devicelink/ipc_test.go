@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"gemini-server/pkg/buildinfo"
 	"github.com/google/uuid"
 )
 
@@ -201,11 +202,18 @@ func TestIPCInheritedPipes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		root := os.Getenv("DL09_TEST_ROOT")
+		if root != "" {
+			buildinfo.Override = "fixture"
+		}
 		r, err := Start(t.Context(), opts)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer r.Close()
+		if root != "" {
+			r.services.install(Full, []WorkspaceRoot{{Path: root}}, map[Agent]func() bool{Codex: func() bool { return true }})
+		}
 		<-r.Done()
 		return
 	}

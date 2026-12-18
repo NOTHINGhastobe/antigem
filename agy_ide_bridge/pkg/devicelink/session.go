@@ -231,6 +231,9 @@ func (s *session) exchange(ctx context.Context, class int, data []byte) ([]byte,
 
 func (s *session) serve(class int, c channel) {
 	defer s.broken(class, c)
+	if class == chat {
+		defer s.dropSubscriptions()
+	}
 	// Bound probe CPU and trust-store reads independently on each lane.
 	window, count := time.Now(), 0
 	for {
@@ -261,6 +264,11 @@ func (s *session) serve(class int, c channel) {
 			response = []byte{denied}
 		} else if len(b) == 1 && b[0] == 1 {
 			response = []byte{ok}
+		} else if len(b) == serviceSize && b[0] == serviceTag && s.minor >= 1 {
+			end := method(b[2]) == unsubscribeProjects
+			if (class == chat && !end) || (class == control && end) {
+				response = s.serviceFrame(b)
+			}
 		} else if class == control {
 			response = s.statusFrame(b)
 		}

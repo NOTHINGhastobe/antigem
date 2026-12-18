@@ -14,6 +14,10 @@ package ai.antigem.i18n
 object ProtectedTexts {
     val KEYS: Set<String> = setOf(
         "deviceLink.hostPermissions",
+        "deviceLink.metadataReason",
+        "deviceLink.agentReason",
+        "deviceLink.projectReason",
+        "deviceLink.watchReason",
         "deviceLink.shareStatus",
         "deviceLink.statusReason",
         "deviceLink.stopAll",

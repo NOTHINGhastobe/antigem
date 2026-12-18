@@ -11,7 +11,7 @@ type inboundWork struct{}
 
 func observable(op operation) bool {
 	switch op {
-	case screenView, chatRead, notificationRead, fileList, fileRead:
+	case deviceMetadata, agentStatus, projectList, projectWatch, screenView, chatRead, notificationRead, fileList, fileRead:
 		return true
 	}
 	return false

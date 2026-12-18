@@ -30,6 +30,7 @@ type Status struct {
 func Report(mode Mode) Status { return Status{Version: buildinfo.Version(), Mode: mode} }
 
 type Runtime struct {
+	services     serviceRegistry
 	ctx          context.Context
 	cancel       context.CancelFunc
 	lock         *os.File
@@ -65,6 +66,7 @@ func Start(parent context.Context, o Options) (*Runtime, error) {
 	ctx, cancel := context.WithCancel(parent)
 	r := &Runtime{ctx: ctx, cancel: cancel, opts: o, lock: lock, promote: make(chan struct{}), status: Report(o.Mode)}
 	r.status.Generation = uuid.NewString()
+	r.services.install(o.Mode, nil, nil)
 	r.status.Ready = o.Mode == LinkOnly
 	if o.Mode == Headless {
 		if o.Identity != "" {

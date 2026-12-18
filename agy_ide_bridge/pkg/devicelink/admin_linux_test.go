@@ -267,7 +267,7 @@ func TestOperatorFallbackWithSilentUDP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer socket.Close()
-	n, err := listen(t.Context(), silentPackets{socket}, cert, client.pins, true, false)
+	n, err := listen(t.Context(), silentPackets{socket}, cert, client.pins, true, false, new(serviceRegistry))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,4 +310,38 @@ func TestOperatorRejectsExposedOrLinkedStorage(t *testing.T) {
 		bad.Close()
 		t.Fatal("linked operator key")
 	}
+}
+
+func TestLiveServiceScopes(t *testing.T) {
+	o := serviceOptions(t)
+	o.Server.Roots = []WorkspaceRoot{{Path: projectFixture(t)}}
+	r := serviceRuntime(t, o)
+	r.RegisterServices(nil, nil)
+	a := operatorTTY(t, o)
+	d := synthetic(t, "Reader")
+	host := a.enroll(d)
+	c, err := endpointFor(t, d, "127.0.0.1:0", false).dial(t.Context(), host, o.Bind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := newRead(projects, 1)
+	callService(t, c, q, denied)
+	a.send("services")
+	a.line("Local services 3")
+	a.line("device.metadata 0")
+	a.line("project.list 1")
+	a.line("project.watch 1")
+	a.send("allow-service " + d.id + " project.list 1")
+	a.line("OK")
+	a.send("allow-status " + d.id)
+	a.line("OK")
+	a.send("deny-status " + d.id)
+	a.line("OK")
+	if rows := callService(t, c, resolveService(t, c, q), ok); len(rows) != 37 {
+		t.Fatal("list")
+	}
+	callService(t, c, newRead(subscribeProjects, 1), denied)
+	a.send("deny-service " + d.id + " project.list 1")
+	a.line("OK")
+	callService(t, c, q, denied)
 }

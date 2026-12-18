@@ -105,7 +105,7 @@ func operatorCommands(o Options, key *ecdsa.PrivateKey, in *bufio.Scanner, out i
 		if n == nil || n.pins != e.pins {
 			return errChanged
 		}
-		fmt.Fprintln(out, "sessions, offline (drains Link and holds it across restarts)")
+		fmt.Fprintln(out, "sessions, offline (drains Link and holds it across restarts), services, allow-service PEER OP SLOT, deny-service PEER OP SLOT (current connection only)")
 	}
 	fmt.Fprintln(out, "Local", e.name, e.id)
 	fmt.Fprintln(out, "invite [guest expiry Unix seconds], review CODE, accept ID, approve ID, complete CODE, cancel, list, rename ID NAME, pause/resume/revoke/forget ID, quit")
@@ -125,7 +125,19 @@ func operatorCommands(o Options, key *ecdsa.PrivateKey, in *bufio.Scanner, out i
 			}
 			fmt.Fprintln(out, "OK")
 			continue
-		case "offline", "sessions":
+		case "allow-service", "deny-service":
+			parts := strings.Fields(arg)
+			if live == nil || len(parts) != 3 {
+				fmt.Fprintln(out, errDenied)
+				continue
+			}
+			slot, parseErr := strconv.ParseUint(parts[2], 10, 8)
+			if parseErr != nil {
+				fmt.Fprintln(out, errDenied)
+				continue
+			}
+			q.Peer, q.Name, q.Slot = parts[0], parts[1], byte(slot)
+		case "offline", "sessions", "services":
 			if live == nil {
 				fmt.Fprintln(out, errDenied)
 				continue
@@ -169,10 +181,17 @@ func operatorCommands(o Options, key *ecdsa.PrivateKey, in *bufio.Scanner, out i
 			fmt.Fprintln(out, "Link offline. Local services remain active.")
 			return nil
 		}
+		if action == "services" {
+			fmt.Fprintln(out, "Local services", len(r.Services))
+			for _, v := range r.Services {
+				fmt.Fprintf(out, "%s %d %q %s\n", v.Operation, v.Slot, v.Label, v.Resource)
+			}
+			continue
+		}
 		if action == "permissions" {
-			fmt.Fprintln(out, "Persistent connection diagnostics grants", len(r.Grants))
+			fmt.Fprintln(out, "Current grants", len(r.Grants))
 			for _, g := range r.Grants {
-				fmt.Fprintln(out, g.Peer)
+				fmt.Fprintln(out, g.Peer, g.Operation, g.Resource, g.Choice)
 			}
 			for _, ev := range r.Audit {
 				fmt.Fprintln(out, ev.At, ev.Operation, ev.Outcome)
@@ -259,6 +278,17 @@ func (r *Runtime) operatorAction(o Options, key *ecdsa.PrivateKey, e *enrollment
 		}
 		r.disable()
 		return res, replacePrivate(holdPath(o), []byte("offline"))
+	case "services":
+		if n == nil {
+			return res, errDenied
+		}
+		res.Services = n.services.options()
+		return res, nil
+	case "allow-service", "deny-service":
+		if n == nil {
+			return res, errDenied
+		}
+		return res, n.operatorService(q.Peer, operation(q.Name), q.Slot, q.Action == "allow-service")
 	case "sessions":
 		if n == nil {
 			return res, errDenied

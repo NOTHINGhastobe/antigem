@@ -133,6 +133,9 @@ func (a assertion) signed(der []byte) (string, error) {
 }
 
 type pairRequest struct {
+	Method                                              method
+	Slot                                                byte
+	Resource                                            string
 	Address, Generation, Revision, Choice               string
 	Until                                               int64
 	Fallback                                            bool
@@ -140,6 +143,7 @@ type pairRequest struct {
 	Guest                                               int64
 }
 type pairResult struct {
+	Services                                                     []serviceOption   `json:",omitempty"`
 	Sessions                                                     *[]connectionInfo `json:",omitempty"`
 	Profile, Reason                                              string            `json:",omitempty"`
 	Grants                                                       []permission      `json:",omitempty"`

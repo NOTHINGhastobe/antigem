@@ -105,7 +105,14 @@ func (p *hostPolicy) setOperatorStatus(peer string, allow bool) error {
 		return errDenied
 	}
 	if !allow {
-		return p.invalidate(peer)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, g := range p.grants {
+			if g.Peer == peer && g.Operation == linkStatus {
+				p.remove(g, "revoked")
+			}
+		}
+		return p.save()
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -114,7 +121,7 @@ func (p *hostPolicy) setOperatorStatus(peer string, allow bool) error {
 		return errDenied
 	}
 	for _, g := range p.grants {
-		if g.Peer == peer {
+		if g.Peer == peer && g.Operation == linkStatus {
 			return errBusy
 		}
 	}

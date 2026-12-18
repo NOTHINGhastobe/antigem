@@ -60,6 +60,7 @@ private fun JsonObject.seconds(key: String) = get(key)?.jsonPrimitive?.long ?: 0
 
 internal class Pairing(
     private val name: String, private val vault: IdentityVault,
+    private val service: suspend (ByteArray) -> ByteArray = { throw PairFailure("unsupported_capability") },
     private val send: suspend (ByteArray) -> ByteArray,
 ) {
     private val serial = Mutex()
@@ -98,9 +99,18 @@ internal class Pairing(
         return json
     }
 
+    fun linked(channel: PeerConnection, version: String): LinkedServices =
+        LinkedServices(channel, connections, version) { request ->
+            onWorker {
+                if (closed || listener == null || connections.value[channel.peer] != channel)
+                    throw PairFailure("identity_changed")
+                service(request)
+            }
+        }.also { it.checkLive() }
+
     val permissions = HostPermissions { action, fields ->
         onWorker {
-            if (action == "foreground" || action == "reviewStatus" || action == "decide") currentKey()
+            if (action == "foreground" || action == "reviewStatus" || action == "reviewService" || action == "decide") currentKey()
             call(action, fields)
         }
     }

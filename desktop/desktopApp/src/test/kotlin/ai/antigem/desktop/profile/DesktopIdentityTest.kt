@@ -6,7 +6,7 @@ import java.io.DataOutputStream
 import java.security.SecureRandom
 import java.util.UUID
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeNotNull
 import org.junit.Rule
@@ -54,7 +54,10 @@ class DesktopIdentityTest {
         suspend fun exercise(label: String, action: suspend Pairing.() -> Unit) {
             val vault = identity(label)
             vault.key(IdentityAction.CREATE)
+            val root = temp.newFolder("projects-$label")
+            assertTrue(root.resolve("demo").mkdir())
             val child = ProcessBuilder(binary, "-test.run=^TestIPCInheritedPipes$").apply {
+                environment()["DL09_TEST_ROOT"] = root.canonicalPath
                 environment()["DL02_TEST_STATE"] = temp.root.resolve(label).absolutePath
             }.start()
             try {
@@ -62,7 +65,9 @@ class DesktopIdentityTest {
                 val wire = LinkWire(LinkBinding(profile, ByteArray(32), 1),
                     DataInputStream(child.inputStream), DataOutputStream(child.outputStream), key)
                 wire.hello(key)
-                val client = Pairing(label, vault) { wire.request(LinkCommand.ENROLL, it, it.size).second }
+                val client = Pairing(label, vault, service = {
+                    wire.request(LinkCommand.SERVICE, it, it.size).second
+                }) { wire.request(LinkCommand.ENROLL, it, it.size).second }
                 client.open()
                 try { client.action() } finally { client.close() }
             } finally {
@@ -124,6 +129,38 @@ class DesktopIdentityTest {
                     denied()
                     assertTrue(broker.snapshot().events.any { it.outcome == "revoked" })
                 }
+                suspend fun exerciseServices(source: Pairing, destination: Pairing, channel: PeerConnection, reverse: PeerConnection) {
+                    val service = source.linked(channel, "fixture")
+                    val broker = destination.permissions
+                    val pinned = destination.peers().single()
+                    broker.whileVisible {
+                        suspend fun grant(operation: String) {
+                            val option = broker.snapshot().services.single { it.operation == operation }
+                            broker.reviewService(pinned, reverse, option)
+                            broker.decide(requireNotNull(broker.snapshot().review), AccessChoice.SESSION)
+                        }
+                        val refused = runCatching { service.projects(1) }.exceptionOrNull() as PairFailure
+                        assertEquals("permission_denied", refused.reason)
+                        grant("device.metadata")
+                        assertEquals("full", service.metadata().mode)
+                        grant("agent.status")
+                        assertTrue(service.running(LinkedAgent.CODEX))
+                        grant("project.list")
+                        val mismatch = runCatching { source.linked(channel, "other").projects(1) }.exceptionOrNull()
+                        assertEquals("unsupported_version", (mismatch as PairFailure).reason)
+                        val project = service.projects(1).single()
+                        assertEquals("demo", project.name)
+                        grant("project.watch")
+                        repeat(2) {
+                            val snapshot = service.watchProjects(1, emptyFlow()).first()
+                            assertEquals(project.id, snapshot.projects.single().id)
+                        }
+                        broker.revoke(broker.snapshot().grants.single { it.operation == "project.list" })
+                        assertEquals("permission_denied", (runCatching { service.projects(1) }.exceptionOrNull() as PairFailure).reason)
+                    }
+                }
+                exerciseServices(requester, host, session, inbound)
+                exerciseServices(host, requester, inbound, session)
                 val route = LinkRoute.manual(listener.host, listener.port).single()
                 val seen = mutableListOf<PeerConnection>()
                 val resource = "a".repeat(64)

@@ -27,6 +27,7 @@ import (
 
 type manager interface {
 	http.Handler
+	Running() bool
 	StopAll()
 }
 
@@ -106,6 +107,7 @@ func (s *service) routes(cfg *config.Config, token string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(s.status())
 	})
+	agents := map[devicelink.Agent]func() bool{}
 	for name := range s.opts.Agents {
 		bin := s.opts.Server.Binaries[name]
 		if bin == "" {
@@ -120,23 +122,30 @@ func (s *service) routes(cfg *config.Config, token string) http.Handler {
 		}
 		s.bins[name] = bin
 		var m manager
+		var id devicelink.Agent
 		switch name {
 		case "agy":
 			s.hub = hub.NewHubManager(s.opts.Server.HubPort, cfg.WorkspaceDir, cfg.AppDataDir, token, bin)
+			agents[devicelink.Antigravity] = s.hub.Running
 			s.hub.NoPatch, s.hub.Headless = true, true
 			s.hub.BlockTelemetry = s.opts.Server.NoTelemetry
 			continue
 		case "codex":
+			id = devicelink.Codex
 			m = codex.NewManager(cfg.HomeDir, cfg.WorkspaceDir, bin)
 		case "claude":
+			id = devicelink.Claude
 			m = claude.NewManager(cfg.HomeDir, cfg.WorkspaceDir, bin)
 		case "opencode":
+			id = devicelink.OpenCode
 			m = opencode.NewManager(cfg.HomeDir, cfg.WorkspaceDir, bin)
 		case "dsh":
+			id = devicelink.DeepSeek
 			m = dsh.NewManager(cfg.HomeDir, cfg.WorkspaceDir, bin)
 		default:
 			continue
 		}
+		agents[id] = m.Running
 		s.managers = append(s.managers, m)
 		mux.HandleFunc("/api/"+name+"/", func(w http.ResponseWriter, r *http.Request) {
 			if !executable(bin) {
@@ -145,6 +154,9 @@ func (s *service) routes(cfg *config.Config, token string) http.Handler {
 			}
 			m.ServeHTTP(w, r)
 		})
+	}
+	if s.link != nil {
+		s.link.RegisterServices(nil, agents)
 	}
 	// No term, shutdown, debug, web proxy, tools or general file mux.
 	return security.GuardResponse(token, security.AuthMiddleware(token, mux))

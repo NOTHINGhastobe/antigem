@@ -1014,6 +1014,28 @@ func run(options devicelink.Options, args []string) int {
 		serveErr = make(chan error, 1)
 		server.BaseContext = func(net.Listener) context.Context { return link.Context() }
 		go func() { serveErr <- server.Serve(listener) }()
+		agents := map[devicelink.Agent]func() bool{}
+		if !skipHub {
+			agents[devicelink.Antigravity] = hubMgr.Running
+		}
+		if claudeMgr != nil {
+			agents[devicelink.Claude] = claudeMgr.Running
+		}
+		if codexMgr != nil {
+			agents[devicelink.Codex] = codexMgr.Running
+		}
+		if openCodeMgr != nil {
+			agents[devicelink.OpenCode] = openCodeMgr.Running
+		}
+		if dshMgr != nil {
+			agents[devicelink.DeepSeek] = dshMgr.Running
+		}
+		// Never expose LoadConfig's working-directory fallback.
+		var roots []devicelink.WorkspaceRoot
+		if cfg.ProjectsBaseDir == filepath.Join(cfg.HomeDir, "projects") {
+			roots = []devicelink.WorkspaceRoot{{Path: cfg.ProjectsBaseDir}}
+		}
+		link.RegisterServices(roots, agents)
 		link.BridgeReady()
 	}
 	select {

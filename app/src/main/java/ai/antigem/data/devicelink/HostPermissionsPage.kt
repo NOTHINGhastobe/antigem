@@ -36,7 +36,16 @@ private fun ScopeDetails(grant: HostGrant) {
 }
 
 @Composable
-private fun PermissionReview(review: HostReview, decide: (AccessChoice) -> Unit) {
+private fun serviceReason(operation: String) = when (operation) {
+    "device.metadata" -> L.deviceLink.metadataReason
+    "agent.status" -> L.deviceLink.agentReason
+    "project.list" -> L.deviceLink.projectReason
+    "project.watch" -> L.deviceLink.watchReason
+    else -> L.deviceLink.permissionFailed
+}
+
+@Composable
+private fun PermissionReview(review: HostReview, option: ServiceOption?, decide: (AccessChoice) -> Unit) {
     val grant = review.request
     var sent by remember(grant.id) { mutableStateOf(false) }
     val expired by produceState(false, grant.id) {
@@ -47,7 +56,15 @@ private fun PermissionReview(review: HostReview, decide: (AccessChoice) -> Unit)
     ScopeDetails(grant)
     if (grant.actor == "tool") BasicText(L.deviceLink.toolWarning, style = ink)
     if (grant.actor == "rule") BasicText(L.deviceLink.ruleWarning, style = ink)
-    BasicText(if (grant.diagnostics) L.deviceLink.statusReason else review.reason, style = ink)
+    if (grant.service) {
+        if (option == null) {
+            BasicText(L.deviceLink.permissionFailed, style = ink)
+            Action(L.deviceLink.denyAccess) { decide(AccessChoice.DENY) }
+            return
+        }
+        BasicText(option.label, style = ink)
+        BasicText(serviceReason(grant.operation), style = ink)
+    } else BasicText(if (grant.diagnostics) L.deviceLink.statusReason else review.reason, style = ink)
     if (review.guest > 0) BasicText(L.deviceLink.guest + " " + displayTime(review.guest), style = ink)
     if (expired) BasicText(L.deviceLink.accessExpired, style = ink)
     else if (!sent) for (choice in review.choices) {
@@ -111,15 +128,26 @@ internal fun HostPermissionsPage(broker: HostPermissions, peer: PeerPin, session
             BasicText(L.deviceLink.host, style = ink)
             BasicText(snapshot.local.chunked(8).joinToString(" ") + "\n" + snapshot.profile, style = ink)
             if (snapshot.review != null) {
-                PermissionReview(snapshot.review) { update { broker.decide(snapshot.review, it) } }
-            } else if (snapshot.grants.none { it.peer == peer.id && it.diagnostics }) {
+                val request = snapshot.review.request
+                val option = snapshot.services.singleOrNull { it.resource == request.resource && it.operation == request.operation }
+                PermissionReview(snapshot.review, option) { update { broker.decide(snapshot.review, it) } }
+            } else {
                 BasicText(peer.id.chunked(8).joinToString(" "), style = ink)
-                Action(L.deviceLink.shareStatus) { update { broker.reviewStatus(peer, session) } }
+                if (snapshot.grants.none { it.peer == peer.id && it.diagnostics })
+                    Action(L.deviceLink.shareStatus) { update { broker.reviewStatus(peer, session) } }
+                for (option in snapshot.services) {
+                    if (snapshot.grants.any { it.peer == peer.id && it.operation == option.operation &&
+                            it.resource == option.resource }) continue
+                    Action(serviceReason(option.operation) + "\n" + option.label) {
+                        update { broker.reviewService(peer, session, option) }
+                    }
+                }
             }
             BasicText(L.deviceLink.activeAccess, style = ink.copy(fontSize = 18.sp))
             if (snapshot.grants.isEmpty()) BasicText(L.deviceLink.noAccess, style = ink)
             for (grant in snapshot.grants) {
                 ScopeDetails(grant)
+                snapshot.services.firstOrNull { it.resource == grant.resource }?.let { BasicText(it.label, style = ink) }
                 BasicText(if (grant.until == 0L) L.deviceLink.permanent else
                     L.deviceLink.accessEnd + " " + displayTime(grant.until), style = ink)
                 Action(L.deviceLink.revokeAccess) { update { broker.revoke(grant) } }

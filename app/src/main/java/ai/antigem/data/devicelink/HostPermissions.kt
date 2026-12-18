@@ -8,10 +8,14 @@ import kotlinx.serialization.json.*
 
 internal enum class AccessChoice { DENY, ONCE, SESSION, TIMED, PERSISTENT }
 
+internal class ServiceOption(val method: Int, val slot: Int, val operation: String, val resource: String, val label: String)
+
 internal class HostGrant(
     val id: String, val peer: String, val actor: String, val actorId: String, val operation: String,
     val resource: String, val until: Long, val choice: String,
 ) {
+    val service get() = actor == "device" && actorId == "peer" &&
+        operation in setOf("device.metadata", "agent.status", "project.list", "project.watch")
     val diagnostics get() = operation == "link.status" && resource == "connection" &&
         actor == "device" && actorId == "peer"
 }
@@ -19,11 +23,11 @@ internal class HostGrant(
 internal class HostReview(val request: HostGrant, val reason: String, val guest: Long) {
     val choices get() = buildList {
         add(AccessChoice.DENY)
-        add(AccessChoice.ONCE)
-        if (request.diagnostics) {
+        if (request.operation != "project.watch") add(AccessChoice.ONCE)
+        if (request.diagnostics || request.service) {
             add(AccessChoice.SESSION)
             add(AccessChoice.TIMED)
-            if (guest == 0L) add(AccessChoice.PERSISTENT)
+            if (request.diagnostics && guest == 0L) add(AccessChoice.PERSISTENT)
         }
     }
 }
@@ -32,6 +36,7 @@ internal class PermissionEvent(val at: Long, val operation: String, val outcome:
 internal class PermissionSnapshot(
     val local: String, val profile: String, val grants: List<HostGrant>,
     val events: List<PermissionEvent>, val review: HostReview?,
+    val services: List<ServiceOption> = emptyList(),
 )
 internal class LinkDetails(val ageSeconds: Long, val resumed: Boolean)
 
@@ -83,6 +88,11 @@ internal class HostPermissions(private val send: suspend (String, JsonObjectBuil
             reply["Review"]?.jsonObject?.let {
                 HostReview(it.grant(), reply.string("Reason"), reply.seconds("Guest"))
             },
+            reply["Services"]?.jsonArray.orEmpty().map {
+                val row = it.jsonObject
+                ServiceOption(row.getValue("Method").jsonPrimitive.int, row.getValue("Slot").jsonPrimitive.int,
+                    row.string("Operation"), row.string("Resource"), row.string("Label"))
+            },
         )
     }
 
@@ -103,6 +113,19 @@ internal class HostPermissions(private val send: suspend (String, JsonObjectBuil
     suspend fun reviewStatus(peer: PeerPin, session: PeerConnection) {
         if (!visible.get()) throw PairFailure("permission_denied")
         scoped("reviewStatus", peer, session)
+    }
+
+    suspend fun reviewService(peer: PeerPin, session: PeerConnection, option: ServiceOption) {
+        if (!visible.get()) throw PairFailure("permission_denied")
+        if (peer.id != session.peer || peer.revision != session.owner.revision) throw PairFailure("identity_changed")
+        command("reviewService") {
+            put("Peer", peer.id)
+            put("Revision", peer.revision)
+            put("Generation", session.generation)
+            put("Method", option.method)
+            put("Slot", option.slot)
+            put("Resource", option.resource)
+        }
     }
 
     suspend fun decide(review: HostReview, choice: AccessChoice) {

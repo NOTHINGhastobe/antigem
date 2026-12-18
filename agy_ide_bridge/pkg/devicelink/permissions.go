@@ -2,6 +2,7 @@ package devicelink
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"sync"
 	"time"
@@ -10,6 +11,10 @@ import (
 type operation string
 
 const (
+	deviceMetadata    operation = "device.metadata"
+	agentStatus       operation = "agent.status"
+	projectList       operation = "project.list"
+	projectWatch      operation = "project.watch"
 	linkStatus        operation = "link.status"
 	fileReceive       operation = "file.receive"
 	fileList          operation = "file.list"
@@ -36,6 +41,10 @@ type capability struct {
 // Declaring scope does not enable a handler. Only a host adapter can bind a
 // concrete resource and its live ownership and OS permission check.
 var capabilities = map[operation]capability{
+	deviceMetadata:    {1, "device", "Read bridge version, operating system and runtime role", "none", false},
+	agentStatus:       {1, "agent", "Check whether this agent is running", "local manager", false},
+	projectList:       {1, "root", "List project names in this root", "directory access", false},
+	projectWatch:      {1, "root", "Subscribe to project names in this root", "directory access", false},
 	linkStatus:        {1, "connection", "Read connection age and TLS resume status", "none", false},
 	fileReceive:       {1, "inbox", "Receive a file in this inbox", "inbox write access", false},
 	fileList:          {1, "root", "List this folder", "folder access", false},
@@ -86,6 +95,10 @@ func (b binding) valid() bool {
 	if !opaque(b.Resource) {
 		return false
 	}
+	switch b.Operation {
+	case deviceMetadata, agentStatus, projectList, projectWatch:
+		return b.Actor == deviceActor
+	}
 	switch b.Actor.Kind {
 	case "human":
 		return b.Actor.ID == "local"
@@ -119,6 +132,8 @@ type review struct {
 }
 
 type grant struct {
+	handle [32]byte
+	watch  *projectSubscription
 	shared bool
 	permission
 	session *session // nil only for a persisted policy, rechecked on every open
@@ -183,8 +198,12 @@ func (p *hostPolicy) decide(id, choice string, until int64) error {
 		p.record(r.Operation, "denied")
 		return nil
 	}
+	return p.issueLocked(r, choice, until)
+}
+
+func (p *hostPolicy) issueLocked(r *review, choice string, until int64) error {
 	now := time.Now().Unix()
-	if now >= r.Until || !p.visible || p.disabled[r.Operation] || !p.connected(r.session) || !r.binding.valid() {
+	if now >= r.Until || (!p.visible && !p.operator) || p.disabled[r.Operation] || !p.connected(r.session) || !r.binding.valid() {
 		return errDenied
 	}
 	if (capabilities[r.Operation].sensitive || r.Actor.Kind == "tool" || r.Actor.Kind == "rule") && choice != "once" {
@@ -199,9 +218,13 @@ func (p *hostPolicy) decide(id, choice string, until int64) error {
 		}
 	}
 	g := &grant{permission: r.permission, session: r.session, binding: r.binding, shared: r.shared}
+	rand.Read(g.handle[:])
 	g.ID, g.Choice, g.Until = nonce(), choice, r.session.expires.Unix()
 	switch choice {
 	case "once":
+		if r.Operation == projectWatch {
+			return errDenied
+		}
 		g.Until = min(now+60, g.Until)
 	case "session":
 	case "timed":
@@ -240,6 +263,7 @@ func (p *hostPolicy) decide(id, choice string, until int64) error {
 // remote lane is stalled. A handler must release its resources on Done.
 func (p *hostPolicy) remove(g *grant, outcome string) {
 	delete(p.grants, g.ID)
+	g.watch = nil
 	if g.timer != nil {
 		g.timer.Stop()
 	}

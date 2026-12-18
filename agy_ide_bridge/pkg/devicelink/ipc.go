@@ -19,6 +19,7 @@ const (
 	lifecycle            = 1
 	provider             = 2
 	enrollmentCapability = 3
+	serviceCapability    = 4
 	headerSize           = 83
 	chunkLimit           = 32 << 10
 )
@@ -149,6 +150,11 @@ func (s *ipcSession) event(code byte, result []byte) bool {
 func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte) {
 	r := s.runtime
 	switch capability {
+	case serviceCapability:
+		if command != 1 || !r.opts.IPC || r.opts.Mode == Headless {
+			return unsupported, nil
+		}
+		return ok, s.serviceIPC(data)
 	case enrollmentCapability:
 		if command != 1 || len(data) == 0 || len(data) > 4096 || !r.opts.IPC || r.opts.Mode == Headless {
 			return denied, nil

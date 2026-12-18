@@ -7,6 +7,10 @@
   "rtl": false,
   "strings": {
     "deviceLink.hostPermissions": "Host permissions",
+    "deviceLink.metadataReason": "Share the operating system, bridge version and runtime role with this device.",
+    "deviceLink.agentReason": "Let this device check whether this agent is running.",
+    "deviceLink.projectReason": "Let this device list project names in this folder.",
+    "deviceLink.watchReason": "Let this device subscribe to changes in project names in this folder.",
     "deviceLink.shareStatus": "Review access to connection details",
     "deviceLink.statusReason": "Allow this device to read the age of this connection and whether it resumed a previous TLS session.",
     "deviceLink.stopAll": "Stop and revoke all host permissions",

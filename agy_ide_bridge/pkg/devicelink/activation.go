@@ -18,7 +18,7 @@ func (r *Runtime) activate(cert tls.Certificate, pins pinStore, fallback bool) (
 	if r.net != nil || r.ctx.Err() != nil || r.udp == nil {
 		return nil, errBusy
 	}
-	n, err := listen(r.ctx, r.udp, cert, pins, fallback, r.opts.Mode == Headless)
+	n, err := listen(r.ctx, r.udp, cert, pins, fallback, r.opts.Mode == Headless, &r.services)
 	if err != nil {
 		r.udp.Close()
 		r.udp = nil
@@ -57,7 +57,7 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 	out := pairResult{Local: e.id}
 	n := r.currentNetwork()
 	switch q.Action {
-	case "permissions", "foreground", "background", "reviewStatus", "decide", "revokeGrant", "stopGrants", "readStatus", "checkAccess":
+	case "permissions", "foreground", "background", "reviewStatus", "reviewService", "decide", "revokeGrant", "stopGrants", "readStatus", "checkAccess":
 		if n == nil || n.pins.local != e.id {
 			return out, errOffline
 		}

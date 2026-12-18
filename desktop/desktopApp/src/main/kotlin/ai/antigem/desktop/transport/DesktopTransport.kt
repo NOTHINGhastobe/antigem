@@ -5,6 +5,8 @@ import ai.antigem.desktop.profile.Access
 import ai.antigem.desktop.profile.DesktopProfiles
 import ai.antigem.desktop.profile.EndpointId
 import ai.antigem.desktop.profile.SessionOwner
+import ai.antigem.desktop.profile.WorkspaceId
+import ai.antigem.data.devicelink.PairFailure
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -28,7 +30,7 @@ internal class Route(
     hub: String,
     val version: String,
     val mode: HubMode = HubMode.HTTP2,
-) {
+) : TransportRoute {
     val bridge = authority(bridge)
     val hub = authority(hub)
 
@@ -59,9 +61,9 @@ internal enum class Fault {
 internal class TransportFailure(val fault: Fault) : IOException(fault.name)
 internal enum class HubState { STARTING, STOPPED, ERROR, TOKEN_REQUIRED, READY }
 
-internal class Project(val name: String, val path: String)
+internal class Project(val name: String, val path: String?, val linkedId: WorkspaceId? = null)
 
-/** DL09 can implement these named operations after host authorization. No arbitrary HTTP or port API. */
+/** Only named operations after host authorization. No arbitrary HTTP or port API. */
 internal interface OwnerService {
     val owner: SessionOwner
     val endpoint: EndpointId
@@ -89,15 +91,15 @@ internal class DesktopTransport(
 ) : AutoCloseable {
     private val mutable = MutableStateFlow<Connection>(Connection.Disconnected)
     val state = mutable.asStateFlow()
-    private var selected: Route? = null
+    private var selected: TransportRoute? = null
     private var online = true
     private var awake = true
     private var epoch = 0L
     private var sequence = 0L
     private var job: Job? = null
-    private var active: BridgeGeneration? = null
+    private var active: AutoCloseable? = null
 
-    @Synchronized fun select(route: Route?) {
+    @Synchronized fun select(route: TransportRoute?) {
         selected = route
         restart()
     }
@@ -118,7 +120,7 @@ internal class DesktopTransport(
     @OptIn(ExperimentalCoroutinesApi::class)
     fun eventsFor(route: Route): Flow<String> = state.takeWhile { connection ->
         when (connection) {
-            is Connection.Attached -> connection.service.owner == route.owner && connection.service.endpoint == route.endpoint
+            is Connection.Attached -> connection.service is BridgeGeneration && connection.service.owner == route.owner && connection.service.endpoint == route.endpoint
             Connection.Paused, Connection.Connecting -> true
             else -> false
         }
@@ -141,6 +143,28 @@ internal class DesktopTransport(
         }
         if (route == null || !online || !awake) return
         job = CoroutineScope(Dispatchers.IO).launch {
+            if (route is LinkedRoute) {
+                val problem = route.validate(profiles)
+                if (problem != null) {
+                    publish(ticket, Connection.Blocked(problem))
+                    return@launch
+                }
+                try {
+                    synchronized(this@DesktopTransport) {
+                        if (epoch != ticket) return@launch
+                        route.services.checkLive()
+                        val service = LinkedGeneration(route, profiles, ++sequence)
+                        active = service
+                        mutable.value = Connection.Attached(service)
+                    }
+                    route.services.awaitRetirement()
+                } catch (_: PairFailure) {
+                    // This endpoint never falls back to a bridge URL or another paired device.
+                }
+                publish(ticket, Connection.Failed(Fault.OFFLINE))
+                return@launch
+            }
+            check(route is Route)
             var retries = 0
             while (isActive) {
                 val generation = synchronized(this@DesktopTransport) {

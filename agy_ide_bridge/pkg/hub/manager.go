@@ -413,6 +413,13 @@ func (m *HubManager) FetchCsrfToken() string {
 	return ""
 }
 
+// Running reports availability without copying credentials, logs or errors.
+func (m *HubManager) Running() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.status == HubStatusOnline
+}
+
 // GetStatusInfo returns the current status, csrf token, last error, and captured logs.
 func (m *HubManager) GetStatusInfo() (string, string, string, []string) {
 	m.mu.Lock()
