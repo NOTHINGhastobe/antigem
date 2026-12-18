@@ -46,13 +46,21 @@ internal class DesktopProfiles(
         owner: SessionOwner,
         endpoint: EndpointId,
         create: (SessionOwner, EndpointId, ByteArray) -> T,
+    ): Access<T> = withConnectionInputs(owner, endpoint, null, create)
+
+    suspend fun <T> withConnectionInputs(
+        owner: SessionOwner,
+        endpoint: EndpointId,
+        fingerprint: String?,
+        create: (SessionOwner, EndpointId, ByteArray) -> T,
     ): Access<T> = withContext(Dispatchers.IO) {
         val file = preferences.profile(owner.host.profile)
         val profile = when (val result = file.read()) {
             is Access.Ready -> result.value
             is Access.Problem -> return@withContext result
         }
-        if (profile.preferences.owner != owner.host || profile.preferences.endpoint != endpoint) {
+        if (profile.preferences.owner != owner.host || profile.preferences.endpoint != endpoint ||
+            profile.preferences.endpointFingerprint != fingerprint) {
             return@withContext Access.Problem.STALE
         }
         val token = when (val result = credentialAccess { credentials.read(owner.credentialKey(endpoint)) }) {

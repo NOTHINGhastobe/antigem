@@ -35,8 +35,12 @@ internal data class ProfilePreferences(
     val owner: ProfileOwner,
     val endpoint: EndpointId,
     val visibleAgents: Set<AgentKind> = setOf(AgentKind.AGY),
+    val endpointFingerprint: String? = null,
 ) {
-    init { require(visibleAgents.isNotEmpty()) }
+    init {
+        require(visibleAgents.isNotEmpty())
+        require(endpointFingerprint == null || endpointFingerprint.matches(Regex("[0-9a-f]{64}")))
+    }
 }
 
 @Serializable
@@ -77,7 +81,9 @@ internal class Preferences(
         roots.config.resolve("profiles").resolve(id.value).resolve("profile.prefs"),
         id.value, ProfilePreferences.serializer(), replace,
     ) { previous, next ->
-        next.owner.profile == id && (previous == null || previous.owner == next.owner)
+        next.owner.profile == id && (previous == null || previous.owner == next.owner &&
+            (previous.endpoint != next.endpoint || previous.endpointFingerprint == null ||
+                previous.endpointFingerprint == next.endpointFingerprint))
     }
 
     fun session(owner: SessionOwner) = PreferenceFile(

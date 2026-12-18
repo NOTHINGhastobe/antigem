@@ -9,15 +9,21 @@ plugins {
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.named("main") {
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote/core")
+        kotlin.include(
+            "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
+            "hubws/HubProtoJson.kt", "hubws/HubProtoSchema.kt", "hubws/HubWebSocket.kt",
+            "hubws/WebSocketGrpcClient.kt",
+        )
+    }
     sourceSets.named("test") {
-        // The hub codec is internal to :app. Exercise those exact sources without Android transport.
         val hub = "ai/antigem/data/remote/core/hubws"
-        kotlin.srcDir("../../app/src/main/java/$hub")
         kotlin.srcDir("../../app/src/test/java/$hub")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/model")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/domain/chat")
         kotlin.include(
-            "ai/**", "HubProtoJson.kt", "HubProtoSchema.kt", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
+            "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
             "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt"
         )
