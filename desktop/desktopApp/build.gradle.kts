@@ -14,7 +14,7 @@ kotlin {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
         kotlin.include(
-            "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt",
+            "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt", "PeerChannels.kt",
             "HostPermissions.kt", "HostPermissionsPage.kt",
             "AgentChatBackend.kt", "ChatSessionStore.kt", "queue/QueueFiles.kt",
             "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
@@ -32,7 +32,7 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/agent/queue")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/devicelink")
         kotlin.include(
-            "LinkWireTest.kt", "PairingTest.kt", "NearbyTest.kt", "HostPermissionsTest.kt",
+            "LinkWireTest.kt", "PairingTest.kt", "NearbyTest.kt", "PeerChannelsTest.kt", "HostPermissionsTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",

@@ -162,6 +162,7 @@ internal class LinkSession(
     }
 
     private val enrollment = Mutex()
+    @Volatile private var pairing: Pairing? = null
 
     suspend fun <T> withPairing(name: String, vault: IdentityVault, use: suspend Pairing.() -> T): T {
         if (!enrollment.tryLock()) throw LinkFailure(LinkFault.BUSY)
@@ -170,14 +171,22 @@ internal class LinkSession(
                 val client = Pairing(name, vault) { command(LinkCommand.ENROLL, it, it.size) }
                 try {
                     client.open()
+                    pairing = client
                     client.use()
                 } finally {
+                    pairing = null
                     client.close()
                 }
             }
         } finally {
             enrollment.unlock()
         }
+    }
+
+    internal suspend fun background(value: Boolean) {
+        if (value) pairing?.permissions?.release()
+        command(if (value) LinkCommand.BACKGROUND else LinkCommand.FOREGROUND)
+        pairing?.refreshConnections()
     }
 
     suspend fun refresh() { command(LinkCommand.STATUS) }

@@ -112,12 +112,14 @@ type event struct {
 }
 
 type review struct {
+	shared bool
 	permission
 	session *session
 	binding binding
 }
 
 type grant struct {
+	shared bool
 	permission
 	session *session // nil only for a persisted policy, rechecked on every open
 	binding binding
@@ -134,6 +136,8 @@ type hostPolicy struct {
 	grants            map[string]*grant
 	pending           *review
 	audit             []event
+	held              map[*lease]struct{}
+	receipts          map[receiptKey]receipt
 }
 
 func (p *hostPolicy) record(op operation, outcome string) {
@@ -148,6 +152,14 @@ func (p *hostPolicy) connected(s *session) bool {
 }
 
 func (p *hostPolicy) review(s *session, b binding) (permission, error) {
+	return p.reviewAccess(s, b, false)
+}
+
+// Only a local handler can opt in, independently for each observer.
+func (p *hostPolicy) reviewAccess(s *session, b binding, shared bool) (permission, error) {
+	if shared && !observable(b.Operation) {
+		return permission{}, errDenied
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.operator || !p.visible || p.disabled[b.Operation] || !p.connected(s) || !b.valid() {
@@ -155,7 +167,7 @@ func (p *hostPolicy) review(s *session, b binding) (permission, error) {
 	}
 	r := permission{ID: nonce(), Peer: s.peer.ID, Revision: s.peer.Revision, target: b.target,
 		Until: min(time.Now().Unix()+60, s.expires.Unix())}
-	p.pending = &review{r, s, b}
+	p.pending = &review{shared, r, s, b}
 	return r, nil
 }
 
@@ -186,7 +198,7 @@ func (p *hostPolicy) decide(id, choice string, until int64) error {
 			return errBusy
 		}
 	}
-	g := &grant{permission: r.permission, session: r.session, binding: r.binding}
+	g := &grant{permission: r.permission, session: r.session, binding: r.binding, shared: r.shared}
 	g.ID, g.Choice, g.Until = nonce(), choice, r.session.expires.Unix()
 	switch choice {
 	case "once":
@@ -346,8 +358,15 @@ func (p *hostPolicy) openLocked(s *session, t target) (*lease, error) {
 		if g.work != nil || !p.allowed(g, s, t) {
 			continue
 		}
-		ctx, cancel := context.WithCancel(s.ctx)
+		if p.contended(g) {
+			return nil, errBusy
+		}
+		ctx, cancel := context.WithCancel(context.WithValue(s.ctx, inboundWork{}, true))
 		l := &lease{ctx, cancel, s, g}
+		if p.held == nil {
+			p.held = make(map[*lease]struct{})
+		}
+		p.held[l] = struct{}{}
 		g.work = l
 		p.record(g.Operation, "opened")
 		return l, nil
@@ -376,6 +395,7 @@ func (l *lease) close() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	l.cancel()
+	delete(p.held, l)
 	if g.work != l {
 		return
 	}

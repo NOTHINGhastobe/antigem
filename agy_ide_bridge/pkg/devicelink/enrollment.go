@@ -140,16 +140,17 @@ type pairRequest struct {
 	Guest                                               int64
 }
 type pairResult struct {
-	Profile, Reason                                              string       `json:",omitempty"`
-	Grants                                                       []permission `json:",omitempty"`
-	Audit                                                        []event      `json:",omitempty"`
-	Review                                                       *permission  `json:",omitempty"`
-	Age                                                          uint64       `json:",omitempty"`
-	Address, Transport, Generation                               string       `json:",omitempty"`
-	Fallback, Resumed                                            bool         `json:",omitempty"`
-	Error, Local, Remote, Name, Direction, Decision, Sign, Token string       `json:",omitempty"`
-	Until, Guest                                                 int64        `json:",omitempty"`
-	Peers                                                        []Pin        `json:",omitempty"`
+	Sessions                                                     *[]connectionInfo `json:",omitempty"`
+	Profile, Reason                                              string            `json:",omitempty"`
+	Grants                                                       []permission      `json:",omitempty"`
+	Audit                                                        []event           `json:",omitempty"`
+	Review                                                       *permission       `json:",omitempty"`
+	Age                                                          uint64            `json:",omitempty"`
+	Address, Transport, Generation                               string            `json:",omitempty"`
+	Fallback, Resumed                                            bool              `json:",omitempty"`
+	Error, Local, Remote, Name, Direction, Decision, Sign, Token string            `json:",omitempty"`
+	Until, Guest                                                 int64             `json:",omitempty"`
+	Peers                                                        []Pin             `json:",omitempty"`
 }
 
 // Each UI generation/console owns one exchange. Decisions are bound to

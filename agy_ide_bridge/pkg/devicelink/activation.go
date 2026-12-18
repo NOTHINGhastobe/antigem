@@ -89,6 +89,7 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 		if err != nil {
 			return out, err
 		}
+		n.setBackground(s.background)
 		out.Address = n.bind.String()
 		out.Fallback = n.tcp != nil
 		return out, nil
@@ -96,9 +97,18 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 		s.proposal = nil
 		r.disable()
 		return out, nil
-	case "connect", "connection", "disconnect", "probe":
+	case "sessions", "connect", "connection", "disconnect", "probe":
 		if n == nil || n.pins.local != e.id {
 			return out, errNetwork
+		}
+		snapshot := func() pairResult {
+			rows := n.connections()
+			out.Sessions = &rows
+			out.Profile = n.pins.profile
+			return out
+		}
+		if q.Action == "sessions" {
+			return snapshot(), nil
 		}
 		conn := n.lookup(q.Peer)
 		if _, err := n.pins.active(q.Peer, q.Revision); err != nil {
@@ -140,7 +150,7 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 				return out, errChanged
 			}
 			conn.cancel()
-			return out, nil
+			return snapshot(), nil
 		}
 		if err := conn.validate(); err != nil {
 			conn.cancel()
@@ -151,7 +161,7 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 		out.Generation = hex.EncodeToString(conn.generation[:])
 		out.Resumed = conn.resumed
 		out.Until = conn.expires.Unix()
-		return out, nil
+		return snapshot(), nil
 	default:
 		result, err := e.step(q)
 		if n != nil && (q.Action == "revoke" || q.Action == "pause" || q.Action == "resume" || q.Action == "forget") {

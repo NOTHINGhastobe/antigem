@@ -28,6 +28,8 @@ const (
 	disableLink
 	promoteLink
 	stopLink
+	foregroundLink
+	backgroundLink
 )
 
 const (
@@ -50,13 +52,14 @@ const (
 )
 
 type ipcSession struct {
-	runtime   *Runtime
-	key       [32]byte
-	header    [headerSize]byte
-	available bool
-	stream    hash.Hash
-	pairing   *enrollment
-	proposal  *proposal
+	runtime    *Runtime
+	key        [32]byte
+	header     [headerSize]byte
+	background bool
+	available  bool
+	stream     hash.Hash
+	pairing    *enrollment
+	proposal   *proposal
 }
 
 func tag(key []byte, direction byte, body []byte) []byte {
@@ -185,6 +188,11 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 		}
 		switch command {
 		case snapshot, stopLink: // snapshot, stop after acknowledgement
+		case foregroundLink, backgroundLink:
+			s.background = command == backgroundLink
+			if n := r.currentNetwork(); n != nil {
+				n.setBackground(s.background)
+			}
 		case enableLink:
 			if r.enable() != nil {
 				return bindFailed, nil

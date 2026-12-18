@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -20,28 +21,29 @@ const (
 )
 
 type network struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	cert      tls.Certificate
-	pins      pinStore
-	policy    *hostPolicy
-	cache     tls.ClientSessionCache
-	transport *quic.Transport
-	listener  *quic.Listener
-	tcp       net.Listener
-	bind      netip.AddrPort
-	workers   sync.WaitGroup
-	mu        sync.Mutex
-	sessions  map[string]*session
-	joining   map[[32]byte]*join
+	ctx        context.Context
+	cancel     context.CancelFunc
+	cert       tls.Certificate
+	pins       pinStore
+	policy     *hostPolicy
+	cache      tls.ClientSessionCache
+	transport  *quic.Transport
+	listener   *quic.Listener
+	tcp        net.Listener
+	bind       netip.AddrPort
+	workers    sync.WaitGroup
+	mu         sync.Mutex
+	sessions   map[string]*session
+	background atomic.Bool
+	joining    map[[32]byte]*join
 }
 
 func quicPolicy() *quic.Config {
 	return &quic.Config{
 		HandshakeIdleTimeout: 1200 * time.Millisecond, MaxIdleTimeout: idle,
-		MaxIncomingStreams: 2, MaxIncomingUniStreams: -1,
+		MaxIncomingStreams: classes, MaxIncomingUniStreams: -1,
 		InitialStreamReceiveWindow: 64 << 10, MaxStreamReceiveWindow: 64 << 10,
-		InitialConnectionReceiveWindow: 256 << 10, MaxConnectionReceiveWindow: 256 << 10,
+		InitialConnectionReceiveWindow: 256 << 10, MaxConnectionReceiveWindow: maxLanes * (64 << 10),
 		Allow0RTT: false, EnableDatagrams: false,
 	}
 }
@@ -239,15 +241,16 @@ func (n *network) setupQUIC(ctx context.Context, q *quic.Conn, expected Pin, cli
 	}()
 	// Both sides open their own control and bulk streams. A stream becomes
 	// visible to AcceptStream only once its first bytes have been written.
-	for i := 0; i < lanes; i++ {
-		if client == (i < 2) {
+	s.minor = 1
+	for i := 0; i < s.laneCount(); i++ {
+		if client == initiatedByDialer(i) {
 			c, err := q.OpenStreamSync(ctx)
 			if err != nil {
 				return nil, err
 			}
 			s.streams[i] = c
 			c.SetDeadline(deadline)
-			if err = binary.Write(c, binary.BigEndian, greeting(pathQUIC, byte(i), s.generation)); err != nil {
+			if err = binary.Write(c, binary.BigEndian, trafficHello(pathQUIC, byte(i), s.generation, s.minor)); err != nil {
 				return nil, err
 			}
 		} else {
@@ -265,7 +268,10 @@ func (n *network) setupQUIC(ctx context.Context, q *quic.Conn, expected Pin, cli
 				return nil, err
 			}
 
-			if h.Lane != byte(i) || h.Generation != s.generation {
+			if i == 0 || i == 2 {
+				s.minor = min(h.High, 1)
+			}
+			if min(h.High, 1) != s.minor || h.Lane != byte(i) || h.Generation != s.generation {
 				return nil, errFrame
 			}
 		}
@@ -288,8 +294,8 @@ type join struct {
 }
 
 type joined struct {
-	lane byte
-	conn *tls.Conn
+	lane, minor byte
+	conn        *tls.Conn
 }
 
 func group(cs tls.ConnectionState) ([32]byte, error) {
@@ -366,7 +372,7 @@ func (n *network) receiveTCP(c *tls.Conn) bool {
 			return false
 		}
 		select {
-		case j.next <- joined{h.Lane, c}:
+		case j.next <- joined{h.Lane, min(h.High, 1), c}:
 			return true
 		case <-ctx.Done():
 			return false
@@ -383,12 +389,13 @@ func (n *network) receiveTCP(c *tls.Conn) bool {
 	defer func() { n.mu.Lock(); delete(n.joining, id); n.mu.Unlock() }()
 	s := n.candidate(cs, peer, id, false)
 	s.streams[0] = c
-	for i := 0; i < lanes; i++ {
+	s.minor = min(h.High, 1)
+	for i := 0; i < s.laneCount(); i++ {
 		if i > 0 {
 			select {
 			case extra := <-j.next:
 				s.streams[i] = extra.conn
-				if int(extra.lane) != i {
+				if int(extra.lane) != i || extra.minor != s.minor {
 					s.shutdown()
 					return false
 				}
@@ -397,7 +404,7 @@ func (n *network) receiveTCP(c *tls.Conn) bool {
 				return false
 			}
 		}
-		if binary.Write(s.streams[i], binary.BigEndian, greeting(pathTCP, byte(i), id)) != nil {
+		if binary.Write(s.streams[i], binary.BigEndian, trafficHello(pathTCP, byte(i), id, s.minor)) != nil {
 			s.shutdown()
 			return false
 		}
@@ -419,7 +426,7 @@ func (n *network) dialTCP(ctx context.Context, peer Pin, addr netip.AddrPort) (r
 			s.shutdown()
 		}
 	}()
-	for i := 0; i < lanes; i++ {
+	for i := 0; i == 0 || i < s.laneCount(); i++ {
 		raw, e := d.DialContext(ctx, "tcp", addr.String())
 		if e != nil {
 			return nil, reachability(e)
@@ -440,13 +447,14 @@ func (n *network) dialTCP(ctx context.Context, peer Pin, addr netip.AddrPort) (r
 				return nil, e
 			}
 			s = n.candidate(cs, peer, id, true)
+			s.minor = 1
 			leaf = cs.PeerCertificates[0].Raw
 		} else if !bytes.Equal(leaf, cs.PeerCertificates[0].Raw) {
 			raw.Close()
 			return nil, errChanged
 		}
 		s.streams[i] = c
-		h := greeting(pathTCP, byte(i), s.generation)
+		h := trafficHello(pathTCP, byte(i), s.generation, s.minor)
 		if e = binary.Write(c, binary.BigEndian, h); e != nil {
 			return nil, e
 		}
@@ -456,6 +464,9 @@ func (n *network) dialTCP(ctx context.Context, peer Pin, addr netip.AddrPort) (r
 		}
 		if e = reply.check(pathTCP); e != nil {
 			return nil, e
+		}
+		if i == 0 && reply.High == 0 {
+			s.minor, h.High = 0, 0
 		}
 		if reply != h {
 			return nil, errFrame

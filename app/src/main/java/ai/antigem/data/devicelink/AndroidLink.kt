@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.CancellationSignal
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -45,7 +47,15 @@ internal suspend fun <T> ComponentActivity.withDeviceLink(
     }
     lifecycle.addObserver(observer)
     try {
-        LocalServerManager.withDeviceLink(app, binding, port, bind, { selection.value === binding }, use)
+        LocalServerManager.withDeviceLink(app, binding, port, bind, { selection.value === binding }) {
+            coroutineScope {
+                val visibility = launch {
+                    lifecycle.currentStateFlow.map { !it.isAtLeast(Lifecycle.State.STARTED) }
+                        .distinctUntilChanged().collect { background(it) }
+                }
+                try { use() } finally { visibility.cancel() }
+            }
+        }
     } finally {
         watcher.cancel()
         lifecycle.removeObserver(observer)

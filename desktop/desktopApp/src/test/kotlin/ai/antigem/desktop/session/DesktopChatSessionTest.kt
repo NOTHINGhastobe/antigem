@@ -1,5 +1,6 @@
 package ai.antigem.desktop.session
 
+import ai.antigem.data.devicelink.*
 import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.queue.*
@@ -26,6 +27,33 @@ internal class DesktopChatSessionTest {
     private val ref = ChatAttachment(name = "file", path = "/project/file", reference = true)
     private val files = listOf(ref, image)
     private val dispatcher = Dispatchers.Default.limitedParallelism(1)
+
+    @Test fun linkedOwnersWithIdenticalProjectsAndThreads() {
+        fun channel(hex: String) = PeerConnection(
+            PeerScope(owner.host.profile.value, "a".repeat(64), hex.repeat(64), "d".repeat(64)),
+            hex.repeat(64), "quic", false, Long.MAX_VALUE, PeerRole.PAIRED, true,
+        )
+        val a = channel("b")
+        val b = channel("c")
+        val channels = MutableStateFlow(mapOf(a.peer to a, b.peer to b))
+        fun linked(c: PeerConnection) = owner.copy(host = owner.host.copy(installation = InstallationId(c.peer)))
+        val first = linked(a)
+        val second = linked(b)
+        val chat = "same"
+        assertNotEquals(first.queueKey(chat), second.queueKey(chat))
+        assertNotEquals(roots.session(first).cache, roots.session(second).cache)
+        assertNotEquals(roots.session(first).queues, roots.session(second).queues)
+        val one = first.subscribe(channels, chat)
+        val two = second.subscribe(channels, chat)
+        assertNotEquals(one.resume(a).resource, two.resume(b).resource)
+        assertThrows(PairFailure::class.java) { one.resume(b) }
+        channels.value = mapOf(b.peer to b)
+        assertThrows(PairFailure::class.java) { one.resume(a) }
+        assertTrue(two.accept(b, 10, true) {})
+        assertThrows(IllegalArgumentException::class.java) {
+            second.copy(host = second.host.copy(profile = ProfileId.new())).subscribe(channels, chat)
+        }
+    }
 
     private class Service(override val owner: SessionOwner) : OwnerService {
         override val generation = 1L

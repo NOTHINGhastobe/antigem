@@ -1,6 +1,9 @@
 package ai.antigem.desktop.session
 
 import ai.antigem.data.agent.queue.*
+import ai.antigem.data.devicelink.PeerConnection
+import ai.antigem.data.devicelink.PeerSubscription
+import kotlinx.coroutines.flow.StateFlow
 import ai.antigem.desktop.profile.*
 import ai.antigem.domain.model.Conversation
 import java.io.File
@@ -40,6 +43,16 @@ private data class SessionIndex(
 
 /** The legacy server slot holds the complete durable owner digest, never a URL or port. */
 internal fun SessionOwner.queueKey(chat: String) = QueueKey(kind, chat, key)
+
+/** A linked owner uses the verified installation fingerprint. Never derive it from a route. */
+internal fun SessionOwner.subscribe(
+    channels: StateFlow<Map<String, PeerConnection>>, chat: String,
+): PeerSubscription {
+    val channel = requireNotNull(channels.value[host.installation.value])
+    require(channel.peer == host.installation.value && channel.owner.profile == host.profile.value)
+    require(account != Account.SignedOut)
+    return PeerSubscription(channels, channel.owner, threadKey(chat, provisional = false))
+}
 
 internal class SessionJournal(
     private val owner: SessionOwner,

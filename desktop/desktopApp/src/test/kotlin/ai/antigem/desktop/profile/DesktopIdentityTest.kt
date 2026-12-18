@@ -97,6 +97,12 @@ class DesktopIdentityTest {
                 val requester = this
                 val target = host.peers().single()
                 val inbound = host.connection(target)
+                assertEquals(session, refreshConnections().getValue(peer.id))
+                assertEquals(inbound, host.refreshConnections().getValue(target.id))
+                assertEquals(profile.toString(), session.owner.profile)
+                assertEquals(PeerRole.PAIRED, inbound.role)
+                assertTrue(session.outbound)
+                assertFalse(inbound.outbound)
                 suspend fun denied() {
                     val failure = runCatching { requester.permissions.readStatus(peer, session) }.exceptionOrNull()
                     assertEquals("permission_denied", (failure as PairFailure).reason)
@@ -120,14 +126,28 @@ class DesktopIdentityTest {
                 }
                 val route = LinkRoute.manual(listener.host, listener.port).single()
                 val seen = mutableListOf<PeerConnection>()
-                follow(peer, flowOf(route)) { seen.add(it) }
+                val resource = "a".repeat(64)
+                val subscription = PeerSubscription(connections, session.owner, resource)
+                follow(peer, flowOf(route), subscription) { channel, point ->
+                    assertEquals(ResumePoint(resource, null, null), point)
+                    seen.add(channel)
+                }
                 assertEquals(session.generation, seen.single().generation)
+                subscription.accept(session, 12, true) {}
+                val unresolved = "b".repeat(64)
+                subscription.reserve(session, unresolved)
                 disconnect(session)
+                assertTrue(connections.value.isEmpty())
                 val remote = host.peers().single()
                 withTimeout(2_000) {
                     while (runCatching { host.connection(remote) }.isSuccess) delay(10)
                 }
-                follow(peer, flowOf(route)) { seen.add(it) }
+                follow(peer, flowOf(route), subscription) { channel, point ->
+                    assertEquals(ResumePoint(resource, 12, unresolved), point)
+                    seen.add(channel)
+                }
+                assertEquals(Delivery.UNCERTAIN, subscription.receipt.value?.delivery)
+                subscription.close()
                 assertEquals(2, seen.size)
                 assertNotEquals(session.generation, seen.last().generation)
                 assertEquals(seen.last().generation, host.connection(remote).generation)

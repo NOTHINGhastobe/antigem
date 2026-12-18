@@ -84,8 +84,21 @@ class NearbyTest {
                         assertEquals(peer.revision, input.getValue("Revision").jsonPrimitive.content)
                         if (probes.incrementAndGet() > 3) put("Error", "offline") else {
                             put("Remote", peer.id)
-                            put("Generation", if (probes.get() < 3) "first" else "second")
-                            put("Transport", "quic")
+                            val generation = (if (probes.get() < 3) "1" else "2").repeat(64)
+                            put("Generation", generation)
+                            put("Profile", "profile")
+                            putJsonArray("Sessions") {
+                                addJsonObject {
+                                    put("Generation", generation)
+                                    put("Peer", peer.id)
+                                    put("Revision", peer.revision)
+                                    put("Transport", "quic")
+                                    put("Role", "paired")
+                                    put("Outbound", true)
+                                    put("Resumed", false)
+                                    put("Until", Long.MAX_VALUE)
+                                }
+                            }
                         }
                     }
                     "connect" -> {
@@ -111,7 +124,7 @@ class NearbyTest {
             pairing.edit(peer, PeerEdit.PAUSE)
             watch.join()
         }
-        assertEquals(listOf("first", "second"), seen)
+        assertEquals(listOf("1".repeat(64), "2".repeat(64)), seen)
         assertEquals(1, dials.get())
         assertTrue(watch.isCancelled)
         pairing.close()

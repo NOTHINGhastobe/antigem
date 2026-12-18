@@ -18,6 +18,9 @@ func (n *network) permissionCommand(q pairRequest) (pairResult, error) {
 	}
 	switch q.Action {
 	case "foreground", "background":
+		if q.Action == "foreground" && n.background.Load() {
+			return out, errDenied
+		}
 		p.foreground(q.Action == "foreground")
 	case "checkAccess":
 		p.mu.Lock()
@@ -145,14 +148,14 @@ func (s *session) statusFrame(b []byte) []byte {
 func (s *session) readStatus(ctx context.Context) (uint64, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
-	offer, err := s.request(ctx, control, []byte{2, 1, 1})
+	offer, err := s.send(ctx, authorization, []byte{2, 1, 1})
 	if err != nil {
 		return 0, false, publicFailure(err)
 	}
 	if len(offer) != 65 || offer[0] != ok || !opaque(string(offer[1:])) {
 		return 0, false, errDenied
 	}
-	response, err := s.request(ctx, control, append([]byte{3, 1, 1}, offer[1:]...))
+	response, err := s.send(ctx, authorization, append([]byte{3, 1, 1}, offer[1:]...))
 	if err != nil {
 		return 0, false, publicFailure(err)
 	}

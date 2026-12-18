@@ -144,7 +144,6 @@ func TestFileGuestAndActors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.close()
 	if err = l.apply(func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -155,6 +154,7 @@ func TestFileGuestAndActors(t *testing.T) {
 	if l.apply(func() error { t.Fatal("queued commit"); return nil }) != errDenied {
 		t.Fatal("not canceled")
 	}
+	l.close() // The canceled receiver has released its destination.
 	b.Actor = tool
 	approveFor(t, h, b, "once")
 	other := b.target

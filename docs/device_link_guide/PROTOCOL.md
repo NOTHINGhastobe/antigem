@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
 
-The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. See [DL05](DL05.md#source-handoff) for discovery and recovery. Service records and operation scheduling describe future phases. Keep Device Link versioning independent of agent schemas and installer versions.
+The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. See [DL05](DL05.md#source-handoff) for discovery and recovery. See [DL07](DL07.md#source-handoff) for scheduling. Service records belong to their owning phases. Keep Device Link versioning independent of agent schemas and installer versions.
 
 ## Network paths
 
@@ -29,6 +29,27 @@ Each stream starts with exactly 43 bytes in network byte order. Seven single byt
 - After hello, encode one unsigned 32-bit length and that many bytes per request or response. Reject zero, truncation and lengths above 1024 for control or 32768 for bulk. Each lane admits one exchange at a time. The one-byte connectivity probe `01` receives `00`. A successful probe confirms admission only. See [permission negotiation](#permission-negotiation) for the optional control exchange. Unknown payloads receive `04`.
 - Cap admitted sessions at four per owner, one per peer. Require QUIC address validation, cap incoming QUIC connections at 12 and concurrent TCP setup handlers at 20. Allow two inbound QUIC streams, zero unidirectional streams, 64 KiB receive window per stream and 256 KiB per connection. No datagrams, proactive keepalive or early data. TCP uses OS socket buffers. Both paths limit inbound probes to 32 per lane per one-second window and use no application backlog.
 - Allow four seconds for dial including fallback, 1.2 seconds of QUIC handshake inactivity, ten seconds per exchange or incomplete frame and 60 seconds of session inactivity. Earlier cancellation, credential expiry and guest deadlines win. A broken bulk stream retires independently. Control failure drains the generation. Do not replay interrupted work.
+
+## Scheduled streams v1.1
+
+[Negotiation](../../agy_ide_bridge/pkg/devicelink/network.go) · [Scheduler](../../agy_ide_bridge/pkg/devicelink/scheduler.go) · [Session registry](../../agy_ide_bridge/pkg/devicelink/registry.go)
+
+Preserve TLS, ALPN, pin checks, generation and the four base lane numbers. Offer maximum minor 1 in the base greeting, retaining minimum 0, features 3 and base count 4. The acceptor selects the smaller supported maximum in its first reply or reverse greeting. With an old reader or writer, finish at four lanes. A 1.0 session cannot send a new traffic class. Keep the selected minor consistent for the remaining joins. Abort an inconsistent handshake without fallback.
+
+For minor 1 only, follow the four base lanes with six more reliable lanes. Their greetings carry maximum minor 1, total count 10 and the original generation. The dialer initiates input, chat and terminal on 4, 5 and 6. The acceptor initiates them on 7, 8 and 9. The TCP dialer still opens all sockets, with each join authenticated independently. QUIC permits five incoming bidirectional streams and a connection receive window starting at 256 KiB and capped at 640 KiB. Each stream retains the 64 KiB cap. These QUIC limits apply before minor selection. The session opens only the negotiated lanes. No datagrams, new service methods, inventory or implicit permissions.
+
+| Lane per direction | Frame limit | Waiting slots in addition to one active exchange |
+|---|---|---|
+| Control | 1 KiB | 2 stop, 2 authorization, 1 heartbeat |
+| Input | 1 KiB | 8 ordered transitions, 1 absolute motion update |
+| Chat | 32 KiB | 4 ordered events |
+| Terminal | 32 KiB | 4 ordered events |
+| Bulk | 32 KiB | 2 transfers, 1 synchronization |
+
+- Only adjacent pending positions may replace one another. Report supersession to the original sender. Never reorder around a button or key. Prefer stop, then authorization on control and prefer transfer over sync on bulk. After three priority overtakes serve the oldest waiter. Reject overflow with busy before sending bytes. At most 464 KiB of outgoing frame payload lengths including active requests per peer, excluding reply, runtime, socket and caller storage. The caller keeps the buffer stable until return.
+- One active caller per lane advances the queue. No background polling. Ten seconds includes queueing and pacing. Earlier caller deadlines win. A canceled waiter leaves immediately. Interrupting a partial exchange retires its lane, or the generation for control. Local revocation is independent of delivery. When a control or input exchange takes over 15 ms including queueing, add at least 10 ms of pacing before bulk sends for the next second.
+- Inbound ceilings per one-second window are 32 frames on control and 512 per data lane, with 32 on all legacy lanes. A local sender can burst half the ceiling and replenishes that amount per second. Excess incoming frames retire the lane. The v1.0 local sender keeps immediate busy on contention.
+- Private IPC lifecycle commands 6 and 7 indicate foreground and background. Background suspends interactive grants, keeps at most the oldest live connection and refuses new data work. Returning does not restore grants or dial peers. Enrollment action `sessions` returns the local profile and a bounded array of live peers with pin revision, generation, path, TLS resumption, expiry, guest or paired role and dial direction. The same snapshot accompanies successful connection commands. No remote listing method.
 
 ## Route selection and recovery
 

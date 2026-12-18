@@ -25,6 +25,7 @@ internal class LinkBinding(val profile: UUID, owner: ByteArray, val epoch: Long)
 
 internal enum class LinkCommand(val capability: Int, val operation: Int) {
     HELLO(1, 0), STATUS(1, 1), ENABLE(1, 2), DISABLE(1, 3), PROMOTE(1, 4),
+    FOREGROUND(1, 6), BACKGROUND(1, 7),
     REGISTER(2, 1), BEGIN(2, 2), CHUNK(2, 3), FINISH(2, 4), CANCEL(2, 5), ENROLL(3, 1)
 }
 
