@@ -24,6 +24,6 @@ dependencyResolutionManagement {
     }
 }
 
-// Deliberately independent of the Android settings and buildSrc.
+// Each build has its own buildSrc. Only the language task and parser share source.
 rootProject.name = "AntiGemDesktop"
-include(":desktopApp")
+include(":desktopApp", ":i18n-core")

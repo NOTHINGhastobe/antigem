@@ -1,8 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
-    kotlin("jvm") version libs.versions.kotlin.get()
-    alias(libs.plugins.compose.compiler)
+    kotlin("jvm")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.compose") version "1.12.2"
 }
 
@@ -11,8 +11,11 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":i18n-core"))
+    implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
+    testImplementation(libs.junit)
 }
 
 compose.desktop {

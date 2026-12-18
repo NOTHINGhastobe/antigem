@@ -1,3 +1,5 @@
 /build/
 /desktopApp/build/
+/i18n-core/build/
+/buildSrc/build/
 /.idea/
