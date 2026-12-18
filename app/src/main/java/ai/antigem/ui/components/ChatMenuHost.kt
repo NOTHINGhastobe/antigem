@@ -173,6 +173,7 @@ internal class ChatMenuEntry(
     val maxWidth: Dp,
     val maxHeight: Dp,
     val horizontalAlignment: Alignment.Horizontal,
+    val fitContent: Boolean,
     val content: @Composable ColumnScope.() -> Unit
 ) {
     var requested by mutableStateOf(true)
@@ -198,6 +199,7 @@ internal fun ChatDropdownMenu(
     maxHeight: Dp = 480.dp,
     horizontalAlignment: Alignment.Horizontal = Alignment.End,
     visual: @Composable () -> Unit = {},
+    fitContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val host = LocalChatOverlays.current
@@ -212,8 +214,8 @@ internal fun ChatDropdownMenu(
     val rows by rememberUpdatedState(content)
     val context by rememberUpdatedState(currentCompositionLocalContext)
     // Keep the original height cap for an open picker if a provider refreshes its list.
-    val entry = remember(anchor, valueRow, kind, maxWidth, if (kind.fixedViewport) null else maxHeight, horizontalAlignment) {
-        ChatMenuEntry(anchor, { dismiss() }, { icon() }, valueRow, kind, maxWidth, maxHeight, horizontalAlignment) {
+    val entry = remember(anchor, valueRow, kind, maxWidth, if (kind.fixedViewport) null else maxHeight, horizontalAlignment, fitContent) {
+        ChatMenuEntry(anchor, { dismiss() }, { icon() }, valueRow, kind, maxWidth, maxHeight, horizontalAlignment, fitContent) {
             CompositionLocalProvider(context) {
                 CompositionLocalProvider(LocalMenuEntry provides host.menu) { rows() }
             }
@@ -430,7 +432,11 @@ private fun BoxScope.AnchoredMenu(
                         alpha = (t * 2f).coerceAtMost(1f)
                     }
                 }
-            }.width(width).heightIn(max = limit)
+            }
+                // Only plain action lists opt in. Lazy pickers require a fixed viewport.
+                .then(if (entry.fitContent && !entry.kind.fixedViewport)
+                    Modifier.widthIn(max = width).width(IntrinsicSize.Max) else Modifier.width(width))
+                .heightIn(max = limit)
                 .then(paint)
                 .then(if (entry.kind.fixedViewport) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp)),
             content = content

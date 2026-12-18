@@ -21,6 +21,7 @@
 | [8 · Settings redesign](08-settings.md) | 8.0–8.0A complete · 8.0B implemented · 8.1 home inspected · 8.2 implemented · 8.3 and 8.4 implemented · 8.5–8.11 source passes | 8.2–8.11 awaiting compilation and phone review. Partial 8.0B main-window coverage. N09 fix and wider 8.1 checks pending |
 | [8.alpha · One choice at a time](08-settings/alpha.md) | α1–α8 in source | Pending manual review, uncompiled |
 | [Teams and group chat](#2026-12-17--teams-and-group-chat) | Phases 2–5 applied to the hub, team tabs and group conversations | Pending compilation and phone review |
+| [Notes, Private Space, File Explorer and Browser](#2026-12-18--notes-private-space-file-explorer-and-browser) | Shared tool headers and surfaces implemented in source | Pending compilation and phone review |
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
@@ -1403,6 +1404,49 @@ Source change only. Compilation and phone review remain pending. Switch tabs by 
 At the user's request, `SettingsHome.kt` omits the four headings above the navigation cards. The groups follow the order in AntiGem's existing home layout and use the shared 12 dp gap, including below Theme. This adapts the separate heading and card pattern in Mangi-11’s [Eta SettingsScreen.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/SettingsScreen.kt#L418-L459) (GPLv3). Search and nested pages are unchanged.
 
 Source edit only. Compilation and phone review are pending. Check the spacing below Theme and between groups on Settings home.
+
+### 2026-12-18 · Notes, Private Space, File Explorer and Browser
+
+Compared the local copy of Mangi-11’s [Eta revision 0fbbd4b](https://github.com/Mangi-11/Eta/tree/0fbbd4b0b1a3559815bbc3f2cb830db529775e95) (GPLv3), including `AgentAppShell.kt`, `AgentModelPicker.kt`, `TopBarBackdrop.kt`, `GlassBackdrop.kt`, `AgentChatBody.kt` and `AgentChatInputBar.kt`. This extends phases 2 and 3 to these destinations. The Settings review stays separate.
+
+- `ToolHeader.kt` uses the chat type, mirrored Back, More, 40 dp circles in 48 dp slots and a 60 dp minimum row. Titles use the space between measured actions when a centered label would overlap them. Notes and Private Space share filters and the circular Add action.
+- `NotesScreen.kt` places the list behind the measured header. Only the visible list supplies a glass layer when effects are supported and enabled. The editor keeps its own scroll and keyboard handling.
+- `PrivateSpaceScreen.kt`, `SpaceCommon.kt` and `SpaceItemsUi.kt` use solid controls without recording a backdrop. Search sits beside Back. Lock stays directly available and More contains Sort and Settings. Setup, unlock, items and fields use theme surfaces.
+- `FileExplorer.kt` keeps the toolbar slots, breadcrumb, tabs, grid, list and selection flow. Only toolbar controls, type, search and tab styling change.
+- `BrowserScreen.kt` uses solid address and navigation pills around the native WebView, adaptive shortcut columns, themed history and menu surfaces and a shared header over tab previews.
+
+Source only. No build, tests, installs or device checks. Next phone review, when authorized, should cover light and dark themes, large type and narrow windows.
+
+1. Scroll Notes behind the header with effects on and off. Search, pin, edit a checklist and reopen it after switching pages.
+2. Use synthetic Private Space data. Check unlock, Search, Sort, Settings, Lock, copy, trash and Back. Confirm the page overview still omits private content.
+3. Switch file tabs and list/grid modes. Try folder search, selection, paste and a picker dialog. Check the existing layout and hit areas.
+4. Open a shortcut, focus the address, select a history result, navigate and switch tabs. Check the bottom of the web page clears navigation and swipe-to-close still offers undo.
+
+### 2026-12-18 · Three-dot menus in tools
+
+Followed the anchored More popup in Mangi-11’s [Eta AgentAppShell.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L443-L493) (GPLv3). The first pass changed the buttons but kept the old dropdowns. `ToolHeader.kt` now hosts the shared chat menu in each tool window. Notes and Files supply a scene during the popup when effects are available. Private Space stays inside its protected surface and supplies no capture layer.
+
+The Notes list and editor, Private Space list and item viewer, and File Explorer toolbar, selection bar and individual file rows use the shared anchored menu. File rows keep flat triggers. Their previous action sheet is a scrolling dropdown with the file name, metadata, action details and warnings. Add menus are unchanged.
+
+Source only. Compilation and phone review pending. Check opening from the pressed icon, Back, outside taps, long menus near the bottom edge, the file picker dialog, repeated hidden-file toggles and disabled actions. Try menu animation and glass independently.
+
+### 2026-12-18 · Tool menu compile failure
+
+The user's `installDebug` stopped at `FileExplorer.kt` lines 861–862. `ToolScaffold` now accepts and forwards the composable `floatingActionButton` slot to Material 3. File Explorer retains its Create button and visibility animation. Compilation and phone review remain pending.
+
+### 2026-12-18 · Tool menu sizing, Create and Browser
+
+The user reported excessive popup width and the old Add dropdowns, and requested restoration of the file and folder action layout. This supersedes the per-entry dropdown in the preceding menu pass. Based on Mangi-11’s [Eta AgentAppShell.kt at 0fbbd4b](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L443-L493) (GPLv3), AntiGem’s tool menus measure their contents within the available bounds. Other popups keep their current sizing.
+
+- Notes and Files use neutral floating Add circles sampling the list with the shared solid fallback. Create and multi-source folder tabs open anchored choices. Private Space uses the same popup sizing and neutral Add control with capture disabled.
+- Restored the file and folder sheet, metadata, horizontal quick actions, original rows and warnings. Toolbar and selection menus still open from their buttons.
+- Browser uses the shared picker sheet with the current page, New tab and Reload, page controls, developer tools, data actions and Close browser. The sheet scrolls on short windows.
+
+Source changes only. No build, install or tests. Next phone review should cover short and translated labels, text scaling, opening the lower menus above their anchors, both glass settings, file and folder actions, and the Browser menu in portrait and landscape.
+
+### 2026-12-18 · Browser menu contrast
+
+The three-line trigger uses the plain Browser toolbar button. The grouped rows and Reload blend the theme foreground over the sheet color, avoiding the black canvas fallback. This refines the preceding Eta adaptation. Source only. Phone review in black, dark and light themes remains pending.
 
 ### Entry template
 
