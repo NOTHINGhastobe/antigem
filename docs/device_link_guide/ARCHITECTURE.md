@@ -35,7 +35,7 @@ Each edge has two independent permission directions. Nothing routes from phone t
 | Existing --native-host or Chrome extension origin | Chrome framing and the existing per-user IPC client only | Banner, Link setup, stdout logs and hub |
 | Existing relocate-debs and maintenance operations | Existing short-lived behavior only | Network activation or service side effects |
 
-Proposed launch options require implementation before use. Prefer one running owner per user, installation and profile. For local-only to full transitions enable Link dynamically. For link-only to full transitions initialize the additional runtime in place where practical. If Android switches execution environment, pause, drain and hand over state before reconnect. Never copy a live session key between uncontrolled processes. Represent ownership, generation and readiness explicitly. A stale socket or process ID alone proves neither ownership nor health.
+See [DL01](DL01.md#source-handoff) for implemented options and lifecycle control. The table also includes later capabilities. Peer traffic, pairing and platform control are still pending. Prefer one running owner per user, installation and profile. For local-only to full transitions enable Link dynamically. For link-only to full transitions initialize the additional runtime in place where practical. If Android switches execution environment, pause, drain and hand over state before reconnect. Never copy a live session key between uncontrolled processes. Represent ownership, generation and readiness explicitly. A stale socket or process ID alone proves neither ownership nor health.
 
 ## Responsibilities
 

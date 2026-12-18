@@ -20,14 +20,15 @@ import (
 	"time"
 
 	// DNS for Android (no /etc/resolv.conf there); a package so `go build main.go` includes it too
-	_ "gemini-server/pkg/androiddns"
+	"gemini-server/pkg/androiddns"
 	// Let's Encrypt roots for Android 7.0 (its system store has none); see pkg/androidcerts
-	_ "gemini-server/pkg/androidcerts"
+	"gemini-server/pkg/androidcerts"
 	"gemini-server/pkg/attention"
 	"gemini-server/pkg/checkpoint"
 	"gemini-server/pkg/claude"
 	"gemini-server/pkg/codex"
 	"gemini-server/pkg/config"
+	"gemini-server/pkg/devicelink"
 	"gemini-server/pkg/dsh"
 	"gemini-server/pkg/handlers"
 	"gemini-server/pkg/hub"
@@ -77,6 +78,14 @@ Flags:
   --native-host [--socket <path>]
                             Chrome native messaging host of the AntiGem browser extension (started by Chrome)
   -d, --dir <path>          Custom workspace directory
+  --link-managed            Full bridge with private lifecycle control, Link initially off
+  --link-only               Private lifecycle control only, allow in-process promotion
+  --headless                Noninteractive bridge with a dedicated Link UDP bind
+  --headless-agents <list>  Required with --headless: none or comma-separated agy,claude,codex,opencode,dsh
+  --link-state <directory>  Absolute private installation directory (required for managed roles)
+  --link-profile <uuid>     Stable profile UUID (required for managed roles)
+  --link-bind <ip:port>     Separate explicit UDP endpoint (required for managed roles)
+  --mode-json               Report validated mode and version without starting services
   -h, --help                Show help documentation`)
 }
 
@@ -157,18 +166,68 @@ func stdoutIsTerminal() bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
-func main() {
-	// `agy_ide_bridge relocate-debs …`: AntiGem's apt hook and dpkg wrapper rewrite Termux .debs with it (see
-	// pkg/relocate); nothing of the bridge itself starts
-	if len(os.Args) > 1 && os.Args[1] == "relocate-debs" {
-		os.Exit(relocate.Main(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+// Maintenance and Chrome own the process streams before any bridge options or logging.
+func earlyMode(args []string) string {
+	if len(args) > 0 && args[0] == "relocate-debs" {
+		return "relocate-debs"
 	}
-	// Chrome native messaging host of the AntiGem browser extension (desktop): stdin/stdout belong to Chrome, so
-	// dispatch before anything else runs or prints. On Windows Chrome starts the bridge itself (no wrapper script adds
-	// the flag): its first argument is then the caller's origin
-	for _, a := range os.Args[1:] {
-		if a == "--native-host" || strings.HasPrefix(a, "chrome-extension://") {
-			os.Exit(nativehost.Run(nativehost.ParseArgs(os.Args[1:])))
+	for _, arg := range args {
+		if arg == "--native-host" || strings.HasPrefix(arg, "chrome-extension://") {
+			return "native-host"
+		}
+	}
+	return ""
+}
+
+func main() {
+	args := os.Args[1:]
+	switch earlyMode(args) {
+	case "relocate-debs":
+		os.Exit(relocate.Main(args[1:], os.Stdin, os.Stdout, os.Stderr))
+	case "native-host":
+		os.Exit(nativehost.Run(nativehost.ParseArgs(args)))
+	}
+	options, bridgeArgs, err := devicelink.Parse(args, os.Getenv("BIND"), os.Getenv("PORT"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	if options.Report {
+		if json.NewEncoder(os.Stdout).Encode(devicelink.Report(options.Mode)) != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	os.Exit(run(options, bridgeArgs))
+}
+
+func run(options devicelink.Options, args []string) int {
+	var link *devicelink.Runtime
+	var detached <-chan struct{}
+	report := os.Stdout
+	if options.Managed {
+		if options.Mode == devicelink.Headless {
+			home, err := os.UserHomeDir()
+			if err != nil || !filepath.IsAbs(home) {
+				fmt.Fprintln(os.Stderr, "headless mode requires an absolute home directory")
+				return 2
+			}
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		var err error
+		link, err = devicelink.Start(ctx, options)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		defer link.Close()
+		if !link.AwaitFull() {
+			return 0
+		}
+		detached = link.Done()
+		if options.Mode == devicelink.Headless {
+			os.Stdout = os.Stderr
 		}
 	}
 
@@ -195,30 +254,30 @@ func main() {
 	hubPort := "1235"
 
 	// Parse command line arguments
-	for i := 1; i < len(os.Args); i++ {
-		arg := os.Args[i]
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		switch {
 		case arg == "-u" || arg == "--unpatch":
 			unpatchOnly = true
 		case strings.HasPrefix(arg, "--bin="):
 			customAgyBin = strings.TrimPrefix(arg, "--bin=")
 		case arg == "--bin" || arg == "--agy-bin":
-			if i+1 < len(os.Args) {
-				customAgyBin = os.Args[i+1]
+			if i+1 < len(args) {
+				customAgyBin = args[i+1]
 				i++
 			}
 		case strings.HasPrefix(arg, "--claude-bin="):
 			customClaudeBin = strings.TrimPrefix(arg, "--claude-bin=")
 		case arg == "--claude-bin":
-			if i+1 < len(os.Args) {
-				customClaudeBin = os.Args[i+1]
+			if i+1 < len(args) {
+				customClaudeBin = args[i+1]
 				i++
 			}
 		case strings.HasPrefix(arg, "--token="):
 			cliToken = strings.TrimPrefix(arg, "--token=")
 		case arg == "-t" || arg == "--token":
-			if i+1 < len(os.Args) {
-				cliToken = os.Args[i+1]
+			if i+1 < len(args) {
+				cliToken = args[i+1]
 				i++
 			}
 		case arg == "--show-token":
@@ -236,8 +295,8 @@ func main() {
 		case strings.HasPrefix(arg, "--opencode-bin="):
 			customOpenCodeBin = strings.TrimPrefix(arg, "--opencode-bin=")
 		case arg == "--opencode-bin":
-			if i+1 < len(os.Args) {
-				customOpenCodeBin = os.Args[i+1]
+			if i+1 < len(args) {
+				customOpenCodeBin = args[i+1]
 				i++
 			}
 		case arg == "--no-opencode":
@@ -245,8 +304,8 @@ func main() {
 		case strings.HasPrefix(arg, "--codex-bin="):
 			customCodexBin = strings.TrimPrefix(arg, "--codex-bin=")
 		case arg == "--codex-bin":
-			if i+1 < len(os.Args) {
-				customCodexBin = os.Args[i+1]
+			if i+1 < len(args) {
+				customCodexBin = args[i+1]
 				i++
 			}
 		case arg == "--no-codex":
@@ -254,8 +313,8 @@ func main() {
 		case strings.HasPrefix(arg, "--dsh-bin="):
 			customDshBin = strings.TrimPrefix(arg, "--dsh-bin=")
 		case arg == "--dsh-bin":
-			if i+1 < len(os.Args) {
-				customDshBin = os.Args[i+1]
+			if i+1 < len(args) {
+				customDshBin = args[i+1]
 				i++
 			}
 		case arg == "--no-dsh":
@@ -264,8 +323,8 @@ func main() {
 			noAgyPatch = true
 		case arg == "--agy-data-dir":
 			// which ~/.gemini/<name> history the hub uses (antigravity-cli, antigravity, antigravity-ide)
-			if i+1 < len(os.Args) {
-				name := filepath.Base(strings.TrimSpace(os.Args[i+1]))
+			if i+1 < len(args) {
+				name := filepath.Base(strings.TrimSpace(args[i+1]))
 				if name != "" && name != "." && name != "/" {
 					cfg.AppDataDir = filepath.Join(cfg.HomeDir, ".gemini", name)
 					cfg.BrainDir = filepath.Join(cfg.AppDataDir, "brain")
@@ -276,22 +335,22 @@ func main() {
 		case strings.HasPrefix(arg, "--port="):
 			cfg.Port = strings.TrimPrefix(arg, "--port=")
 		case arg == "-p" || arg == "--port":
-			if i+1 < len(os.Args) {
-				cfg.Port = os.Args[i+1]
+			if i+1 < len(args) {
+				cfg.Port = args[i+1]
 				i++
 			}
 		case strings.HasPrefix(arg, "--bind="):
 			cfg.Bind = strings.TrimPrefix(arg, "--bind=")
 		case arg == "--bind":
-			if i+1 < len(os.Args) {
-				cfg.Bind = os.Args[i+1]
+			if i+1 < len(args) {
+				cfg.Bind = args[i+1]
 				i++
 			}
 		case strings.HasPrefix(arg, "--hub-port="):
 			hubPort = strings.TrimPrefix(arg, "--hub-port=")
 		case arg == "--hub-port":
-			if i+1 < len(os.Args) {
-				hubPort = os.Args[i+1]
+			if i+1 < len(args) {
+				hubPort = args[i+1]
 				i++
 			}
 		case strings.HasPrefix(arg, "--tz-offset="):
@@ -299,8 +358,8 @@ func main() {
 				tzOffsetSec = val
 			}
 		case arg == "--tz-offset":
-			if i+1 < len(os.Args) {
-				if val, err := strconv.Atoi(os.Args[i+1]); err == nil {
+			if i+1 < len(args) {
+				if val, err := strconv.Atoi(args[i+1]); err == nil {
 					tzOffsetSec = val
 				}
 				i++
@@ -308,20 +367,20 @@ func main() {
 		case strings.HasPrefix(arg, "--tz="):
 			tzName = strings.TrimPrefix(arg, "--tz=")
 		case arg == "--tz":
-			if i+1 < len(os.Args) {
-				tzName = os.Args[i+1]
+			if i+1 < len(args) {
+				tzName = args[i+1]
 				i++
 			}
 		case strings.HasPrefix(arg, "--dir="):
 			cfg.WorkspaceDir = strings.TrimPrefix(arg, "--dir=")
 		case arg == "-d" || arg == "--dir" || arg == "--workspace":
-			if i+1 < len(os.Args) {
-				cfg.WorkspaceDir = os.Args[i+1]
+			if i+1 < len(args) {
+				cfg.WorkspaceDir = args[i+1]
 				i++
 			}
 		case arg == "-h" || arg == "--help":
 			printUsage()
-			os.Exit(0)
+			return 0
 		}
 	}
 
@@ -329,7 +388,7 @@ func main() {
 		resolvedBin, err := hub.ResolveAgyBinaryInteractive(customAgyBin, true)
 		if err != nil {
 			fmt.Printf("  \033[1;31m✗ Unpatch Failed:\033[0m %v\n", err)
-			os.Exit(1)
+			return 1
 		}
 		patchTarget := hub.ResolvePatchTarget(resolvedBin)
 		fmt.Println("\033[1;36m============================================================\033[0m")
@@ -340,12 +399,47 @@ func main() {
 		restoredHeader, elapsed, err := security.UnpatchAgyHeader(patchTarget)
 		if err != nil {
 			fmt.Printf("  \033[1;31m✗ Unpatch Failed:\033[0m %v\n", err)
-			os.Exit(1)
+			return 1
 		}
 		fmt.Printf("  \033[1;32m✓ Unpatch Succeeded:\033[0m Header restored to standard '%s' in %v\n", restoredHeader, elapsed)
 		fmt.Println("\033[1;36m============================================================\033[0m")
-		os.Exit(0)
+		return 0
 	}
+
+	var listener net.Listener
+	if options.Managed {
+		forceStart = true
+		security.TrustProxyHeaders = false
+		noAgyPatch = true
+		switch options.Mode {
+		case devicelink.LinkOnly:
+			// Promotion never inherits external addresses, automatic patching or a hub prompt.
+			cfg.Bind, cfg.Port = "127.0.0.1", "1234"
+			skipHub = true
+		case devicelink.Headless:
+			skipHub = !options.Agents["agy"]
+			noClaude = !options.Agents["claude"]
+			noOpenCode = !options.Agents["opencode"]
+			noCodex = !options.Agents["codex"]
+			noDsh = !options.Agents["dsh"]
+		}
+		ip := net.ParseIP(cfg.Bind)
+		if ip == nil || !ip.IsLoopback() {
+			return 2
+		}
+		var err error
+		listener, err = net.Listen("tcp", net.JoinHostPort(cfg.Bind, cfg.Port))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "private bridge listener unavailable")
+			return 1
+		}
+		defer listener.Close()
+	}
+	if link != nil && link.Context().Err() != nil {
+		return 0
+	}
+	androiddns.Configure()
+	androidcerts.Configure()
 
 	// Configure local timezone if offset or name is specified (or in environment)
 	if tzOffsetSec == 0 {
@@ -381,7 +475,7 @@ func main() {
 	// The full token only on a terminal (someone started the bridge by hand) or with --show-token. The app runs the
 	// bridge through `| tee` into a log file, which gets the masked form. Checked before the run log replaces stdout.
 	shownToken, shownHeader := security.MaskSecret(secToken), security.MaskSecret(framedHeader)
-	if showToken || stdoutIsTerminal() {
+	if !options.Managed && (showToken || stdoutIsTerminal()) {
 		shownToken, shownHeader = secToken, framedHeader
 	}
 
@@ -413,7 +507,7 @@ func main() {
 	h := handlers.NewHandler(cfg, hubMgr)
 	h.SetHub(wsHub)
 	h.SecToken = secToken
-	h.StartArgs = os.Args
+	h.StartArgs = append([]string{os.Args[0]}, args...)
 	if runLogFile != nil {
 		h.RunLogPath = runLogFile.Path
 	}
@@ -832,7 +926,10 @@ func main() {
 	}
 
 	stopChan := make(chan os.Signal, 1)
-	signal.Notify(stopChan, os.Interrupt, syscall.SIGTERM)
+	if !options.Managed {
+		signal.Notify(stopChan, os.Interrupt, syscall.SIGTERM)
+		defer signal.Stop(stopChan)
+	}
 
 	h.OnShutdown = func() {
 		log.Println("🛑 Received /api/shutdown request. Initiating graceful shutdown...")
@@ -842,11 +939,13 @@ func main() {
 		}
 	}
 
-	go func() {
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
-		}
-	}()
+	if !options.Managed {
+		go func() {
+			if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("Server error: %v", err)
+			}
+		}()
+	}
 
 	fmt.Printf(" \033[32m🚀 antiGem IDE Server running at http://%s:%s\033[0m\n\n", cfg.Bind, cfg.Port)
 
@@ -897,7 +996,9 @@ func main() {
 			h.EnsureAgyAccountWatcher()
 		}
 	}
-	if !skipHub {
+	if link != nil && link.Context().Err() != nil {
+		shouldStartHub = false
+	} else if !skipHub {
 		hubMgr.StartContinuousMonitor()
 	}
 
@@ -907,7 +1008,32 @@ func main() {
 		}
 	}
 
-	<-stopChan
+	result := 0
+	var serveErr chan error
+	if link != nil && link.Context().Err() == nil {
+		serveErr = make(chan error, 1)
+		server.BaseContext = func(net.Listener) context.Context { return link.Context() }
+		go func() { serveErr <- server.Serve(listener) }()
+		link.BridgeReady()
+		if options.Mode == devicelink.Headless {
+			if err := json.NewEncoder(report).Encode(link.Status()); err != nil {
+				result = 1
+				link.Drain()
+			}
+		}
+	}
+	select {
+	case <-stopChan:
+	case <-detached:
+	case err := <-serveErr:
+		if err != nil && err != http.ErrServerClosed {
+			log.Print("private bridge listener failed")
+			result = 1
+		}
+	}
+	if link != nil {
+		link.Drain()
+	}
 	fmt.Println("\n🛑 Shutting down antiGem server gracefully...")
 
 	// 1. Close all active WebSocket client connections immediately
@@ -940,5 +1066,5 @@ func main() {
 
 	fmt.Println("✅ antiGem Go server stopped.")
 	runLogFile.Close()
-	os.Exit(0)
+	return result
 }
