@@ -1,0 +1,76 @@
+# Connection and operation contract
+
+[Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
+
+This is a proposed protocol design, not an existing compatible endpoint. Specify wire fixtures and exact limits in DL02–DL04 before activation. Keep Device Link versioning independent of agent schemas and installer versions.
+
+## Network paths
+
+| Path | Purpose and limits |
+|---|---|
+| Default reachable pair | One configurable UDP listener on the host for QUIC. Multiplex streams for all permitted services. Both peers can initiate operations over one established session. The connecting party does not need public inbound agent ports. |
+| UDP unavailable | Explicitly enabled TLS/TCP listener, optionally using the same numeric port. UDP and TCP are distinct firewall permissions. Use the same authentication, operations and authorization. Keep interactive traffic separate from bulk queues. |
+| Nearby discovery | Scoped mDNS/DNS-SD with a distinct service type such as _antigem-link._udp. Discovery traffic is separate from QUIC. Provide manual and QR routes. Avoid sensitive advertising. |
+| Real-time A/V | Link carries consent and negotiation. Native WebRTC can require other paths, including ICE candidates or TURN. One-port-only environments should expose the supported feature subset honestly. |
+| Optional internet relay | Opaque, authenticated peer-to-peer traffic through configured infrastructure. Distinct from WebRTC TURN and from generic proxying. Local-only mode works without rendezvous servers. |
+| Internal services | Owner-restricted local IPC, loopback bridge, private hub and local agent processes. No per-agent public listener and no inbound raw port selection by a peer. |
+
+Use QUIC's [independent streams](https://www.rfc-editor.org/rfc/rfc9000.html) and [TLS protection](https://www.rfc-editor.org/rfc/rfc9001.html). Negotiate [datagrams](https://www.rfc-editor.org/rfc/rfc9221.html) only for lossy events. Confirm the selected quic-go version's [datagram](https://quic-go.net/docs/quic/datagrams/) and [migration behavior](https://quic-go.net/docs/quic/connection-migration/) on each target. Do not assume it can change every network path seamlessly. Use [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) for the alternative path with explicit peer validation.
+
+## State and lifetime
+
+```mermaid
+stateDiagram-v2
+    [*] --> Off
+    Off --> Ready: user enables
+    Ready --> Candidate: manual, QR or nearby
+    Candidate --> Pairing: unknown peer and consent
+    Pairing --> Authenticating: confirmed binding
+    Candidate --> Authenticating: known identity
+    Authenticating --> Negotiating: verified keys
+    Negotiating --> Active: allowed operations
+    Active --> Suspended: loss or sleep
+    Suspended --> Authenticating: bounded retry
+    Active --> Revoked: local revoke
+    Suspended --> Revoked: local revoke
+    Revoked --> Ready: explicit new invitation required
+    Active --> Ready: disconnect
+    Ready --> Off: stop
+```
+
+At any point a local stop cancels the relevant scope. A failed handshake, denial or incompatible protocol returns to a visible inactive state. Only network reachability failures qualify for path fallback. Reconnect creates a fresh authenticated generation. A peer can remain trusted while disconnected. Trust alone confers no operational permissions.
+
+## Message contract
+
+Use existing agent schemas for payload semantics. Pick a portable length-bounded encoding for the new control messages with generated types or matched fixtures. Avoid ad hoc string concatenation. Keep file and media bytes outside control envelopes.
+
+| Record | Required semantics |
+|---|---|
+| Hello and response | Major version, supported minor range, session nonce, authenticated peer binding, maximum frame and stream limits, feature and transport capabilities. Avoid sending private inventory before authentication. |
+| Operation | Unique request ID, local session generation, typed operation and schema version, intended resource owner, actor, profile, resource handle, expiry, operation-specific arguments and optional expected revision. Derive authority from verified local context, never a caller-supplied role. |
+| Acceptance and result | Distinguish received, awaiting consent, started, committed, rejected, canceled, expired and unknown. Echo request ID. Mutation completion means the owner durably applied the operation. |
+| Subscription | Opaque scope plus last acknowledged cursor, monotonically ordered revisions, gap detection, bounded resync snapshot and explicit unsubscribe. |
+| Transfer | Manifest ID, source version, destination grant, verified ranges, expected total where known, integrity result and commit receipt. |
+| Input | Controller lease, generation, display mapping revision, sequence and latest pointer checkpoint. Ordered key and button transitions have an independent release path. |
+| Errors | Stable reason, safe display text key, retryability and optional bounded delay. Never expose stack traces, peer secrets or absolute private paths. |
+
+A major mismatch produces upgrade guidance. Negotiate the highest shared compatible minor and reject unknown privileged methods. Before release, retain fixtures for old-reader/new-writer, unknown optional fields, oversized envelopes, invalid enum values, truncated frames, deadlines, simultaneous reconnects and older peers with fewer operations. Limit pre-authentication work, nesting, frame size, concurrent streams, queued bytes, metadata, timeouts and partial files per peer and globally. Publish chosen limits with the supported device measurements.
+
+## Scheduling and reliability
+
+| Class | Transport behavior | Failure rule |
+|---|---|---|
+| Stop, revoke, authorization | Reserved reliable control capacity plus immediate local enforcement | Fail closed even if network delivery fails |
+| Keyboard, click, drag transitions | Ordered reliable input with bounded lease | Release locally on timeout, never replay after reconnect |
+| Motion and transient display hints | Coalesced datagrams when negotiated, otherwise bounded latest-state updates | Use cumulative or absolute position to avoid losing relative motion. Reject old generations |
+| Chat, terminal, notification actions | Separate reliable ordered streams, bounded queues and explicit cancellation | Resume by cursor or authoritative snapshot. Never resend a shell command automatically |
+| File upload and synchronization | Bounded parallel streams, resumable verified chunks and fair background scheduling | Keep verified partials privately. Confirm commit before reporting success |
+| Screen, camera and audio | Time-sensitive encoded media with adaptive quality | Drop late frames and stop when permission ends |
+
+Reliability does not guarantee exactly-once side effects. Store a bounded operation receipt keyed by authenticated peer, scope and request ID where safe. A duplicate with different content is a conflict. For a lost response, query status or re-read authoritative state. If the backend cannot determine whether an action committed, mark it unresolved and require user reconciliation. Never silently retry terminal input, approvals, transfers that delete an original, installs or other mutations. Do not send early application data.
+
+Reserve scheduler capacity, cap per-peer concurrency and reduce bulk sending when interactive latency rises. Streams share congestion and application CPU. Record p50/p95/p99, stale motion, queue depth, cancellation latency and throughput. Bounded queues may pause producers or reset a failed stream, but must not silently discard reliable command bytes.
+
+## Media and remote reachability
+
+Bind signaling and media identities to the authenticated peer and purpose. Apply [WebRTC security architecture](https://www.rfc-editor.org/rfc/rfc8827.html), [ICE](https://www.rfc-editor.org/rfc/rfc8445.html) and [TURN](https://www.rfc-editor.org/rfc/rfc8656.html) to media. Link reachability has its own tested paths. A native WebRTC library does not require a browser UI. Do not assume TURN can relay arbitrary app traffic without a defined implementation.

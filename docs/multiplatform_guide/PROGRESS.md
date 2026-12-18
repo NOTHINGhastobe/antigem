@@ -1,0 +1,113 @@
+# Migration record
+
+[Start here](README.md) · [Android evidence](ANDROID.md) · [Acceptance](RELEASE.md)
+
+**Next proposed phase — [00](00.md).** Planning only. No application changes or migration checks have been made by this planning pass. Existing results in other guides belong to their original versions.
+
+Use Planned, Active, Source complete, Evidence pending, Blocked, Accepted or Reopened. Enter evidence per target. Use N/A only for a documented platform boundary. A row marked Source complete is still open. A narrow rollback reopens its dependent evidence.
+
+Use this single ledger for both guides. Headless means the standalone Go service. Record pair direction, protocol, runtime role and permission state with Device Link results.
+
+| Phase | State | Android | macOS | Windows | Linux | Headless | Handoff |
+|---|---|---|---|---|---|---|---|
+| [00 · Android baseline and scope](00.md) | Planned | — | — | — | — | — | — |
+| [DL00 · Scope, peer identity and migration inventory](../device_link_guide/DL00.md) | Planned | — | — | — | — | — | — |
+| [01 · Isolated desktop build](01.md) | Planned | — | — | — | — | — | — |
+| [02 · Localization and generated text](02.md) | Planned | — | — | — | — | — | — |
+| [03 · Protocol generation](03.md) | Planned | — | — | — | — | — | — |
+| [04 · Chat models and agent identities](04.md) | Planned | — | — | — | — | — | — |
+| [05 · Trajectory processing and inline media](05.md) | Planned | — | — | — | — | — | — |
+| [06 · Profiles, preferences and secrets](06.md) | Planned | — | — | — | — | — | — |
+| [07 · Bridge and hub transport](07.md) | Planned | — | — | — | — | — | — |
+| [08 · Session state, drafts and durable queues](08.md) | Planned | — | — | — | — | — | — |
+| [DL01 · One executable and three operating modes](../device_link_guide/DL01.md) | Planned | — | — | — | — | — | — |
+| [DL02 · Private Kotlin and Go integration](../device_link_guide/DL02.md) | Planned | — | — | — | — | — | — |
+| [DL03 · Identity, pairing and recovery](../device_link_guide/DL03.md) | Planned | — | — | — | — | — | — |
+| [DL04 · QUIC sessions and encrypted fallback](../device_link_guide/DL04.md) | Planned | — | — | — | — | — | — |
+| [DL05 · Discovery and connection recovery](../device_link_guide/DL05.md) | Planned | — | — | — | — | — | — |
+| [DL06 · Host permissions and revocation](../device_link_guide/DL06.md) | Planned | — | — | — | — | — | — |
+| [DL07 · Concurrent devices and traffic scheduling](../device_link_guide/DL07.md) | Planned | — | — | — | — | — | — |
+| [DL08 · Headless VPS operation](../device_link_guide/DL08.md) | Planned | — | — | — | — | — | — |
+| [DL09 · Agent and workspace routing](../device_link_guide/DL09.md) | Planned | — | — | — | — | — | — |
+| [09 · Desktop shell and attach mode](09.md) | Planned | — | — | — | — | — | — |
+| [10 · First real Codex turn](10.md) | Planned | — | — | — | — | — | — |
+| [11 · Shared theme and UI foundations](11.md) | Planned | — | — | — | — | — | — |
+| [12 · Windowed chat feed](12.md) | Planned | — | — | — | — | — | — |
+| [13 · Markdown, media and browser-free fallbacks](13.md) | Planned | — | — | — | — | — | — |
+| [14 · Composer and interactions](14.md) | Planned | — | — | — | — | — | — |
+| [15 · History, navigation and workspace switching](15.md) | Planned | — | — | — | — | — | — |
+| [16 · Antigravity and cloud sessions](16.md) | Planned | — | — | — | — | — | — |
+| [17 · Claude Code](17.md) | Planned | — | — | — | — | — | — |
+| [18 · OpenCode](18.md) | Planned | — | — | — | — | — | — |
+| [19 · DeepSeek Harness](19.md) | Planned | — | — | — | — | — | — |
+| [20 · Local inference](20.md) | Planned | — | — | — | — | — | — |
+| [21 · Local bridge ownership](21.md) | Planned | — | — | — | — | — | — |
+| [DL10 · Device dashboard and hosting controls](../device_link_guide/DL10.md) | Planned | — | — | — | — | — | — |
+| [22 · Linked devices and headless servers](22.md) | Planned | — | — | — | — | — | — |
+| [23 · Accounts, providers and model controls](23.md) | Planned | — | — | — | — | — | — |
+| [24 · Settings, search and localization tools](24.md) | Planned | — | — | — | — | — | — |
+| [25 · MCP, plugins, skills and commands](25.md) | Planned | — | — | — | — | — | — |
+| [26 · External browser extension](26.md) | Planned | — | — | — | — | — | — |
+| [27 · Projects, files and attachments](27.md) | Planned | — | — | — | — | — | — |
+| [DL11 · Resumable transfer engine](../device_link_guide/DL11.md) | Planned | — | — | — | — | — | — |
+| [DL12 · Send, receive and shared inbox](../device_link_guide/DL12.md) | Planned | — | — | — | — | — | — |
+| [DL13 · Clipboard and link sharing](../device_link_guide/DL13.md) | Planned | — | — | — | — | — | — |
+| [DL14 · Notifications, replies and focus](../device_link_guide/DL14.md) | Planned | — | — | — | — | — | — |
+| [DL15 · Wireless trackpad and keyboard](../device_link_guide/DL15.md) | Planned | — | — | — | — | — | — |
+| [28 · IDE and editor](28.md) | Planned | — | — | — | — | — | — |
+| [29 · Git, diffs and checkpoints](29.md) | Planned | — | — | — | — | — | — |
+| [30 · Terminal](30.md) | Planned | — | — | — | — | — | — |
+| [31 · Run and output](31.md) | Planned | — | — | — | — | — | — |
+| [32 · Notes, memory and context](32.md) | Planned | — | — | — | — | — | — |
+| [33 · Teams](33.md) | Planned | — | — | — | — | — | — |
+| [34 · Jarvis, audio and voice](34.md) | Planned | — | — | — | — | — | — |
+| [35 · Private Space](35.md) | Planned | — | — | — | — | — | — |
+| [36 · Pets and motion](36.md) | Planned | — | — | — | — | — | — |
+| [37 · Desktop lifecycle and attention](37.md) | Planned | — | — | — | — | — | — |
+| [38 · Feature reconciliation and diagnostics](38.md) | Planned | — | — | — | — | — | — |
+| [DL16 · Device status, power and find device](../device_link_guide/DL16.md) | Planned | — | — | — | — | — | — |
+| [DL17 · Media and presentation remote](../device_link_guide/DL17.md) | Planned | — | — | — | — | — | — |
+| [DL18 · Workspace and conversation handoff](../device_link_guide/DL18.md) | Planned | — | — | — | — | — | — |
+| [DL19 · Developer workflows and remote jobs](../device_link_guide/DL19.md) | Planned | — | — | — | — | — | — |
+| [DL20 · Capture from another device](../device_link_guide/DL20.md) | Planned | — | — | — | — | — | — |
+| [DL21 · Real-time media transport](../device_link_guide/DL21.md) | Planned | — | — | — | — | — | — |
+| [DL22 · Screen viewing and interactive assistance](../device_link_guide/DL22.md) | Planned | — | — | — | — | — | — |
+| [DL23 · Webcam, microphone and audio routing](../device_link_guide/DL23.md) | Planned | — | — | — | — | — | — |
+| [DL24 · Shared input and secondary displays](../device_link_guide/DL24.md) | Planned | — | — | — | — | — | — |
+| [DL25 · Folder synchronization and cross-device drag](../device_link_guide/DL25.md) | Planned | — | — | — | — | — | — |
+| [DL26 · User-defined automation](../device_link_guide/DL26.md) | Planned | — | — | — | — | — | — |
+| [DL27 · Internet reachability and relay](../device_link_guide/DL27.md) | Planned | — | — | — | — | — | — |
+| [DL28 · Privacy, failure and performance review](../device_link_guide/DL28.md) | Planned | — | — | — | — | — | — |
+| [DL29 · Replace legacy connection flows](../device_link_guide/DL29.md) | Planned | — | — | — | — | — | — |
+| [39 · Android performance decision](39.md) | Planned | — | — | — | — | — | — |
+| [40 · macOS distribution](40.md) | Planned | — | — | — | — | — | — |
+| [41 · Windows distribution](41.md) | Planned | — | — | — | — | — | — |
+| [42 · Linux distribution](42.md) | Planned | — | — | — | — | — | — |
+| [DL30 · Cutover and final interoperability](../device_link_guide/DL30.md) | Planned | — | — | — | — | — | — |
+| [43 · Final acceptance and maintenance](43.md) | Planned | — | — | — | — | — | — |
+
+## Handoff template
+
+Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 and any multi-part DL phase. Keep private data, command output containing credentials and actual customer content out of this file.
+
+- Date, phase, step, status and input revision or snapshot
+- Source files, actual module names and changed responsibilities
+- Behaviors retained on Android and excluded from desktop
+- Applicable source attribution and existing unresolved issues
+- Explicitly authorized checks and links to evidence by target
+- Phone comparison, noise or reason pending
+- Unresolved failure, impact, owner and how to recover without data loss
+- First remaining action and next phase when requested
+
+## Decisions already supplied
+
+- Keep Android native and prioritize phone performance.
+- Extend the existing Go executable with pkg/devicelink and integrate it with Kotlin. No second networking daemon. Retire SSH-based app connectivity and the old VS Code dependency after parity.
+- Desktop uses an external browser extension. Exclude embedded browsing and Mini Apps.
+- Execute one phase at a time. The guide is a plan and confers no command permissions.
+
+## Session history
+
+2026-12-18 · Planning — documented a static Kotlin dependency and feature map and proposed phase sequence. No desktop runtime, library combination, package, device measurement or platform behavior has been validated in this pass.
+
+2026-12-18 · Scope revision — interleaved DL00–DL30 into the existing sequence and added a server evidence column. Earlier Kotlin-only scope is superseded. All rows remain planned.
