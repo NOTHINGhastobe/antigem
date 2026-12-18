@@ -1,6 +1,6 @@
 # AntiGem Device Link
 
-**Design plan • 18 December 2026 • Implementation pending**
+**18 December 2026 • [DL00 inventory recorded](DL00-inventory.md) • Runtime implementation and evidence pending**
 
 One installation can share files and control a trusted computer without an agent account. A computer can also work with the phone's projects while the phone follows a desktop agent. A Linux VPS serves authorized workspaces using the same bridge program without a desktop UI.
 

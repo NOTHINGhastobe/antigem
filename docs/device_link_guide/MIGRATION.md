@@ -6,6 +6,8 @@
 
 ## Responsibility map
 
+Use the [DL00 source inventory](DL00-inventory.md) for the current endpoint defaults, profile overrides, queue hazards, identity scopes and 32-bit delivery decision.
+
 Paths under data and ui are relative to [the Android Kotlin source root](../../app/src/main/java/ai/antigem). Study the current [PC pairing](../connect-to-pc-protocol.md) and [server guide](../remote-server.md) for prior behavior. Their claims do not describe the new protocol.
 
 | Existing owner | Destination and required decision |
