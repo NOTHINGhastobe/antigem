@@ -66,7 +66,7 @@ internal class DesktopProfiles(
             profile.preferences.endpointFingerprint != fingerprint) {
             return@withContext Access.Problem.STALE
         }
-        val token = when (val result = credentialAccess { credentials.read(owner.credentialKey(endpoint)) }) {
+        val token = when (val result = vaultResult { credentials.read(owner.credentialKey(endpoint)) }) {
             is Access.Ready -> result.value
             is Access.Problem -> return@withContext result
         }
@@ -84,16 +84,39 @@ internal class DesktopProfiles(
         }
     }
 
-    private suspend fun <T> credentialAccess(block: () -> Access<T>): Access<T> = withContext(Dispatchers.IO) {
-        try {
-            block()
-        } catch (cancelled: java.util.concurrent.CancellationException) {
-            throw cancelled
-        } catch (_: LinkageError) {
-            Access.Problem.UNAVAILABLE
-        } catch (_: RuntimeException) {
-            Access.Problem.UNAVAILABLE
+    // A separate, transient vault namespace. A bridge token can never open a peer.
+    private fun ProfileId.readerKey() = "desktop-reader-v1-$value"
+
+    suspend fun <T> withPeerReader(profile: ProfileId, block: suspend (ByteArray) -> T): Access<T> =
+        withContext(Dispatchers.IO) {
+            when (val key = vaultResult { credentials.read(profile.readerKey()) }) {
+                is Access.Problem -> key
+                is Access.Ready -> try {
+                    ensureActive()
+                    if (key.value.size != 32) Access.Problem.UNAVAILABLE else Access.Ready(block(key.value))
+                } finally { key.value.fill(0) }
+            }
         }
+
+    suspend fun putPeerReader(profile: ProfileId, key: ByteArray) =
+        credentialAccess { credentials.write(profile.readerKey(), key) }
+
+    suspend fun removePeerReader(profile: ProfileId) =
+        credentialAccess { credentials.remove(profile.readerKey()) }
+
+    private suspend fun <T> credentialAccess(block: () -> Access<T>): Access<T> =
+        withContext(Dispatchers.IO) { vaultResult(block) }
+
+    // Already on IO. Do not cross a cancellation boundary between native lookup
+    // and entering the caller's finally block that wipes the returned bytes.
+    private fun <T> vaultResult(block: () -> Access<T>): Access<T> = try {
+        block()
+    } catch (cancelled: java.util.concurrent.CancellationException) {
+        throw cancelled
+    } catch (_: LinkageError) {
+        Access.Problem.UNAVAILABLE
+    } catch (_: RuntimeException) {
+        Access.Problem.UNAVAILABLE
     }
 
     companion object {

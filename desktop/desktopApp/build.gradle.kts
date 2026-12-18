@@ -1,3 +1,4 @@
+import ai.antigem.build.bridgeVersion
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -40,6 +41,16 @@ kotlin {
         )
     }
 }
+
+val generateBridgeVersion = tasks.register("generateBridgeVersion") {
+    val source = rootProject.layout.projectDirectory.file("../version.json")
+    val target = layout.buildDirectory.file("generated/compatibility/bridge-version.txt")
+    inputs.file(source)
+    outputs.file(target)
+    doLast { target.get().asFile.writeText(bridgeVersion(source.asFile)) }
+}
+
+tasks.processResources { from(generateBridgeVersion) }
 
 dependencies {
     implementation(project(":i18n-core"))

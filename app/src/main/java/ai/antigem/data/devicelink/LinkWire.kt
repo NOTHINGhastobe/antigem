@@ -68,6 +68,13 @@ internal class LinkWire(
     fun hello(secret: ByteArray): LinkState {
         check(generation == null)
         output.write(secret)
+        return authenticateSession()
+    }
+
+    // A borrowed reader already shares its temporary key via the native vault.
+    // Never transmit that key on a named socket.
+    fun authenticateSession(): LinkState {
+        check(generation == null)
         output.write(binding.scope)
         output.writeLong(binding.epoch)
         output.flush()

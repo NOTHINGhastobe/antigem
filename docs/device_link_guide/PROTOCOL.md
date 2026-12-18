@@ -95,6 +95,17 @@ The host stores only the subscription ID, latest digest and revision. An explici
 
 Errors carry the request ID when the envelope is recognized. The local adapter reduces failures to one code and rejects oversized replies above 6,234 bytes. Codes 1, 3, 4, 5, 7, 8, 9 and 10 mean incompatible, stale, unsupported, invalid, denied, busy, transport unavailable and expired. Unknown or malformed envelopes can also receive the existing one-byte refusal. Missing or disabled managers and unapproved resources return the same denial. There is no remote service inventory or review method.
 
+## Borrowed desktop reader
+
+[Phase 09](../multiplatform_guide/09.md#source-handoff) · [Owner](../../agy_ide_bridge/pkg/devicelink/desktop.go) · [Client](../../desktop/desktopApp/src/main/kotlin/ai/antigem/desktop/transport/PeerReader.kt)
+
+This is local DL02 IPC only. The v1.1 peer protocol and host authorization are unchanged. An existing desktop pairing owner may explicitly lend one active permanent peer generation. No launch, promotion, redial, listener on startup, TCP fallback, Android activation or headless operator access.
+
+1. Inside an active `withPairing`, the owner calls `withDesktopReader(channel, profiles)` for the intended duration. Local enrollment action `lendDesktop` takes Peer, Revision, Generation and a newly random 32-byte Key in lowercase hex on the authenticated inherited pipe. Go rechecks the pin, live channel and foreground policy. A second grant is busy. The owner places the short-lived reader key in the native vault under a separate profile-scoped key. No reuse of a bridge token, peer secret or parent launch key.
+2. Use the same private DesktopRoots data/device-link directory as the owner. Go accepts one local AF_UNIX reader at a time on `r-` followed by the lowercase hex of the first eight SHA-256 bytes of the reader key. The name provides no authority. An unsupported socket implementation, long path, unavailable vault or missing owner fails closed. Windows requires a private user directory and AF_UNIX support. Native ACL and packaged evidence remain pending.
+3. The reader sends only a fresh 32-byte scope and positive eight-byte epoch. The key never travels on this socket. The DL02 hello uses a fresh UUID per accepted reader, the owner profile and the echoed scope and epoch. Both sides use the DL02 sequence, length limits and directional MACs. The first authenticated request must arrive within five seconds. The desktop serializes bounded exchanges and observes EOF even while idle.
+4. The local reader can request only the exact sessions snapshot for its single verified peer and DL09 methods 1–3. Revalidate local identity, peer, revision, generation and host grants. Reject lifecycle, provider, arbitrary enrollment, subscriptions, writes and unrelated peers. No delegate may issue a further loan. Reader EOF ends only that reader. Parent withdrawal (`withdrawDesktop`), background, shutdown or lost peer generation ends the local socket. Owner cleanup removes the temporary vault entry. A crash can leave an unusable entry or socket name. Do not reuse either.
+
 ## State and lifetime
 
 ```mermaid

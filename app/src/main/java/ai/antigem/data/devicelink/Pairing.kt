@@ -99,6 +99,23 @@ internal class Pairing(
         return json
     }
 
+    // Only the current owner may delegate a live, permanent channel. No
+    // listener or grant follows from enrollment, startup or profile selection.
+    internal suspend fun lendDesktop(channel: PeerConnection, key: ByteArray) = onWorker {
+        require(key.size == 32 && channel.role == PeerRole.PAIRED)
+        if (connections.value[channel.peer] != channel) throw PairFailure("identity_changed")
+        currentKey()
+        call("lendDesktop") {
+            put("Peer", channel.peer)
+            put("Revision", channel.owner.revision)
+            put("Generation", channel.generation)
+            put("Key", key.hexText())
+        }
+        Unit
+    }
+
+    internal suspend fun withdrawDesktop() = onWorker { call("withdrawDesktop"); Unit }
+
     fun linked(channel: PeerConnection, version: String): LinkedServices =
         LinkedServices(channel, connections, version) { request ->
             onWorker {

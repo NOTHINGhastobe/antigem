@@ -173,7 +173,7 @@ internal class DesktopTransport(
                 }
                 try {
                     val access = profiles.withConnectionInputs(route.owner, route.endpoint, route.fingerprint) { _, _, token ->
-                        if (token.size != BridgeProtocol.TOKEN_LENGTH || token.any { it.toInt().toChar() !in TOKEN_CHARS }) {
+                        if (!validToken(token)) {
                             throw TransportFailure(Fault.UNAUTHORIZED)
                         }
                         val next = BridgeGeneration(route, generation, token.decodeToString(), diagnostics)
@@ -225,14 +225,17 @@ internal class DesktopTransport(
         mutable.value = value
     }
 
-    private companion object {
-        const val TOKEN_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    companion object {
+        fun validToken(token: ByteArray) = token.size == BridgeProtocol.TOKEN_LENGTH &&
+            token.all { it.toInt().toChar() in TOKEN_CHARS }
+
+        private const val TOKEN_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     }
 }
 
 /** Numeric metadata only. No URLs, header names, request content or exception messages. */
 internal class TransportDiagnostics {
-    enum class Operation { STATUS, MONITOR, PROJECTS, AUTH, CANCEL, EVENTS }
+    enum class Operation { STATUS, AGENT, MONITOR, PROJECTS, AUTH, CANCEL, EVENTS }
     data class Entry(val generation: Long, val operation: Operation, val code: Int)
     private val entries = ArrayDeque<Entry>()
     @Volatile private var enabled = false

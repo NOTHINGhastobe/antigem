@@ -26,7 +26,7 @@ internal class LinkedRoute(
     ))
 
     suspend fun validate(profiles: DesktopProfiles): Access.Problem? {
-        val saved = when (val result = profiles.preferences.profile(owner.host.profile).read()) {
+        val saved = when (val result = profiles.preferences.profile(owner.host.reference()).read()) {
             is Access.Problem -> return result
             is Access.Ready -> result.value.preferences
         }

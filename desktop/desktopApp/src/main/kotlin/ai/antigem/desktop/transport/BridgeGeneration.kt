@@ -1,5 +1,6 @@
 package ai.antigem.desktop.transport
 
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.data.remote.core.BridgeProtocol
 import ai.antigem.data.remote.core.TransportPolicy
 import ai.antigem.desktop.transport.TransportDiagnostics.Operation
@@ -8,6 +9,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.*
 import okhttp3.*
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -15,6 +17,8 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+internal enum class Availability { MISSING, INSTALLED, STARTING, RUNNING, UNAVAILABLE, STOPPED }
 
 /** Never shared across a switch. Socket callbacks only enqueue into their own generation. */
 internal class BridgeGeneration(
@@ -32,6 +36,7 @@ internal class BridgeGeneration(
     private val remote = !route.bridge.isLocal
     private val hub = GenerationHub(route, header, generation, diagnostics)
     override val hubState = hub.state
+    val hubObservation = hub.observation
 
     private fun OkHttpClient.Builder.bridgeClient() = pin(route.bridge).addInterceptor { chain ->
         if (!lifetime.isActive) throw IOException("Disconnected")
@@ -101,6 +106,32 @@ internal class BridgeGeneration(
         throw TransportFailure(fault)
     }
 
+    // Status only. In particular, never use the lazy-start /x/ proxy or an agent RPC.
+    suspend fun availability(kind: AgentKind): Availability = owned {
+        val path = when (kind) {
+            AgentKind.CLAUDE -> "api/claude/status"
+            AgentKind.OPENCODE -> "api/opencode/status"
+            AgentKind.CODEX -> "api/codex/status"
+            AgentKind.DSH -> "api/dsh/status"
+            else -> throw TransportFailure(Fault.REJECTED)
+        }
+        val result = try {
+            get(client, path, Operation.AGENT)
+        } catch (error: TransportFailure) {
+            // A compatible bridge omits the entire route for a disabled manager.
+            if (error.fault == Fault.INCOMPATIBLE) return@owned Availability.UNAVAILABLE
+            throw error
+        }
+        if (result.opt("success") != true) throw TransportFailure(Fault.MALFORMED)
+        when {
+            result.opt("installed") == false -> Availability.MISSING
+            result.opt("installed") != true -> throw TransportFailure(Fault.MALFORMED)
+            result.opt("starting") == true -> Availability.STARTING
+            result.opt("running") == true -> Availability.RUNNING
+            else -> Availability.INSTALLED
+        }
+    }
+
     override suspend fun projects(): List<Project> = owned {
         retryRead {
             val array = get(client, "api/projects", Operation.PROJECTS).getJSONArray("projects")
@@ -158,7 +189,15 @@ internal class BridgeGeneration(
                             requireSuccess(it)
                             val source = it.body.source()
                             if (source.request(8L * 1024 * 1024 + 1)) throw TransportFailure(Fault.MALFORMED)
-                            JSONObject(source.readUtf8())
+                            val body = source.readUtf8().trimStart()
+                            // The live Go ProjectsHandler writes the slice directly (nil becomes null).
+                            when {
+                                operation == Operation.PROJECTS && body.startsWith("[") ->
+                                    JSONObject().put("projects", JSONArray(body))
+                                operation == Operation.PROJECTS && body.trimEnd() == "null" ->
+                                    JSONObject().put("projects", JSONArray())
+                                else -> JSONObject(body)
+                            }
                         }
                     } catch (e: Exception) {
                         val error = when (e) {
@@ -236,6 +275,7 @@ internal class BridgeGeneration(
         listOf(client, fast, ws).forEach {
             it.dispatcher.cancelAll()
             it.connectionPool.evictAll()
+            it.dispatcher.executorService.shutdown()
         }
     }
 

@@ -54,6 +54,9 @@ const (
 
 type ipcSession struct {
 	runtime    *Runtime
+	pipe       io.ReadWriter
+	borrowed   *session
+	loan       *desktopLoan
 	key        [32]byte
 	header     [headerSize]byte
 	background bool
@@ -73,19 +76,26 @@ func tag(key []byte, direction byte, body []byte) []byte {
 
 func (r *Runtime) serveIPC() {
 	defer r.cancel()
-	s := ipcSession{runtime: r}
+	s := ipcSession{runtime: r, pipe: r.owner}
+	defer s.withdraw()
+	s.serve(uuid.MustParse(r.Status().Generation))
+}
+
+func (s *ipcSession) serve(generation uuid.UUID) {
+	r := s.runtime
 	defer clear(s.key[:])
 	// Secret and expected session binding arrive only on the inherited pipe.
 	h := s.header[:]
 	h[0], h[1] = ipcVersion, lifecycle
-	generation := uuid.MustParse(r.Status().Generation)
 	profile := uuid.MustParse(r.opts.Profile)
 	copy(h[11:27], generation[:])
 	copy(h[67:], profile[:])
-	if _, err := io.ReadFull(r.owner, s.key[:]); err != nil {
-		return
+	if s.borrowed == nil {
+		if _, err := io.ReadFull(s.pipe, s.key[:]); err != nil {
+			return
+		}
 	}
-	if _, err := io.ReadFull(r.owner, h[27:67]); err != nil || binary.BigEndian.Uint64(h[59:67]) == 0 {
+	if _, err := io.ReadFull(s.pipe, h[27:67]); err != nil || binary.BigEndian.Uint64(h[59:67]) == 0 {
 		return
 	}
 	if !s.event(ok, nil) {
@@ -95,14 +105,14 @@ func (r *Runtime) serveIPC() {
 	buf := make([]byte, headerSize+chunkLimit+sha256.Size)
 	defer clear(buf)
 	for id := uint64(1); id != 0; id++ {
-		if _, err := io.ReadFull(r.owner, length[:]); err != nil {
+		if _, err := io.ReadFull(s.pipe, length[:]); err != nil {
 			return
 		}
 		n := binary.BigEndian.Uint32(length[:])
 		if n < headerSize || n > headerSize+chunkLimit {
 			return
 		}
-		if _, err := io.ReadFull(r.owner, buf[:n+sha256.Size]); err != nil {
+		if _, err := io.ReadFull(s.pipe, buf[:n+sha256.Size]); err != nil {
 			return
 		}
 		body := buf[:n]
@@ -143,11 +153,14 @@ func (s *ipcSession) event(code byte, result []byte) bool {
 	frame := binary.BigEndian.AppendUint32(nil, uint32(len(body)))
 	frame = append(frame, body...)
 	frame = append(frame, tag(s.key[:], 1, body)...)
-	n, err := s.runtime.owner.Write(frame)
+	n, err := s.pipe.Write(frame)
 	return err == nil && n == len(frame)
 }
 
 func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte) {
+	if s.borrowed != nil {
+		return s.desktopRead(capability, command, data)
+	}
 	r := s.runtime
 	switch capability {
 	case serviceCapability:
@@ -167,6 +180,7 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 		var err error
 		switch {
 		case q.Action == "open":
+			s.withdraw()
 			if r.currentNetwork() != nil {
 				r.disable()
 			}
@@ -196,6 +210,9 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 		case snapshot, stopLink: // snapshot, stop after acknowledgement
 		case foregroundLink, backgroundLink:
 			s.background = command == backgroundLink
+			if s.background {
+				s.withdraw()
+			}
 			if n := r.currentNetwork(); n != nil {
 				n.setBackground(s.background)
 			}
@@ -204,6 +221,7 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 				return bindFailed, nil
 			}
 		case disableLink:
+			s.withdraw()
 			r.disable()
 			s.pairing = nil
 			s.proposal = nil

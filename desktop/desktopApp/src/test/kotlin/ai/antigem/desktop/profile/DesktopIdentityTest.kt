@@ -1,6 +1,9 @@
 package ai.antigem.desktop.profile
 
 import ai.antigem.data.devicelink.*
+import ai.antigem.desktop.shell.*
+import ai.antigem.desktop.transport.*
+import ai.antigem.domain.model.AgentKind
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.security.SecureRandom
@@ -24,7 +27,11 @@ class DesktopIdentityTest {
             entries[key] = bytes.copyOf()
             return Access.Ready(Unit)
         }
-        override fun remove(key: String): Access<Unit> = error("no bridge deletion")
+        override fun remove(key: String): Access<Unit> {
+            check(key.startsWith("desktop-reader-v1-"))
+            entries.remove(key)?.fill(0)
+            return Access.Ready(Unit)
+        }
     }
     private fun identity(install: String, debug: Boolean = true) =
         DesktopIdentity(DesktopRoots.current(DesktopOS.LINUX, temp.root.toPath(), emptyMap()), InstallationId(install), debug, vault)
@@ -58,7 +65,7 @@ class DesktopIdentityTest {
             assertTrue(root.resolve("demo").mkdir())
             val child = ProcessBuilder(binary, "-test.run=^TestIPCInheritedPipes$").apply {
                 environment()["DL09_TEST_ROOT"] = root.canonicalPath
-                environment()["DL02_TEST_STATE"] = temp.root.resolve(label).absolutePath
+                environment()["DL02_TEST_STATE"] = temp.root.resolve(label).resolve("device-link").absolutePath
             }.start()
             try {
                 val key = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -150,6 +157,53 @@ class DesktopIdentityTest {
                         assertEquals("unsupported_version", (mismatch as PairFailure).reason)
                         val project = service.projects(1).single()
                         assertEquals("demo", project.name)
+                        if (source === requester) {
+                            val data = temp.root.resolve("Requester").toPath()
+                            val roots = DesktopRoots(data.resolve("config"), data, data.resolve("cache"), data.resolve("tmp"))
+                            val profiles = DesktopProfiles(Preferences(roots)) { vault }
+                            val target = AttachTarget.Peer(ProfileId(channel.owner.profile), channel.peer, 1)
+                            val original = ProfilePreferences(ProfileOwner(target.profile, InstallationId("other-install"),
+                                EnvironmentId("desktop-loopback")), EndpointId.new())
+                            val local = profiles.preferences.profile(target.profile)
+                            assertTrue(local.save(null, original) is Access.Ready)
+                            withTimeout(12000) {
+                                source.withDesktopReader(channel, profiles) {
+                                    WorkspaceController(this, roots, profiles, "incompatible").use { old ->
+                                        old.attach(target)
+                                        assertEquals(Issue.INCOMPATIBLE, old.state.first { !it.loading }.issue)
+                                        assertEquals(Access.Problem.MISSING, profiles.preferences.profile(target.reference).read())
+                                    }
+                                    WorkspaceController(this, roots, profiles, "fixture").use { shell ->
+                                        shell.attach(target.copy(fingerprint = "a".repeat(64)))
+                                        assertEquals(Issue.CHANGED, shell.state.first { !it.loading }.issue)
+                                        shell.attach(target)
+                                        val attached = shell.state.first { !it.loading }
+                                        assertNull(attached.issue)
+                                        assertEquals(channel, attached.peer)
+                                        assertEquals(original, (local.read() as Access.Ready).value.preferences)
+                                        assertEquals(2, (profiles.preferences.savedConnections() as Access.Ready).value.size)
+                                        assertEquals(Authentication.PRIVATE, attached.auth)
+                                        shell.check(AgentKind.CODEX)
+                                        assertEquals(Availability.RUNNING,
+                                            shell.state.first { it.checking == null }.agents[AgentKind.CODEX])
+                                        shell.check(AgentKind.CLAUDE)
+                                        assertEquals(Issue.DENIED, shell.state.first { it.checking == null }.readIssue)
+                                        shell.check()
+                                        assertEquals(listOf("demo"), shell.state.first { !it.listing }.projects)
+                                        shell.disconnect()
+                                        assertEquals(channel, source.refreshConnections().getValue(channel.peer))
+                                        shell.attach(target.copy(root = 2))
+                                        assertEquals(Issue.CHANGED, shell.state.first { !it.loading }.issue)
+                                        shell.attach(target)
+                                        assertTrue(shell.state.first { !it.loading }.attached)
+                                        source.withdrawDesktop()
+                                        assertEquals(Issue.OFFLINE, shell.state.first { !it.attached }.issue)
+                                    }
+                                }.also { assertTrue(it is Access.Ready) }
+                                assertTrue(service.running(LinkedAgent.CODEX))
+                                assertTrue(vault.entries.keys.none { it.startsWith("desktop-reader-v1-") })
+                            }
+                        }
                         grant("project.watch")
                         repeat(2) {
                             val snapshot = service.watchProjects(1, emptyFlow()).first()

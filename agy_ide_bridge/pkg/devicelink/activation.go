@@ -62,6 +62,11 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 			return out, errOffline
 		}
 		return n.permissionCommand(q)
+	case "lendDesktop":
+		return out, s.lend(n, q)
+	case "withdrawDesktop":
+		s.withdraw()
+		return out, nil
 	case "prepare":
 		if n != nil {
 			return out, errBusy
@@ -94,6 +99,7 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 		out.Fallback = n.tcp != nil
 		return out, nil
 	case "offline":
+		s.withdraw()
 		s.proposal = nil
 		r.disable()
 		return out, nil

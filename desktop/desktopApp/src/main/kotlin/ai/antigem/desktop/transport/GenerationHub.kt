@@ -28,6 +28,18 @@ internal class GenerationHub(
 ) {
     private val mutable = MutableStateFlow(HubState.STOPPED)
     val state = mutable.asStateFlow()
+    // A rotation can leave the readiness enum unchanged. Publish an opaque
+    // generation so an old account check cannot survive a new hub session.
+    data class Observation(val state: HubState, val revision: Long, val authRejected: Boolean)
+    private val observations = MutableStateFlow(Observation(HubState.STOPPED, 0, false))
+    val observation = observations.asStateFlow()
+    private var revision = 0L
+
+    private fun publish(next: HubState, authRejected: Boolean = false) {
+        mutable.value = next
+        observations.value = Observation(next, revision, authRejected)
+    }
+
     private var current: Session? = null
     private var closed = false
     private var rejected: String? = null
@@ -35,6 +47,10 @@ internal class GenerationHub(
     @Synchronized fun update(frame: JSONObject) {
         if (closed) return
         val status = BridgeProtocol.status(frame)
+        if (route.bridge.isLocal && frame.has("port") && frame.optString("port") != route.hub.port.toString()) {
+            // Never send the framed header or CSRF to an unrelated local listener.
+            throw TransportFailure(Fault.REJECTED)
+        }
         val csrf = (frame.opt("csrf_token") as? String ?: frame.opt("csrfToken") as? String)
             ?.takeIf { it.length in 1..4096 && it.all { c -> c.code in 33..126 } }
         val next = when (status) {
@@ -46,9 +62,10 @@ internal class GenerationHub(
         }
         if (next != HubState.READY || current?.token != csrf) {
             current?.close()
+            if (next == HubState.READY) revision++
             current = if (next == HubState.READY) Session(requireNotNull(csrf)) else null
         }
-        mutable.value = next
+        publish(next, csrf != null && csrf == rejected)
     }
 
     suspend fun signedIn(): Boolean = rpc(Operation.AUTH) {
@@ -97,7 +114,7 @@ internal class GenerationHub(
         rejected = session.token
         current = null
         session.close()
-        mutable.value = HubState.TOKEN_REQUIRED
+        publish(HubState.TOKEN_REQUIRED, authRejected = true)
     }
 
     @Synchronized fun close() {
@@ -105,7 +122,7 @@ internal class GenerationHub(
         rejected = null
         current?.close()
         current = null
-        mutable.value = HubState.STOPPED
+        publish(HubState.STOPPED)
     }
 
     private inner class Session(val token: String) : HubBindings {
@@ -145,6 +162,7 @@ internal class GenerationHub(
             socket?.close()
             http.dispatcher.cancelAll()
             http.connectionPool.evictAll()
+            http.dispatcher.executorService.shutdown()
         }
     }
 }

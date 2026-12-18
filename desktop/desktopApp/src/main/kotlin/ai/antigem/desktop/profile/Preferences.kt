@@ -49,6 +49,16 @@ internal data class SessionPreferences(val showDividers: Boolean = true)
 @Serializable
 internal data class Snapshot<T>(val scope: String, val revision: String, val preferences: T)
 
+/** A DL02 owner and its peers share a profile UUID, never an endpoint file. */
+internal data class ProfileRef(val id: ProfileId, val peer: String? = null) {
+    init { require(peer == null || peer.matches(Regex("[0-9a-f]{64}"))) }
+}
+
+internal val readerEnvironment = EnvironmentId("desktop-peer-reader-v1")
+
+internal fun ProfileOwner.reference() = ProfileRef(profile,
+    installation.value.takeIf { environment == readerEnvironment })
+
 internal class Preferences(
     private val roots: DesktopRoots,
     private val replace: (Path, Path) -> Unit = { staged, target ->
@@ -56,32 +66,47 @@ internal class Preferences(
     },
 ) {
     // Only for an explicit chooser. Include damaged records so the user can select recovery.
-    suspend fun savedProfiles(): Access<List<ProfileId>> = storage {
+    suspend fun savedProfiles(): Access<List<ProfileId>> = when (val result = savedConnections(false)) {
+        is Access.Problem -> result
+        is Access.Ready -> Access.Ready(result.value.map { it.id })
+    }
+
+    suspend fun savedConnections(includePeers: Boolean = true): Access<List<ProfileRef>> = storage {
         val directory = roots.config.resolve("profiles")
         val entries = try {
             Files.newDirectoryStream(directory)
         } catch (_: NoSuchFileException) {
             return@storage Access.Ready(emptyList())
         }
+        val refs = mutableListOf<ProfileRef>()
         entries.use { paths ->
-            val ids = paths.mapNotNull { path ->
-                if (!Files.isDirectory(path, NOFOLLOW_LINKS) ||
-                    !Files.exists(path.resolve("profile.prefs"), NOFOLLOW_LINKS)) return@mapNotNull null
-                try {
-                    ProfileId(path.fileName.toString())
-                } catch (_: IllegalArgumentException) {
-                    null
+            for (path in paths) {
+                if (!Files.isDirectory(path, NOFOLLOW_LINKS)) continue
+                val id = try { ProfileId(path.fileName.toString()) } catch (_: IllegalArgumentException) { continue }
+                if (Files.exists(path.resolve("profile.prefs"), NOFOLLOW_LINKS)) refs += ProfileRef(id)
+                if (includePeers) Files.newDirectoryStream(path, "peer-*.prefs").use { peers ->
+                    for (file in peers) {
+                        val peer = file.fileName.toString().removePrefix("peer-").removeSuffix(".prefs")
+                        if (peer.matches(Regex("[0-9a-f]{64}"))) refs += ProfileRef(id, peer)
+                    }
                 }
             }
-            Access.Ready(ids.sortedBy { it.value })
         }
+        Access.Ready(refs.sortedWith(compareBy({ it.id.value }, { it.peer })))
     }
 
-    fun profile(id: ProfileId) = PreferenceFile(
-        roots.config.resolve("profiles").resolve(id.value).resolve("profile.prefs"),
-        id.value, ProfilePreferences.serializer(), replace,
+    fun <T : Any> window(serializer: KSerializer<T>) = PreferenceFile(
+        roots.config.resolve("window.prefs"), "desktop-window", serializer, replace,
+    ) { _, _ -> true }
+
+    fun profile(id: ProfileId) = profile(ProfileRef(id))
+
+    fun profile(ref: ProfileRef) = PreferenceFile(
+        roots.config.resolve("profiles").resolve(ref.id.value).resolve(
+            ref.peer?.let { "peer-$it.prefs" } ?: "profile.prefs"),
+        ref.id.value + (ref.peer?.let { "/$it" } ?: ""), ProfilePreferences.serializer(), replace,
     ) { previous, next ->
-        next.owner.profile == id && (previous == null || previous.owner == next.owner &&
+        next.owner.reference() == ref && (previous == null || previous.owner == next.owner &&
             (previous.endpoint != next.endpoint || previous.endpointFingerprint == null ||
                 previous.endpointFingerprint == next.endpointFingerprint))
     }
@@ -90,7 +115,7 @@ internal class Preferences(
         roots.session(owner).config.resolve("session.prefs"),
         owner.key, SessionPreferences.serializer(), replace,
         beforeWrite = {
-            when (val active = profile(owner.host.profile).read()) {
+            when (val active = profile(owner.host.reference()).read()) {
                 is Access.Problem -> active
                 is Access.Ready -> if (active.value.preferences.owner != owner.host) Access.Problem.STALE else null
             }
