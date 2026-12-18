@@ -2,7 +2,7 @@
 
 [Start here](README.md) · [Android evidence](ANDROID.md) · [Acceptance](RELEASE.md)
 
-**[00](00-baseline.md) and [DL00](../device_link_guide/DL00-inventory.md) · Evidence pending.** Next in sequence when requested — [01 · Isolated desktop build](01.md). Preserve the original Android path while phone evidence is outstanding.
+**[01 · Isolated desktop build](01.md) · Source complete, evidence pending.** Next in sequence when requested — [02 · Localization and generated text](02.md). Preserve the original Android path while [00](00-baseline.md) and [DL00](../device_link_guide/DL00-inventory.md) evidence is outstanding.
 
 Use Planned, Active, Source complete, Evidence pending, Blocked, Accepted or Reopened. Enter evidence per target. Use N/A only for a documented platform boundary. A row marked Source complete is still open. A narrow rollback reopens its dependent evidence.
 
@@ -12,7 +12,7 @@ Use this single ledger for both guides. Headless means the standalone Go service
 |---|---|---|---|---|---|---|---|
 | [00 · Android baseline and scope](00.md) | Evidence pending | A1–A11 pending | Intel host recorded | Host unconfirmed | Host unconfirmed | VPS unconfirmed | [Reference and gaps](00-baseline.md) |
 | [DL00 · Scope, peer identity and migration inventory](../device_link_guide/DL00.md) | Evidence pending | Legacy and 32-bit runs pending | Pair pending | Pair pending | Pair pending | Attach pending | [Routes, identity and workloads](../device_link_guide/DL00-inventory.md) |
-| [01 · Isolated desktop build](01.md) | Planned | — | — | — | — | — | — |
+| [01 · Isolated desktop build](01.md) | Evidence pending | A1, A11 pending | Intel and arm64 pending | Launch pending | Launch pending | N/A · JVM window only | [Build selection and versions](01.md#selecting-the-desktop-build) |
 | [02 · Localization and generated text](02.md) | Planned | — | — | — | — | — | — |
 | [03 · Protocol generation](03.md) | Planned | — | — | — | — | — | — |
 | [04 · Chat models and agent identities](04.md) | Planned | — | — | — | — | — | — |
@@ -123,3 +123,9 @@ Copy a dated entry below per session. Use one entry per substep for 33, 34, 38 a
 - Clean input `4aeac34da39dab23e1719f21826c85e70d7f152c`. [Inventory](../device_link_guide/DL00-inventory.md) maps Android routes, SSH consumers, callbacks, agent state, queues and files to owners for 04–08 and later cutover. Source records only. No changes to app, bridge, user data, standalone SSH or browser registration.
 - Same-URL tunnels can collide. Keep ambiguous queues paused and originals intact. Preserve phone features and desktop exclusions. DL01/02 own feasibility of an ABI-matched lightweight build of the same bridge. DL29 remains blocked without demonstrated remote-only access.
 - No verification or device runs requested or performed. Sizes, process counts, startup, both pair directions, identical workspace names and T1/M1/I1 remain unmeasured. First evidence step is to identify matched artifacts and physical ABI coverage before authorized sampling. Recovery requires no runtime change. Next when requested is 01.
+
+### 2026-12-18 · 01 · Isolated desktop build · Evidence pending
+
+- Clean input `0ad648bd8c1080e9f22431fd39134574ebc197ac`. Added the standalone [desktop build](../../desktop/settings.gradle.kts), `:desktopApp`, empty resizable window, application coroutine lifetime and host packaging configuration. Shared only the catalog and wrapper. Android build files, source, channel settings, generated assets and Termux modules remain untouched. No bridge, agent, browser or Mini Apps runtime was added.
+- [Version sources and limitations](01.md#version-and-packaging-decisions) include the Intel Mac runtime choice and the unresolved AGP range for future KMP UI. No Gradle, compilation, launch, package, test or device checks were requested or run. All desktop targets need resolution, resize, shutdown and idle activity evidence. Android A1/A11 and dependency isolation remain unmeasured.
+- First evidence step when authorized is a desktop-only launch on the recorded Intel Mac with JDK 21. If it fails, keep the Android root invocation unchanged and isolate the failure under `desktop/`. No Android rollback is needed. Next when requested is 02.
