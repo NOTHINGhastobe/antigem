@@ -5,10 +5,13 @@ package devicelink
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOperatorIdentityAndConsole(t *testing.T) {
@@ -81,5 +84,65 @@ func TestOperatorListenerLifetime(t *testing.T) {
 	r.Close()
 	if r.Status().Bound {
 		t.Fatal("listener retained")
+	}
+}
+
+func TestOperatorDiagnosticPolicy(t *testing.T) {
+	o := Options{Mode: Headless, Identity: t.TempDir(), State: t.TempDir(), Profile: "test", Bind: endpoint(t)}
+	key, err := operatorKey(o.Identity, "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	e, err := openEnrollment(o, hex.EncodeToString(pub), "Operator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = func() time.Time { return time.Unix(10000, 0) }
+	h := &device{e, t, key, pub, 10000}
+	c := synthetic(t, "Client")
+	pairDevices(t, h, c, 0)
+	client := endpointFor(t, c, "127.0.0.1:0", false)
+	change := func(command string) {
+		var out bytes.Buffer
+		if err := runConsole(o, o.Identity, strings.NewReader("load\nOperator\n"+command+" "+c.id+"\npermissions\nquit\n"), &out); err != nil || !strings.Contains(out.String(), "OK") {
+			t.Fatal("operator command", err)
+		}
+	}
+	for i := 0; i < 3; i++ {
+		if i == 1 {
+			change("allow-status")
+		}
+		if i == 2 {
+			change("deny-status")
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		r := &Runtime{ctx: ctx, cancel: cancel, opts: o}
+		n, err := r.operatorListener("")
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		conn, err := client.dial(ctx, h.id, n.bind)
+		if err != nil {
+			r.Close()
+			t.Fatal(err)
+		}
+		if _, err = n.permissionCommand(pairRequest{Action: "foreground"}); err != errDenied {
+			r.Close()
+			t.Fatal("headless UI")
+		}
+		_, _, err = conn.readStatus(ctx)
+		r.Close()
+		if i == 1 && err != nil || i != 1 && err != errDenied {
+			t.Fatal("policy", i, err)
+		}
+		// Closing a host cannot guarantee delivery of a final UDP packet.
+		// Assert immediate local teardown, then retire the client independently.
+		if n.lookup(c.id) != nil || n.ctx.Err() == nil {
+			t.Fatal("operator session survived local stop")
+		}
+		conn.cancel()
+		waitFor(t, func() bool { return client.lookup(h.id) == nil })
 	}
 }

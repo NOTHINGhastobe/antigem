@@ -32,7 +32,7 @@ func endpointFor(t *testing.T, d *device, addr string, tcp bool) *network {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { socket.Close() })
-	n, err := listen(t.Context(), socket, cert, d.pins, tcp)
+	n, err := listen(t.Context(), socket, cert, d.pins, tcp, false)
 	if err != nil {
 		t.Fatal(err)
 	}

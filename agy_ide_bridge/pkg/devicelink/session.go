@@ -92,6 +92,7 @@ type session struct {
 	cancel     context.CancelFunc
 	idleTimer  *time.Timer
 	admitted   time.Time
+	offer      statusOffer // inbound control lane only
 }
 
 func (s *session) path() string {
@@ -215,10 +216,12 @@ func (s *session) serve(class int, c channel) {
 			s.cancel()
 			return
 		}
-		// Connectivity probe only. No dispatch to agent, provider or storage.
+		// Probe stays independent of operational permissions.
 		response := []byte{unsupported}
 		if len(b) == 1 && b[0] == 1 {
 			response = []byte{ok}
+		} else if class == control {
+			response = s.statusFrame(b)
 		}
 		c.SetDeadline(time.Now().Add(10 * time.Second))
 		if writeFrame(c, response, s.limit(class)) != nil {
@@ -285,6 +288,7 @@ func (n *network) publish(s *session) error {
 			readers.Go(func() { s.serve(class, s.streams[offset+class]) })
 		}
 		<-s.ctx.Done()
+		n.policy.retire(s)
 		expiry.Stop()
 		s.shutdown()
 		readers.Wait()

@@ -18,7 +18,7 @@ func (r *Runtime) activate(cert tls.Certificate, pins pinStore, fallback bool) (
 	if r.net != nil || r.ctx.Err() != nil || r.udp == nil {
 		return nil, errBusy
 	}
-	n, err := listen(r.ctx, r.udp, cert, pins, fallback)
+	n, err := listen(r.ctx, r.udp, cert, pins, fallback, r.opts.Mode == Headless)
 	if err != nil {
 		r.udp.Close()
 		r.udp = nil
@@ -57,6 +57,11 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 	out := pairResult{Local: e.id}
 	n := r.currentNetwork()
 	switch q.Action {
+	case "permissions", "foreground", "background", "reviewStatus", "decide", "revokeGrant", "stopGrants", "readStatus", "checkAccess":
+		if n == nil || n.pins.local != e.id {
+			return out, errOffline
+		}
+		return n.permissionCommand(q)
 	case "prepare":
 		if n != nil {
 			return out, errBusy
@@ -150,6 +155,9 @@ func (s *ipcSession) link(q pairRequest) (pairResult, error) {
 	default:
 		result, err := e.step(q)
 		if n != nil && (q.Action == "revoke" || q.Action == "pause" || q.Action == "resume" || q.Action == "forget") {
+			if revokeErr := n.policy.invalidate(q.Peer); revokeErr != nil && err == nil {
+				err = revokeErr
+			}
 			if conn := n.lookup(q.Peer); conn != nil {
 				conn.cancel()
 			}

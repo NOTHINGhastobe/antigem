@@ -94,6 +94,30 @@ class DesktopIdentityTest {
                 val session = connect(peer, listener.address)
                 assertEquals("quic", session.transport)
                 assertEquals(session.generation, host.connection(host.peers().single()).generation)
+                val requester = this
+                val target = host.peers().single()
+                val inbound = host.connection(target)
+                suspend fun denied() {
+                    val failure = runCatching { requester.permissions.readStatus(peer, session) }.exceptionOrNull()
+                    assertEquals("permission_denied", (failure as PairFailure).reason)
+                }
+                denied()
+                host.permissions.whileVisible {
+                    val broker = host.permissions
+                    broker.reviewStatus(target, inbound)
+                    val review = requireNotNull(broker.snapshot().review)
+                    assertTrue(review.request.diagnostics)
+                    broker.decide(review, AccessChoice.ONCE)
+                    requester.permissions.readStatus(peer, session)
+                    denied()
+                    assertTrue(broker.snapshot().grants.isEmpty())
+                    broker.reviewStatus(target, inbound)
+                    broker.decide(requireNotNull(broker.snapshot().review), AccessChoice.PERSISTENT)
+                    requester.permissions.readStatus(peer, session)
+                    broker.revoke(broker.snapshot().grants.single())
+                    denied()
+                    assertTrue(broker.snapshot().events.any { it.outcome == "revoked" })
+                }
                 val route = LinkRoute.manual(listener.host, listener.port).single()
                 val seen = mutableListOf<PeerConnection>()
                 follow(peer, flowOf(route)) { seen.add(it) }

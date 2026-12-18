@@ -92,11 +92,30 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "Local", e.name, e.id)
 	fmt.Fprintln(out, "invite [guest expiry Unix seconds], review CODE, accept ID, approve ID, complete CODE, cancel, list, rename ID NAME, pause/resume/revoke/forget ID, quit")
+	fmt.Fprintln(out, "allow-status ID, deny-status ID, permissions. Allow persists access to connection age and TLS resume status only for this profile and peer.")
 	var review pairResult
 	for in.Scan() {
 		action, arg, _ := strings.Cut(in.Text(), " ")
 		q := pairRequest{Action: action}
 		switch action {
+		case "allow-status", "deny-status":
+			if err := operatorStatus(e.pins, arg, action == "allow-status"); err != nil {
+				fmt.Fprintln(out, err)
+			} else {
+				fmt.Fprintln(out, "OK")
+			}
+			continue
+		case "permissions":
+			p, err := loadPolicy(e.pins, true)
+			if err != nil {
+				fmt.Fprintln(out, err)
+				continue
+			}
+			fmt.Fprintln(out, "Persistent connection diagnostics grants", len(p.grants))
+			for _, g := range p.grants {
+				fmt.Fprintln(out, g.Peer)
+			}
+			continue
 		case "quit":
 			return nil
 		case "invite":

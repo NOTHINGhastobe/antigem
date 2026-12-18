@@ -83,13 +83,20 @@ internal class Pairing(
             throw PairFailure("invalid_enrollment")
         } finally { reply.fill(0) }
         if ("Error" in json) throw PairFailure(when (val code = json.text("Error")) {
-            "expired", "trust_unavailable", "identity_changed", "already_known",
+            "expired", "permission_denied", "trust_unavailable", "identity_changed", "already_known",
             "unsupported_version", "unsupported_capability", "session_busy", "transport_unavailable",
             "network_permission", "connection_refused", "address_changed", "udp_unreachable", "offline" -> code
             else -> "invalid_enrollment"
         })
         if (json.text("Local") != local) throw PairFailure("identity_changed")
         return json
+    }
+
+    val permissions = HostPermissions { action, fields ->
+        onWorker {
+            if (action == "foreground" || action == "reviewStatus" || action == "decide") currentKey()
+            call(action, fields)
+        }
     }
 
     internal suspend fun open() = serial.withLock {
@@ -164,6 +171,7 @@ internal class Pairing(
     }
 
     private fun stopRoutes() {
+        permissions.release()
         listener?.stopped?.complete(Unit)
         recovering.values.forEach { it.cancel() }
         recovering.clear()
@@ -249,6 +257,7 @@ internal class Pairing(
     }
 
     suspend fun disconnect(session: PeerConnection) = onWorker {
+        permissions.release(peer = session.peer)
         call("disconnect") { put("Peer", session.peer); put("Generation", session.generation) }
         recovering.remove(session.peer)?.cancel()
         Unit
@@ -288,7 +297,10 @@ internal class Pairing(
         }
     }
     suspend fun edit(peer: PeerPin, action: PeerEdit, alias: String = "") = onWorker {
-        if (action != PeerEdit.RENAME) recovering.remove(peer.id)?.cancel()
+        if (action != PeerEdit.RENAME) {
+            permissions.release(peer = peer.id)
+            recovering.remove(peer.id)?.cancel()
+        }
         call(action.name.lowercase()) { put("Peer", peer.id); put("Name", alias) }
         Unit
     }

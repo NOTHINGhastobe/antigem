@@ -133,17 +133,23 @@ func (a assertion) signed(der []byte) (string, error) {
 }
 
 type pairRequest struct {
-	Address, Generation, Revision                       string
+	Address, Generation, Revision, Choice               string
+	Until                                               int64
 	Fallback                                            bool
 	Action, Name, Key, Token, Peer, Signature, Decision string
 	Guest                                               int64
 }
 type pairResult struct {
-	Address, Transport, Generation                               string `json:",omitempty"`
-	Fallback, Resumed                                            bool   `json:",omitempty"`
-	Error, Local, Remote, Name, Direction, Decision, Sign, Token string `json:",omitempty"`
-	Until, Guest                                                 int64  `json:",omitempty"`
-	Peers                                                        []Pin  `json:",omitempty"`
+	Profile, Reason                                              string       `json:",omitempty"`
+	Grants                                                       []permission `json:",omitempty"`
+	Audit                                                        []event      `json:",omitempty"`
+	Review                                                       *permission  `json:",omitempty"`
+	Age                                                          uint64       `json:",omitempty"`
+	Address, Transport, Generation                               string       `json:",omitempty"`
+	Fallback, Resumed                                            bool         `json:",omitempty"`
+	Error, Local, Remote, Name, Direction, Decision, Sign, Token string       `json:",omitempty"`
+	Until, Guest                                                 int64        `json:",omitempty"`
+	Peers                                                        []Pin        `json:",omitempty"`
 }
 
 // Each UI generation/console owns one exchange. Decisions are bound to

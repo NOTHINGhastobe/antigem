@@ -13,6 +13,18 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.*
+import android.app.KeyguardManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+@Composable
+internal fun hostWindowActive(): Boolean {
+    val state = LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    return state.value == Lifecycle.State.RESUMED &&
+        LocalContext.current.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+}
 
 /** Explicit activation only. Keep this out of Application.onCreate and the local MCP server. */
 internal suspend fun <T> ComponentActivity.withDeviceLink(

@@ -66,7 +66,11 @@ func (p pinStore) save(r roster) error {
 	if err != nil || len(data) > 16384 || len(r.Peers) > 24 {
 		return errStorage
 	}
-	dir := filepath.Dir(p.path)
+	return replacePrivate(p.path, data)
+}
+
+func replacePrivate(path string, data []byte) error {
+	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, ".pins-")
 	if err != nil {
 		return errStorage
@@ -76,7 +80,7 @@ func (p pinStore) save(r roster) error {
 		err = f.Sync()
 	}
 	closeErr := f.Close()
-	if err != nil || closeErr != nil || os.Rename(f.Name(), p.path) != nil || syncDirectory(dir) != nil {
+	if err != nil || closeErr != nil || os.Rename(f.Name(), path) != nil || syncDirectory(dir) != nil {
 		return errStorage
 	}
 	return nil
