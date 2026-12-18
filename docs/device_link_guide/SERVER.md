@@ -15,6 +15,8 @@
 
 Do not promise remote reachability behind arbitrary NAT with no reachable endpoint. If clients cannot reach the server, use a private VPN, a deliberate reachable endpoint or separately enabled rendezvous and relay support. Media availability is independent from the Link listener.
 
+See [DL03](DL03.md#local-identity) for the offline Linux enrollment console and its private storage requirements. It does not start a service.
+
 ## Operator journey to implement
 
 1. Choose the correct signed or integrity-verified artifact and install under a dedicated unprivileged identity. Select a private state directory, read/write workspace roots, agents, resource ceilings and log retention. Document headless agent authentication separately. Service access is not general administrative access.

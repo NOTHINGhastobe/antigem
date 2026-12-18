@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
 
-The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. The peer protocol below remains proposed. Specify peer fixtures and exact limits in DL03–DL04 before activation. Keep Device Link versioning independent of agent schemas and installer versions.
+The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The network protocol below remains proposed. Specify transport fixtures and exact limits in DL04 before activation. Keep Device Link versioning independent of agent schemas and installer versions.
 
 ## Network paths
 

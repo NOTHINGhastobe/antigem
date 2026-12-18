@@ -14,7 +14,7 @@ kotlin {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
         kotlin.include(
-            "LinkWire.kt", "LinkOwner.kt",
+            "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt",
             "AgentChatBackend.kt", "ChatSessionStore.kt", "queue/QueueFiles.kt",
             "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
             "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
@@ -31,7 +31,7 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/agent/queue")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/devicelink")
         kotlin.include(
-            "LinkWireTest.kt",
+            "LinkWireTest.kt", "PairingTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
@@ -45,6 +45,7 @@ dependencies {
     implementation(project(":wire-proto"))
     implementation(project(":chat-models"))
     implementation(project(":chat-engine"))
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.ibm.icu:icu4j:76.1")
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:${libs.versions.coroutines.get()}")
@@ -54,6 +55,11 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation("com.google.jimfs:jimfs:1.3.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.0")
+}
+
+// A temporary Go test binary changes on every opt-in cross-language run.
+tasks.test {
+    inputs.property("deviceLinkFixture", providers.environmentVariable("DL03_GO_TEST").orElse(""))
 }
 
 compose.desktop {

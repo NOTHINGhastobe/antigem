@@ -161,6 +161,25 @@ internal class LinkSession(
         wire.request(op, bytes, count)
     }
 
+    private val enrollment = Mutex()
+
+    suspend fun <T> withPairing(name: String, vault: IdentityVault, use: suspend Pairing.() -> T): T {
+        if (!enrollment.tryLock()) throw LinkFailure(LinkFault.BUSY)
+        try {
+            return withContext(Dispatchers.IO) {
+                val client = Pairing(name, vault) { command(LinkCommand.ENROLL, it, it.size) }
+                try {
+                    client.open()
+                    client.use()
+                } finally {
+                    client.close()
+                }
+            }
+        } finally {
+            enrollment.unlock()
+        }
+    }
+
     suspend fun refresh() { command(LinkCommand.STATUS) }
     suspend fun enable() { command(LinkCommand.ENABLE) }
     suspend fun promote() { command(LinkCommand.PROMOTE) }

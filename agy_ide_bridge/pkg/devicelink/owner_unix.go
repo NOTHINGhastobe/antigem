@@ -83,3 +83,12 @@ func interruptiblePipes(in, out, null *os.File) (*pipes, error) {
 	null.Close()
 	return &pipes{reader, writer}, nil
 }
+
+func syncDirectory(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Sync()
+}

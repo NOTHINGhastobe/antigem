@@ -23,6 +23,9 @@ internal class DesktopProfiles(
 ) {
     private val credentials by lazy(store)
 
+    fun deviceIdentity(roots: DesktopRoots, installation: InstallationId, debug: Boolean) =
+        DesktopIdentity(roots, installation, debug, credentials)
+
     suspend fun saveBridgeToken(owner: SessionOwner, endpoint: EndpointId, bytes: ByteArray): Access<Unit> {
         when (val saved = preferences.profile(owner.host.profile).read()) {
             is Access.Problem -> return saved

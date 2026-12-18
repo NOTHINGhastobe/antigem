@@ -25,7 +25,7 @@ internal class LinkBinding(val profile: UUID, owner: ByteArray, val epoch: Long)
 
 internal enum class LinkCommand(val capability: Int, val operation: Int) {
     HELLO(1, 0), STATUS(1, 1), ENABLE(1, 2), DISABLE(1, 3), PROMOTE(1, 4),
-    REGISTER(2, 1), BEGIN(2, 2), CHUNK(2, 3), FINISH(2, 4), CANCEL(2, 5)
+    REGISTER(2, 1), BEGIN(2, 2), CHUNK(2, 3), FINISH(2, 4), CANCEL(2, 5), ENROLL(3, 1)
 }
 
 internal data class LinkState(
@@ -75,7 +75,8 @@ internal class LinkWire(
 
     fun request(command: LinkCommand, bytes: ByteArray? = null, count: Int = 0): Pair<LinkState, ByteArray> {
         require(command != LinkCommand.HELLO)
-        if (command == LinkCommand.CHUNK) require(bytes != null && count in 1..minOf(bytes.size, LINK_CHUNK))
+        if (command == LinkCommand.ENROLL) require(bytes != null && count == bytes.size && count in 1..4096)
+        else if (command == LinkCommand.CHUNK) require(bytes != null && count in 1..minOf(bytes.size, LINK_CHUNK))
         else require(bytes == null && count == 0)
         sequence++
         val header = header(command, checkNotNull(generation))
@@ -94,7 +95,8 @@ internal class LinkWire(
 
     private fun event(command: LinkCommand): Pair<LinkState, ByteArray> {
         val size = input.readInt()
-        if (size != EVENT && size != EVENT + 32) throw LinkFailure(LinkFault.INVALID)
+        val enrollment = command == LinkCommand.ENROLL
+        if (size !in EVENT..(EVENT + if (enrollment) 16384 else 32)) throw LinkFailure(LinkFault.INVALID)
         val body = ByteArray(size).also(input::readFully)
         val signature = ByteArray(32).also(input::readFully)
         authenticate(1, size)
@@ -115,7 +117,7 @@ internal class LinkWire(
             else -> LinkFault.INVALID
         })
         val flags = body[HEADER + 1].toInt() and 255
-        if (flags > 63 || size != (if (command == LinkCommand.FINISH) EVENT + 32 else EVENT)) {
+        if (flags > 63 || !enrollment && size != (if (command == LinkCommand.FINISH) EVENT + 32 else EVENT)) {
             throw LinkFailure(LinkFault.INVALID)
         }
         generation = id

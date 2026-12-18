@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"hash"
 	"io"
 
@@ -14,11 +15,12 @@ import (
 // DL02 local v1. One ordered request at a time. No method accepts a
 // path, URI, arbitrary method name, agent credential or network target.
 const (
-	ipcVersion = 1
-	lifecycle  = 1
-	provider   = 2
-	headerSize = 83
-	chunkLimit = 32 << 10
+	ipcVersion           = 1
+	lifecycle            = 1
+	provider             = 2
+	enrollmentCapability = 3
+	headerSize           = 83
+	chunkLimit           = 32 << 10
 )
 const (
 	snapshot byte = iota + 1
@@ -53,6 +55,7 @@ type ipcSession struct {
 	header    [headerSize]byte
 	available bool
 	stream    hash.Hash
+	pairing   *enrollment
 }
 
 func tag(key []byte, direction byte, body []byte) []byte {
@@ -142,6 +145,35 @@ func (s *ipcSession) event(code byte, result []byte) bool {
 func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte) {
 	r := s.runtime
 	switch capability {
+	case enrollmentCapability:
+		if command != 1 || len(data) == 0 || len(data) > 4096 || !r.opts.IPC || r.opts.Mode == Headless {
+			return denied, nil
+		}
+		var q pairRequest
+		if json.Unmarshal(data, &q) != nil {
+			return invalid, nil
+		}
+		var result pairResult
+		var err error
+		switch {
+		case q.Action == "open":
+			s.pairing, err = openEnrollment(r.opts, q.Key, q.Name)
+			if err == nil {
+				result.Local = s.pairing.id
+			}
+		case s.pairing == nil:
+			return denied, nil
+		default:
+			result, err = s.pairing.step(q)
+		}
+		if err != nil {
+			result = pairResult{Error: err.Error()}
+		}
+		payload, err := json.Marshal(result)
+		if err != nil || len(payload) > 16384 {
+			return invalid, nil
+		}
+		return ok, payload
 	case lifecycle:
 		if len(data) != 0 {
 			return invalid, nil
@@ -154,6 +186,7 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 			}
 		case disableLink:
 			r.disable()
+			s.pairing = nil
 			s.stream = nil
 		case promoteLink:
 			r.promoteFull()

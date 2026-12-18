@@ -13,6 +13,19 @@ package ai.antigem.i18n
  */
 object ProtectedTexts {
     val KEYS: Set<String> = setOf(
+        "deviceLink.verify",
+        "deviceLink.host",
+        "deviceLink.requester",
+        "deviceLink.otherHost",
+        "deviceLink.otherRequester",
+        "deviceLink.approve",
+        "deviceLink.accept",
+        "deviceLink.deny",
+        "deviceLink.guest",
+        "deviceLink.permanent",
+        "deviceLink.expired",
+        "deviceLink.privateCode",
+        "deviceLink.mismatch",
         "settings.systemPages.unsafeTarget",
         "settings.systemPages.rawTarget",
         "settings.systemPages.restoreReview",

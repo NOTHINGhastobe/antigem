@@ -78,6 +78,7 @@ Flags:
   --native-host [--socket <path>]
                             Chrome native messaging host of the AntiGem browser extension (started by Chrome)
   -d, --dir <path>          Custom workspace directory
+  --link-console STATE KEYS PROFILE  Offline Linux enrollment console (private terminal only)
   --link-managed            Full bridge with private lifecycle control, Link initially off
   --link-ipc                Authenticated inherited pipes (requires --link-only)
   --link-only               Private lifecycle control only, allow in-process promotion
@@ -187,6 +188,9 @@ func main() {
 		os.Exit(relocate.Main(args[1:], os.Stdin, os.Stdout, os.Stderr))
 	case "native-host":
 		os.Exit(nativehost.Run(nativehost.ParseArgs(args)))
+	}
+	if len(args) > 0 && args[0] == "--link-console" {
+		os.Exit(devicelink.Console(args[1:]))
 	}
 	options, bridgeArgs, err := devicelink.Parse(args, os.Getenv("BIND"), os.Getenv("PORT"))
 	if err != nil {

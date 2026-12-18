@@ -74,3 +74,6 @@ func interruptiblePipes(in, out, null *os.File) (*pipes, error) {
 	os.Stdin, os.Stdout = null, os.Stderr
 	return &pipes{in, out}, nil
 }
+
+// File contents are flushed before replacement. Directory fsync is Unix-only.
+func syncDirectory(string) error { return nil }
