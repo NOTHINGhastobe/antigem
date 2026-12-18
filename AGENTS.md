@@ -54,9 +54,7 @@ modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.a.b.title)
 
 -- Always check running process before exectuing new task run(so that you dont execute same task twice or more times)
 
--- Always explain user every single details that you are going to change to fix or add something(Dont need line by line but still enoough) and dont start editing, alwasy explain to user, and stop there, user will respond back with continue,do it or whatever or ask you more question,arguement
 
 - "Dont do gralew install or any install relelated command(Only applies to gemini models)
 
 
-- If you are not 100% sure for someting how to do, never try to do, always ask user for direction this case without understanding what user want.
