@@ -34,6 +34,7 @@ type Runtime struct {
 	cancel       context.CancelFunc
 	lock         *os.File
 	identityLock *os.File
+	operatorMu   sync.Mutex // serialize local trust edits with credential renewal
 	owner        io.ReadWriteCloser
 	opts         Options
 	promote      chan struct{}
@@ -66,9 +67,10 @@ func Start(parent context.Context, o Options) (*Runtime, error) {
 	r.status.Generation = uuid.NewString()
 	r.status.Ready = o.Mode == LinkOnly
 	if o.Mode == Headless {
-		err = r.enable()
-		if err == nil && o.Identity != "" {
+		if o.Identity != "" {
 			err = r.startOperator()
+		} else {
+			err = r.enable()
 		}
 	} else if o.IPC {
 		r.owner, err = parentPipes()

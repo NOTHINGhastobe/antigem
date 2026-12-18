@@ -19,7 +19,23 @@ const (
 	Headless Mode = "headless"
 )
 
+// ServerOptions contains only explicit operator choices. No ambient workspace,
+// agent credentials or network authority comes from an app profile.
+type ServerOptions struct {
+	Bind, Port, HubPort, Zone, Version string
+	Offset                             string
+	NoTelemetry                        bool
+	Binaries                           map[string]string
+	Roots                              []WorkspaceRoot
+}
+
+type WorkspaceRoot struct {
+	Path  string
+	Write bool
+}
+
 type Options struct {
+	Server   ServerOptions
 	Mode     Mode
 	Identity string
 	Fallback bool
@@ -81,7 +97,7 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 					o.Mode = Headless
 				}
 			}
-		case "--link-profile", "--link-state", "--link-bind", "--headless-agents", "--link-identity":
+		case "--headless-root", "--headless-version", "--link-profile", "--link-state", "--link-bind", "--headless-agents", "--link-identity":
 			if !equals {
 				i++
 				if i >= len(args) {
@@ -89,10 +105,18 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 				}
 				value = args[i]
 			}
-			if seen[name] || value == "" || strings.HasPrefix(value, "-") {
+			if (seen[name] && name != "--headless-root") || value == "" || strings.HasPrefix(value, "-") {
 				return o, nil, errOptions
 			}
 			switch name {
+			case "--headless-version":
+				o.Server.Version = value
+			case "--headless-root":
+				mode, path, ok := strings.Cut(value, ":")
+				if !ok || (mode != "ro" && mode != "rw") || !filepath.IsAbs(path) || len(o.Server.Roots) >= 16 {
+					return o, nil, errOptions
+				}
+				o.Server.Roots = append(o.Server.Roots, WorkspaceRoot{path, mode == "rw"})
 			case "--link-identity":
 				o.Identity = value
 			case "--link-profile":
@@ -136,7 +160,7 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 		}
 		return o, legacy, nil
 	}
-	if !o.valid() {
+	if !o.valid() || o.Mode != Headless && (seen["--headless-root"] || seen["--headless-version"]) {
 		return o, nil, errOptions
 	}
 	if o.Mode == LinkOnly {
@@ -152,8 +176,20 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 		port = "1234"
 	}
 	hubPort := "1235"
+	if o.Mode == Headless {
+		o.Server.Binaries = make(map[string]string)
+	}
 	for i := 0; i < len(legacy); i++ {
 		flag, v, inline := strings.Cut(legacy[i], "=")
+		if o.Mode == Headless {
+			if seen[flag] {
+				return o, nil, errOptions
+			}
+			seen[flag] = true
+			if flag == "--no-telemetry" {
+				o.Server.NoTelemetry = true
+			}
+		}
 		switch flag {
 		case "--no-telemetry", "--no-proxy-headers", "--no-agy-patch", "--force", "-f":
 			if inline {
@@ -179,6 +215,28 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 		if v == "" || strings.HasPrefix(v, "--") {
 			return o, nil, errOptions
 		}
+		if o.Mode == Headless {
+			switch flag {
+			case "--dir":
+				if len(o.Server.Roots) != 0 || !filepath.IsAbs(v) {
+					return o, nil, errOptions
+				}
+				o.Server.Roots = []WorkspaceRoot{{v, true}}
+			case "--tz":
+				o.Server.Zone = v
+			case "--tz-offset":
+				o.Server.Offset = v
+			case "--bin", "--claude-bin", "--codex-bin", "--opencode-bin", "--dsh-bin":
+				agent := strings.TrimSuffix(strings.TrimPrefix(flag, "--"), "-bin")
+				if flag == "--bin" {
+					agent = "agy"
+				}
+				if !o.Agents[agent] || !filepath.IsAbs(v) || filepath.Clean(v) != v || strings.TrimSpace(v) != v {
+					return o, nil, errOptions
+				}
+				o.Server.Binaries[agent] = v
+			}
+		}
 		switch flag {
 		case "--bind":
 			bind = v
@@ -200,6 +258,14 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 	h, herr := strconv.ParseUint(hubPort, 10, 16)
 	if err != nil || herr != nil || p == 0 || h == 0 || p == h {
 		return o, nil, errOptions
+	}
+	if o.Mode == Headless {
+		addr := o.Bind.Addr()
+		if p == uint64(o.Bind.Port()) || h == uint64(o.Bind.Port()) || seen["--tz"] && seen["--tz-offset"] ||
+			(addr.Zone() != "") != (addr.Is6() && addr.IsLinkLocalUnicast()) {
+			return o, nil, errOptions
+		}
+		o.Server.Bind, o.Server.Port, o.Server.HubPort = bind, port, hubPort
 	}
 	return o, legacy, nil
 }

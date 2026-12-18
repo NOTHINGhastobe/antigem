@@ -139,6 +139,9 @@ func negotiationError(err error) error {
 }
 
 func (n *network) acceptQUIC() {
+	if n.policy.operator {
+		defer n.cancel() // a dead accept loop must withdraw headless readiness
+	}
 	for {
 		q, err := n.listener.Accept(n.ctx)
 		if err != nil {
@@ -307,6 +310,9 @@ func group(cs tls.ConnectionState) ([32]byte, error) {
 }
 
 func (n *network) acceptTCP() {
+	if n.policy.operator {
+		defer n.cancel() // a dead accept loop must withdraw headless readiness
+	}
 	slots := make(chan struct{}, 20)
 	config := n.serverTLS()
 	for {

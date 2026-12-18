@@ -6,3 +6,5 @@ package devicelink
 func Console([]string) int { return 2 }
 
 func (r *Runtime) startOperator() error { return errStorage }
+
+func Admin([]string) int { return 2 }

@@ -17,13 +17,18 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
+
+func operatorFile(info os.FileInfo) bool {
+	return info.Mode().IsRegular() && owned(info) && info.Mode().Perm() == 0600 && info.Sys().(*syscall.Stat_t).Nlink == 1
+}
 
 func operatorKey(dir, action string) (*ecdsa.PrivateKey, error) {
 	path := filepath.Join(dir, "installation.p256")
 	info, err := os.Lstat(path)
-	if err == nil && (!info.Mode().IsRegular() || !owned(info) || info.Mode().Perm() != 0600) {
+	if err == nil && !operatorFile(info) {
 		return nil, errStorage
 	}
 	if action == "load" {
@@ -78,6 +83,11 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	fmt.Fprintln(out, "Use enable-link only after verifying offline trust and policy to clear a service hold.")
+	return operatorCommands(o, key, in, out, nil)
+}
+
+func operatorCommands(o Options, key *ecdsa.PrivateKey, in *bufio.Scanner, out io.Writer, live *Runtime) error {
 	pub, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	if err != nil {
 		return err
@@ -90,6 +100,13 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if live != nil {
+		n := live.currentNetwork()
+		if n == nil || n.pins != e.pins {
+			return errChanged
+		}
+		fmt.Fprintln(out, "sessions, offline (drains Link and holds it across restarts)")
+	}
 	fmt.Fprintln(out, "Local", e.name, e.id)
 	fmt.Fprintln(out, "invite [guest expiry Unix seconds], review CODE, accept ID, approve ID, complete CODE, cancel, list, rename ID NAME, pause/resume/revoke/forget ID, quit")
 	fmt.Fprintln(out, "allow-status ID, deny-status ID, permissions. Allow persists access to connection age and TLS resume status only for this profile and peer.")
@@ -98,24 +115,24 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 		action, arg, _ := strings.Cut(in.Text(), " ")
 		q := pairRequest{Action: action}
 		switch action {
-		case "allow-status", "deny-status":
-			if err := operatorStatus(e.pins, arg, action == "allow-status"); err != nil {
-				fmt.Fprintln(out, err)
-			} else {
-				fmt.Fprintln(out, "OK")
-			}
-			continue
-		case "permissions":
-			p, err := loadPolicy(e.pins, true)
-			if err != nil {
-				fmt.Fprintln(out, err)
+		case "enable-link":
+			if live != nil || arg != "" {
+				fmt.Fprintln(out, errDenied)
 				continue
 			}
-			fmt.Fprintln(out, "Persistent connection diagnostics grants", len(p.grants))
-			for _, g := range p.grants {
-				fmt.Fprintln(out, g.Peer)
+			if _, err := loadPolicy(e.pins, true); err != nil || clearHold(o) != nil {
+				return errStorage
 			}
+			fmt.Fprintln(out, "OK")
 			continue
+		case "offline", "sessions":
+			if live == nil {
+				fmt.Fprintln(out, errDenied)
+				continue
+			}
+		case "allow-status", "deny-status":
+			q.Peer = arg
+		case "permissions":
 		case "quit":
 			return nil
 		case "invite":
@@ -140,17 +157,33 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 			fmt.Fprintln(out, "Unknown action")
 			continue
 		}
-		r, err := e.step(q)
-		if err == nil && r.Sign != "" {
-			digest := sha256.Sum256([]byte(r.Sign))
-			sig, signErr := ecdsa.SignASN1(rand.Reader, key, digest[:])
-			if signErr != nil {
-				return errStorage
-			}
-			r, err = e.step(pairRequest{Action: "signed", Signature: hex.EncodeToString(sig)})
-		}
+		r, err := live.operatorAction(o, key, e, q)
 		if err != nil {
+			if errors.Is(err, errStorage) || errors.Is(err, errOffline) {
+				return err
+			}
 			fmt.Fprintln(out, err)
+			continue
+		}
+		if action == "offline" {
+			fmt.Fprintln(out, "Link offline. Local services remain active.")
+			return nil
+		}
+		if action == "permissions" {
+			fmt.Fprintln(out, "Persistent connection diagnostics grants", len(r.Grants))
+			for _, g := range r.Grants {
+				fmt.Fprintln(out, g.Peer)
+			}
+			for _, ev := range r.Audit {
+				fmt.Fprintln(out, ev.At, ev.Operation, ev.Outcome)
+			}
+			continue
+		}
+		if r.Sessions != nil {
+			fmt.Fprintln(out, "Active sessions", len(*r.Sessions))
+			for _, s := range *r.Sessions {
+				fmt.Fprintln(out, s.Peer, s.Transport, s.Role, "expires", s.Until)
+			}
 			continue
 		}
 		if r.Decision != "" {
@@ -169,14 +202,116 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 	return in.Err()
 }
 
-func privateRoots(args []string) bool {
-	for _, dir := range args[:2] {
-		info, err := os.Lstat(dir)
-		canonical, e := filepath.EvalSymlinks(dir)
-		if err != nil || e != nil || canonical != dir || !filepath.IsAbs(dir) || !info.IsDir() ||
-			!owned(info) || info.Mode().Perm() != 0700 {
-			return false
+func holdPath(o Options) string { return filepath.Join(o.State, o.Profile+".hold") }
+
+func clearHold(o Options) error {
+	info, err := os.Lstat(holdPath(o))
+	if err == nil && !operatorFile(info) {
+		return errStorage
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errStorage
+	}
+	err = os.Remove(holdPath(o))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errStorage
+	}
+	return syncDirectory(o.State)
+}
+
+// A nil receiver is the offline console, already holding both kernel leases.
+// Never hold a mutex across terminal input or output.
+func (r *Runtime) operatorAction(o Options, key *ecdsa.PrivateKey, e *enrollment, q pairRequest) (res pairResult, err error) {
+	var n *network
+	if r != nil {
+		r.operatorMu.Lock()
+		defer r.operatorMu.Unlock()
+		n = r.currentNetwork()
+		if n == nil || n.pins != e.pins || !n.ready() {
+			return res, errOffline
 		}
+		defer func() {
+			if errors.Is(err, errStorage) {
+				r.disable()
+				_ = replacePrivate(holdPath(o), []byte("offline"))
+			}
+		}()
+	}
+	invalidate := q.Action == "pause" || q.Action == "resume" || q.Action == "revoke" || q.Action == "forget"
+	// Make interrupted revocation fail closed across a supervisor restart.
+	if n != nil && (invalidate || q.Action == "deny-status") {
+		if !opaque(q.Peer) {
+			return res, errDenied
+		}
+		if err = replacePrivate(holdPath(o), []byte("pending")); err != nil {
+			return res, err
+		}
+		defer func() {
+			if !errors.Is(err, errStorage) && clearHold(o) != nil {
+				err = errStorage
+			}
+		}()
+	}
+	switch q.Action {
+	case "offline":
+		if n == nil {
+			return res, errDenied
+		}
+		r.disable()
+		return res, replacePrivate(holdPath(o), []byte("offline"))
+	case "sessions":
+		if n == nil {
+			return res, errDenied
+		}
+		rows := n.connections()
+		res.Sessions = &rows
+		return res, nil
+	case "allow-status", "deny-status", "permissions":
+		var p *hostPolicy
+		if n != nil {
+			p = n.policy
+		} else if p, err = loadPolicy(e.pins, true); err != nil {
+			return res, err
+		}
+		if q.Action != "permissions" {
+			return res, p.setOperatorStatus(q.Peer, q.Action == "allow-status")
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, g := range p.grants {
+			res.Grants = append(res.Grants, g.permission)
+		}
+		res.Audit = append([]event(nil), p.audit...)
+		return res, nil
+	}
+	res, err = e.step(q)
+	if err == nil && invalidate && n != nil {
+		if c := n.lookup(q.Peer); c != nil {
+			c.cancel()
+		}
+		err = n.policy.invalidate(q.Peer)
+	}
+	if err == nil && res.Sign != "" {
+		digest := sha256.Sum256([]byte(res.Sign))
+		sig, signErr := ecdsa.SignASN1(rand.Reader, key, digest[:])
+		if signErr != nil {
+			return res, errStorage
+		}
+		return e.step(pairRequest{Action: "signed", Signature: hex.EncodeToString(sig)})
+	}
+	return res, err
+}
+
+func privateDir(dir string) bool {
+	info, err := os.Lstat(dir)
+	canonical, e := filepath.EvalSymlinks(dir)
+	return err == nil && e == nil && canonical == dir && filepath.IsAbs(dir) && info.IsDir() &&
+		owned(info) && info.Mode().Perm() == 0700
+}
+
+func privateRoots(args []string) bool {
+	if !privateDir(args[0]) || !privateDir(args[1]) {
+		return false
 	}
 	if strings.HasPrefix(args[0]+"/", args[1]+"/") || strings.HasPrefix(args[1]+"/", args[0]+"/") {
 		return false
@@ -204,12 +339,23 @@ func (r *Runtime) serveOperator() error {
 		for {
 			timer := time.NewTimer(time.Until(n.cert.Leaf.NotAfter))
 			select {
-			case <-r.ctx.Done():
+			case <-n.ctx.Done():
 				timer.Stop()
+				r.operatorMu.Lock()
+				if r.currentNetwork() == n {
+					r.cancel()
+				}
+				r.operatorMu.Unlock()
 				return
 			case <-timer.C:
+				r.operatorMu.Lock()
+				if r.currentNetwork() != n {
+					r.operatorMu.Unlock()
+					return
+				}
 				r.disable()
 				next, err := r.operatorListener(n.pins.local)
+				r.operatorMu.Unlock()
 				if err != nil {
 					r.cancel()
 					return
@@ -222,6 +368,12 @@ func (r *Runtime) serveOperator() error {
 }
 
 func (r *Runtime) operatorListener(expected string) (*network, error) {
+	if !privateRoots([]string{r.opts.State, r.opts.Identity}) {
+		return nil, errStorage
+	}
+	if _, err := os.Lstat(holdPath(r.opts)); !errors.Is(err, os.ErrNotExist) {
+		return nil, errOffline
+	}
 	dir := r.opts.Identity
 	key, err := operatorKey(dir, "load")
 	if err != nil {
@@ -231,6 +383,13 @@ func (r *Runtime) operatorListener(expected string) (*network, error) {
 	pins := newPinStore(r.opts, fingerprint(public))
 	if expected != "" && pins.local != expected {
 		return nil, errChanged
+	}
+	policy := hostPolicy{pins: pins, operator: true}
+	for _, path := range []string{pins.path, policy.path()} {
+		info, err := os.Lstat(path)
+		if !errors.Is(err, os.ErrNotExist) && (err != nil || !operatorFile(info)) {
+			return nil, errStorage
+		}
 	}
 	if _, err = pins.read(); err != nil {
 		return nil, err

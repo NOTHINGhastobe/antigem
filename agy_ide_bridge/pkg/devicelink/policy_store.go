@@ -100,16 +100,16 @@ func (p *hostPolicy) save() error {
 	return replacePrivate(p.path(), b)
 }
 
-// The operator console already holds exclusive identity and profile locks.
-func operatorStatus(pins pinStore, peer string, allow bool) error {
-	p, err := loadPolicy(pins, true)
-	if err != nil {
-		return err
+func (p *hostPolicy) setOperatorStatus(peer string, allow bool) error {
+	if !p.operator || !opaque(peer) {
+		return errDenied
 	}
 	if !allow {
 		return p.invalidate(peer)
 	}
-	pin, err := pins.active(peer, "")
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pin, err := p.pins.active(peer, "")
 	if err != nil || pin.Guest != 0 {
 		return errDenied
 	}
@@ -121,6 +121,12 @@ func operatorStatus(pins pinStore, peer string, allow bool) error {
 	if len(p.grants) >= 16 {
 		return errBusy
 	}
-	p.addRule(statusRule{nonce(), peer, pin.Revision})
-	return p.save()
+	id := nonce()
+	p.addRule(statusRule{id, peer, pin.Revision})
+	if err := p.save(); err != nil {
+		delete(p.grants, id)
+		return err
+	}
+	p.record(linkStatus, "approved")
+	return nil
 }

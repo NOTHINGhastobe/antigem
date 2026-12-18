@@ -89,6 +89,13 @@ func TestOperatorListenerLifetime(t *testing.T) {
 
 func TestOperatorDiagnosticPolicy(t *testing.T) {
 	o := Options{Mode: Headless, Identity: t.TempDir(), State: t.TempDir(), Profile: "test", Bind: endpoint(t)}
+	for _, dir := range []*string{&o.Identity, &o.State} {
+		canonical, err := filepath.EvalSymlinks(*dir)
+		if err != nil || os.Chmod(canonical, 0700) != nil {
+			t.Fatal("private operator directory")
+		}
+		*dir = canonical
+	}
 	key, err := operatorKey(o.Identity, "create")
 	if err != nil {
 		t.Fatal(err)

@@ -31,6 +31,7 @@ import (
 	"gemini-server/pkg/devicelink"
 	"gemini-server/pkg/dsh"
 	"gemini-server/pkg/handlers"
+	"gemini-server/pkg/headless"
 	"gemini-server/pkg/hub"
 	"gemini-server/pkg/localllm"
 	"gemini-server/pkg/memory"
@@ -79,11 +80,14 @@ Flags:
                             Chrome native messaging host of the AntiGem browser extension (started by Chrome)
   -d, --dir <path>          Custom workspace directory
   --link-console STATE KEYS PROFILE  Offline Linux enrollment console (private terminal only)
+  --link-admin STATE PROFILE         Live Linux operator console (private terminal only)
   --link-managed            Full bridge with private lifecycle control, Link initially off
   --link-ipc                Authenticated inherited pipes (requires --link-only)
   --link-only               Private lifecycle control only, allow in-process promotion
   --headless                Noninteractive bridge with a dedicated Link UDP bind
   --headless-agents <list>  Required with --headless: none or comma-separated agy,claude,codex,opencode,dsh
+  --headless-root ro:/path|rw:/path  Explicit workspace root, repeatable (agents need a writable default)
+  --headless-version <version>       Refuse a different bridge version at startup
   --link-state <directory>  Absolute private installation directory (required for managed roles)
   --link-profile <uuid>     Stable profile UUID (required for managed roles)
   --link-identity <dir>     Activate paired headless QUIC with private Linux operator identity
@@ -194,6 +198,9 @@ func main() {
 	if len(args) > 0 && args[0] == "--link-console" {
 		os.Exit(devicelink.Console(args[1:]))
 	}
+	if len(args) > 0 && args[0] == "--link-admin" {
+		os.Exit(devicelink.Admin(args[1:]))
+	}
 	options, bridgeArgs, err := devicelink.Parse(args, os.Getenv("BIND"), os.Getenv("PORT"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -211,17 +218,12 @@ func main() {
 func run(options devicelink.Options, args []string) int {
 	var link *devicelink.Runtime
 	var detached <-chan struct{}
-	report := os.Stdout
 	if options.Managed {
-		if options.Mode == devicelink.Headless {
-			home, err := os.UserHomeDir()
-			if err != nil || !filepath.IsAbs(home) {
-				fmt.Fprintln(os.Stderr, "headless mode requires an absolute home directory")
-				return 2
-			}
-		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		if options.Mode == devicelink.Headless {
+			return headless.Run(ctx, options)
+		}
 		var err error
 		link, err = devicelink.Start(ctx, options)
 		if err != nil {
@@ -233,9 +235,6 @@ func run(options devicelink.Options, args []string) int {
 			return 0
 		}
 		detached = link.Done()
-		if options.Mode == devicelink.Headless {
-			os.Stdout = os.Stderr
-		}
 	}
 
 	cfg := config.LoadConfig()
@@ -423,12 +422,6 @@ func run(options devicelink.Options, args []string) int {
 			// Promotion never inherits external addresses, automatic patching or a hub prompt.
 			cfg.Bind, cfg.Port = "127.0.0.1", "1234"
 			skipHub = true
-		case devicelink.Headless:
-			skipHub = !options.Agents["agy"]
-			noClaude = !options.Agents["claude"]
-			noOpenCode = !options.Agents["opencode"]
-			noCodex = !options.Agents["codex"]
-			noDsh = !options.Agents["dsh"]
 		}
 		ip := net.ParseIP(cfg.Bind)
 		if ip == nil || !ip.IsLoopback() {
@@ -1022,12 +1015,6 @@ func run(options devicelink.Options, args []string) int {
 		server.BaseContext = func(net.Listener) context.Context { return link.Context() }
 		go func() { serveErr <- server.Serve(listener) }()
 		link.BridgeReady()
-		if options.Mode == devicelink.Headless {
-			if err := json.NewEncoder(report).Encode(link.Status()); err != nil {
-				result = 1
-				link.Drain()
-			}
-		}
 	}
 	select {
 	case <-stopChan:
