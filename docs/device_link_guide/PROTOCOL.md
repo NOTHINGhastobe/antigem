@@ -2,7 +2,7 @@
 
 [Architecture](ARCHITECTURE.md) · [Trust](TRUST.md) · [Server](SERVER.md)
 
-The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The network protocol below remains proposed. Specify transport fixtures and exact limits in DL04 before activation. Keep Device Link versioning independent of agent schemas and installer versions.
+The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits and shared fixtures. See [DL03](DL03.md#enrollment-contract) for signed offline enrollment. The [DL04 transport](DL04.md#source-handoff) implements the v1.0 session below. The service records, scheduling and discovery sections describe future phases. Keep Device Link versioning independent of agent schemas and installer versions.
 
 ## Network paths
 
@@ -16,6 +16,19 @@ The [DL02 local IPC contract](DL02.md#private-protocol-v1) has separate limits a
 | Internal services | Owner-restricted local IPC, loopback bridge, private hub and local agent processes. No per-agent public listener and no inbound raw port selection by a peer. |
 
 Use QUIC's [independent streams](https://www.rfc-editor.org/rfc/rfc9000.html) and [TLS protection](https://www.rfc-editor.org/rfc/rfc9001.html). Negotiate [datagrams](https://www.rfc-editor.org/rfc/rfc9221.html) only for lossy events. Confirm the selected quic-go version's [datagram](https://quic-go.net/docs/quic/datagrams/) and [migration behavior](https://quic-go.net/docs/quic/connection-migration/) on each target. Do not assume it can change every network path seamlessly. Use [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) for the alternative path with explicit peer validation.
+
+## Session wire v1.0
+
+[Authentication](../../agy_ide_bridge/pkg/devicelink/transport_auth.go) · [Negotiation](../../agy_ide_bridge/pkg/devicelink/network.go) · [Framing](../../agy_ide_bridge/pkg/devicelink/session.go) · [Fixtures](../../agy_ide_bridge/pkg/devicelink/network_test.go)
+
+Both paths require TLS 1.3, ALPN `antigem-link/1`, and authenticated installation keys on both sides. Only completed handshakes may exchange hellos. The 32-byte generation comes from TLS ExportKeyingMaterial with label `EXPORTER-AntiGem-Link-v1` and absent context on the first connection. Never reuse it as a credential. Reconnect and ticket resumption derive new generations. Keep the profile, local owner and agent generation local.
+
+Each stream starts with exactly 43 bytes in network byte order. Seven single bytes carry major 1, minimum minor 0, maximum minor 0, required features 3 (control and bulk), stream count 4, transport (1 QUIC or 2 TLS/TCP) and lane 0–3. Next come the unsigned 32-bit maximum payload 32768 and the generation. A minor range must contain 0. Require the exact features and limits for v1.0. Reject unknown versions and capabilities with QUIC application errors 2 and 3 or an authenticated TCP reply with zero major or zero features respectively. No path retry for a rejection.
+
+- The dialer initiates control and bulk on lanes 0 and 1. The acceptor initiates the reverse exchanges on 2 and 3. With QUIC each opens two ordered bidirectional streams. With TCP the dialer establishes all four sockets in sequence so the acceptor needs no return route. Echo the hello on each socket. Join only inside the setup window with matching generation, certificate, verified identity and revision.
+- After hello, encode one unsigned 32-bit length and that many bytes per request or response. Reject zero, truncation and lengths above 1024 for control or 32768 for bulk. Each lane admits one exchange at a time. The only request is a one-byte connectivity probe `01` with response `00`. Unknown payloads receive `04`. A successful probe confirms admission only. No grants, application inventory, content routing or durable acknowledgements.
+- Cap admitted sessions at four per owner, one per peer. Require QUIC address validation, cap incoming QUIC connections at 12 and concurrent TCP setup handlers at 20. Allow two inbound QUIC streams, zero unidirectional streams, 64 KiB receive window per stream and 256 KiB per connection. No datagrams, proactive keepalive or early data. TCP uses OS socket buffers. Both paths limit inbound probes to 32 per lane per one-second window and use no application backlog.
+- Allow four seconds for dial including fallback, 1.2 seconds of QUIC handshake inactivity, ten seconds per exchange or incomplete frame and 60 seconds of session inactivity. Earlier cancellation, credential expiry and guest deadlines win. A broken bulk stream retires independently. Control failure drains the generation. Do not replay interrupted work.
 
 ## State and lifetime
 

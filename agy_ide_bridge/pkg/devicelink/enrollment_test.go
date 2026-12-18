@@ -61,6 +61,7 @@ func (d *device) confirm(r pairResult, action string) string {
 	return d.send(pairRequest{Action: action, Decision: r.Decision, Peer: r.Remote}).Token
 }
 func pairDevices(t *testing.T, h, c *device, guest int64) {
+	beforeHost, beforeClient := len(h.send(pairRequest{Action: "list"}).Peers), len(c.send(pairRequest{Action: "list"}).Peers)
 	t.Helper()
 	offer := h.send(pairRequest{Action: "invite", Guest: guest}).Token
 	review := c.send(pairRequest{Action: "review", Token: offer})
@@ -73,11 +74,11 @@ func pairDevices(t *testing.T, h, c *device, guest int64) {
 		t.Fatal("bad host review")
 	}
 	h.reject(pairRequest{Action: "approve", Decision: "stale", Peer: c.id})
-	if len(h.send(pairRequest{Action: "list"}).Peers) != 0 {
+	if len(h.send(pairRequest{Action: "list"}).Peers) != beforeHost {
 		t.Fatal("trust before approval")
 	}
 	receipt := h.confirm(approval, "approve")
-	if len(c.send(pairRequest{Action: "list"}).Peers) != 0 {
+	if len(c.send(pairRequest{Action: "list"}).Peers) != beforeClient {
 		t.Fatal("trust before receipt")
 	}
 	c.send(pairRequest{Action: "complete", Token: receipt})

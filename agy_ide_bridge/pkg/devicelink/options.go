@@ -20,14 +20,16 @@ const (
 )
 
 type Options struct {
-	Mode    Mode
-	Managed bool
-	IPC     bool
-	Report  bool
-	State   string
-	Profile string
-	Bind    netip.AddrPort
-	Agents  map[string]bool
+	Mode     Mode
+	Identity string
+	Fallback bool
+	Managed  bool
+	IPC      bool
+	Report   bool
+	State    string
+	Profile  string
+	Bind     netip.AddrPort
+	Agents   map[string]bool
 }
 
 var errOptions = errors.New("invalid Device Link options; see --help")
@@ -35,7 +37,7 @@ var errOptions = errors.New("invalid Device Link options; see --help")
 func (o Options) valid() bool {
 	id, err := uuid.Parse(o.Profile)
 	addr := o.Bind.Addr().Unmap()
-	return o.Managed && (!o.IPC || o.Mode == LinkOnly) && (o.Mode == Full || o.Mode == LinkOnly || o.Mode == Headless) &&
+	return (o.Identity == "" && !o.Fallback || o.Mode == Headless && filepath.IsAbs(o.Identity)) && !o.Bind.Addr().Is4In6() && o.Managed && (!o.IPC || o.Mode == LinkOnly) && (o.Mode == Full || o.Mode == LinkOnly || o.Mode == Headless) &&
 		(o.Mode == Headless) == (o.Agents != nil) && err == nil && id != uuid.Nil && id.String() == o.Profile &&
 		filepath.IsAbs(o.State) && filepath.Dir(o.State) != o.State && filepath.Clean(o.State) == o.State &&
 		o.Bind.Port() != 0 && (addr.IsLoopback() || addr.IsGlobalUnicast() || addr.IsLinkLocalUnicast())
@@ -51,6 +53,11 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 		arg := args[i]
 		name, value, equals := strings.Cut(arg, "=")
 		switch name {
+		case "--link-tcp":
+			if equals || seen[name] {
+				return o, nil, errOptions
+			}
+			o.Fallback = true
 		case "--link-ipc":
 			if equals || seen[name] {
 				return o, nil, errOptions
@@ -74,7 +81,7 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 					o.Mode = Headless
 				}
 			}
-		case "--link-profile", "--link-state", "--link-bind", "--headless-agents":
+		case "--link-profile", "--link-state", "--link-bind", "--headless-agents", "--link-identity":
 			if !equals {
 				i++
 				if i >= len(args) {
@@ -86,6 +93,8 @@ func Parse(args []string, bind, port string) (Options, []string, error) {
 				return o, nil, errOptions
 			}
 			switch name {
+			case "--link-identity":
+				o.Identity = value
 			case "--link-profile":
 				o.Profile = value
 			case "--link-state":

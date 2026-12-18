@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Only a direct child of the owning app. No shell, inherited terminal or shared log. */
-internal class LinkLaunch(val executable: File, val state: File, val port: Int) {
+internal class LinkLaunch(val executable: File, val state: File, val port: Int, private val bind: String = "127.0.0.1") {
     fun start(binding: LinkBinding): Process {
         require(port in 1..65535 && executable.isAbsolute && state.isAbsolute)
         if (executable.name !in setOf("agy_ide_bridge", "agy_ide_bridge.exe") ||
@@ -19,7 +19,7 @@ internal class LinkLaunch(val executable: File, val state: File, val port: Int) 
         ) throw LinkFailure(LinkFault.UNAVAILABLE)
         return ProcessBuilder(
             executable.path, "--link-only", "--link-ipc", "--link-state", state.path,
-            "--link-profile", binding.profile.toString(), "--link-bind", "127.0.0.1:$port",
+            "--link-profile", binding.profile.toString(), "--link-bind", if (':' in bind) "[$bind]:$port" else "$bind:$port",
         ).start()
     }
 }

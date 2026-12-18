@@ -30,6 +30,10 @@ internal class PairReview(
     val host: Boolean, val until: Long, val guest: Long, internal val decision: String,
 )
 internal class PeerPin(val id: String, val alias: String, val state: String, val guest: Long)
+internal class LinkListener(val address: String, val fallback: Boolean)
+internal class PeerConnection(
+    val peer: String, val generation: String, val transport: String, val resumed: Boolean, val until: Long,
+)
 internal enum class PeerEdit { RENAME, PAUSE, RESUME, REVOKE, FORGET }
 
 /** A short-lived display value. Never put into saved state, logs, URLs or the clipboard automatically. */
@@ -63,6 +67,7 @@ internal class Pairing(
     private val serial = Mutex()
     private var local = ""
     private var closed = false
+    private var listening = false
     private var previous = ""
 
     private suspend fun call(action: String, fields: JsonObjectBuilder.() -> Unit = {}): JsonObject {
@@ -76,7 +81,8 @@ internal class Pairing(
             throw PairFailure("invalid_enrollment")
         } finally { reply.fill(0) }
         if ("Error" in json) throw PairFailure(when (val code = json.text("Error")) {
-            "expired", "trust_unavailable", "identity_changed", "already_known" -> code
+            "expired", "trust_unavailable", "identity_changed", "already_known",
+            "unsupported_version", "unsupported_capability", "session_busy", "transport_unavailable" -> code
             else -> "invalid_enrollment"
         })
         if (json.text("Local") != local) throw PairFailure("identity_changed")
@@ -93,6 +99,7 @@ internal class Pairing(
     internal suspend fun close() = withContext(NonCancellable) {
         serial.withLock {
             try {
+                if (listening) call("offline")
                 if (local.isNotEmpty()) call("cancel")
             } catch (_: IOException) {
                 // The owner may have already torn down this generation.
@@ -121,8 +128,14 @@ internal class Pairing(
                 (until == null || until == input.seconds("Until"))
         } catch (_: Exception) { false }
         if (!valid) throw PairFailure("invalid_enrollment")
+        val signature = signature(key, message)
+        val response = call("signed") { put("Signature", signature.hexText()) }
+        return PairCode(response.text("Token"), response.seconds("Until"))
+    }
+
+    private suspend fun signature(key: KeyPair, message: String): ByteArray {
         currentCoroutineContext().ensureActive()
-        val signature = try {
+        return try {
             Signature.getInstance("SHA256withECDSA").run {
                 initSign(key.private)
                 update(message.encodeToByteArray())
@@ -131,8 +144,42 @@ internal class Pairing(
         } catch (_: GeneralSecurityException) {
             throw PairFailure("identity_unavailable")
         }
-        val response = call("signed") { put("Signature", signature.hexText()) }
-        return PairCode(response.text("Token"), response.seconds("Until"))
+    }
+
+    suspend fun listen(allowTcp: Boolean = false): LinkListener = onWorker {
+        val message = call("prepare").text("Sign")
+        val parts = message.split('.')
+        val now = System.currentTimeMillis() / 1000
+        if (parts.size != 3 || parts[0] != "AntiGem-Link-TLS-v1" ||
+            (parts[1].toLongOrNull() ?: 0L) !in (now + 1)..(now + 3600) ||
+            !parts[2].matches(Regex("[0-9a-f]{64}"))
+        ) throw PairFailure("identity_changed")
+        val signed = signature(currentKey(), message)
+        listening = true
+        val result = call("listen") { put("Signature", signed.hexText()); put("Fallback", allowTcp) }
+        LinkListener(result.text("Address"), result["Fallback"]?.jsonPrimitive?.boolean == true)
+    }
+
+    suspend fun offline() = onWorker { call("offline"); listening = false }
+
+    suspend fun connect(peer: PeerPin, address: String): PeerConnection = onWorker {
+        currentKey()
+        connection(call("connect") { put("Peer", peer.id); put("Address", address) }, peer)
+    }
+
+    suspend fun connection(peer: PeerPin): PeerConnection = onWorker {
+        connection(call("connection") { put("Peer", peer.id) }, peer)
+    }
+
+    private fun connection(result: JsonObject, peer: PeerPin): PeerConnection {
+        if (result.text("Remote") != peer.id) throw PairFailure("identity_changed")
+        return PeerConnection(peer.id, result.text("Generation"), result.text("Transport"),
+            result["Resumed"]?.jsonPrimitive?.boolean == true, result.seconds("Until"))
+    }
+
+    suspend fun disconnect(session: PeerConnection) = onWorker {
+        call("disconnect") { put("Peer", session.peer); put("Generation", session.generation) }
+        Unit
     }
 
     suspend fun invite(guestUntil: Long = 0): PairCode = onWorker {

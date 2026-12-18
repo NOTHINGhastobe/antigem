@@ -14,9 +14,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// Bound only means the UDP endpoint is reserved. No peer protocol or operations are
-// accepted until the authenticated transport and grants are implemented.
+// Bound can indicate a reservation alone. PeerReady requires an active TLS identity.
 type Status struct {
+	Address    string `json:"address,omitempty"`
+	Fallback   bool   `json:"fallback,omitempty"`
 	Version    string `json:"version"`
 	Mode       Mode   `json:"mode"`
 	Generation string `json:"generation,omitempty"`
@@ -29,17 +30,19 @@ type Status struct {
 func Report(mode Mode) Status { return Status{Version: buildinfo.Version(), Mode: mode} }
 
 type Runtime struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	lock    *os.File
-	owner   io.ReadWriteCloser
-	opts    Options
-	promote chan struct{}
-	workers sync.WaitGroup
-	once    sync.Once
-	mu      sync.Mutex
-	status  Status
-	udp     net.PacketConn
+	ctx          context.Context
+	cancel       context.CancelFunc
+	lock         *os.File
+	identityLock *os.File
+	owner        io.ReadWriteCloser
+	opts         Options
+	promote      chan struct{}
+	workers      sync.WaitGroup
+	once         sync.Once
+	mu           sync.Mutex
+	status       Status
+	net          *network
+	udp          net.PacketConn
 }
 
 // Start is called only for explicit managed launches. The app supplies one stable,
@@ -64,6 +67,9 @@ func Start(parent context.Context, o Options) (*Runtime, error) {
 	r.status.Ready = o.Mode == LinkOnly
 	if o.Mode == Headless {
 		err = r.enable()
+		if err == nil && o.Identity != "" {
+			err = r.startOperator()
+		}
 	} else if o.IPC {
 		r.owner, err = parentPipes()
 	} else {
@@ -121,6 +127,13 @@ func (r *Runtime) Status() Status {
 	defer r.mu.Unlock()
 	s := r.status
 	s.Bound = r.udp != nil
+	if s.Bound {
+		s.Address = r.udp.LocalAddr().String()
+	}
+	if r.net != nil {
+		s.PeerReady = r.net.ready()
+		s.Fallback = r.net.tcp != nil
+	}
 	if r.ctx.Err() != nil {
 		s.Ready = false
 	}
@@ -148,6 +161,14 @@ func (r *Runtime) enable() error {
 func (r *Runtime) disable() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.stopNetwork()
+}
+
+func (r *Runtime) stopNetwork() {
+	if r.net != nil {
+		r.net.close()
+		r.net = nil
+	}
 	if r.udp != nil {
 		r.udp.Close()
 		r.udp = nil
@@ -192,6 +213,10 @@ func (r *Runtime) Close() {
 	r.once.Do(func() {
 		r.cancel()
 		r.workers.Wait()
+		r.disable()
+		if r.identityLock != nil {
+			r.identityLock.Close()
+		}
 		// Hold the kernel lock through all worker and listener teardown.
 		r.lock.Close()
 	})

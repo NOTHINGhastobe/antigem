@@ -56,6 +56,7 @@ type ipcSession struct {
 	available bool
 	stream    hash.Hash
 	pairing   *enrollment
+	proposal  *proposal
 }
 
 func tag(key []byte, direction byte, body []byte) []byte {
@@ -157,6 +158,10 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 		var err error
 		switch {
 		case q.Action == "open":
+			if r.currentNetwork() != nil {
+				r.disable()
+			}
+			s.proposal = nil
 			s.pairing, err = openEnrollment(r.opts, q.Key, q.Name)
 			if err == nil {
 				result.Local = s.pairing.id
@@ -164,7 +169,7 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 		case s.pairing == nil:
 			return denied, nil
 		default:
-			result, err = s.pairing.step(q)
+			result, err = s.link(q)
 		}
 		if err != nil {
 			result = pairResult{Error: err.Error()}
@@ -187,6 +192,7 @@ func (s *ipcSession) apply(capability, command byte, data []byte) (byte, []byte)
 		case disableLink:
 			r.disable()
 			s.pairing = nil
+			s.proposal = nil
 			s.stream = nil
 		case promoteLink:
 			r.promoteFull()

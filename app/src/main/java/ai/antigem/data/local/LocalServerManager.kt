@@ -134,7 +134,7 @@ object LocalServerManager {
 
     // Explicit UI lease only. Never run the Termux installer, shell, Downloads copy or chroot here.
     internal suspend fun <T> withDeviceLink(
-        context: Context, binding: LinkBinding, port: Int, current: () -> Boolean, use: suspend LinkSession.() -> T,
+        context: Context, binding: LinkBinding, port: Int, bind: String, current: () -> Boolean, use: suspend LinkSession.() -> T,
     ): T {
         val app = context.applicationContext
         val window = currentCoroutineContext().job
@@ -150,7 +150,7 @@ object LocalServerManager {
                 val binary = cachedLinkBridge?.takeIf { it.isFile && it.canExecute() }
                     ?: extractLinkBridge(app, window).also { cachedLinkBridge = it }
                 window.ensureActive()
-                LinkLaunch(binary, state, port).start(binding)
+                LinkLaunch(binary, state, port, bind).start(binding)
             }, use)
         } finally {
             if (linkWindow === window) linkWindow = null

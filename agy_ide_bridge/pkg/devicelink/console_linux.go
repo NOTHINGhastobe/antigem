@@ -5,8 +5,6 @@ package devicelink
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/google/uuid"
 )
@@ -21,15 +19,7 @@ func Console(args []string) int {
 	if err != nil || id == uuid.Nil || id.String() != args[2] {
 		return 2
 	}
-	for _, dir := range args[:2] {
-		info, err := os.Lstat(dir)
-		canonical, e := filepath.EvalSymlinks(dir)
-		if err != nil || e != nil || canonical != dir || !filepath.IsAbs(dir) || !info.IsDir() ||
-			!owned(info) || info.Mode().Perm() != 0700 {
-			return 2
-		}
-	}
-	if strings.HasPrefix(args[0]+"/", args[1]+"/") || strings.HasPrefix(args[1]+"/", args[0]+"/") {
+	if !privateRoots(args[:2]) {
 		return 2
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
@@ -54,4 +44,11 @@ func Console(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func (r *Runtime) startOperator() error {
+	if os.Geteuid() == 0 {
+		return errStorage
+	}
+	return r.serveOperator()
 }

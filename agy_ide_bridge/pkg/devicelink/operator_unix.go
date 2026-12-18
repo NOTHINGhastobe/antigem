@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func operatorKey(dir, action string) (*ecdsa.PrivateKey, error) {
@@ -147,4 +148,86 @@ func runConsole(o Options, dir string, input io.Reader, out io.Writer) error {
 		}
 	}
 	return in.Err()
+}
+
+func privateRoots(args []string) bool {
+	for _, dir := range args[:2] {
+		info, err := os.Lstat(dir)
+		canonical, e := filepath.EvalSymlinks(dir)
+		if err != nil || e != nil || canonical != dir || !filepath.IsAbs(dir) || !info.IsDir() ||
+			!owned(info) || info.Mode().Perm() != 0700 {
+			return false
+		}
+	}
+	if strings.HasPrefix(args[0]+"/", args[1]+"/") || strings.HasPrefix(args[1]+"/", args[0]+"/") {
+		return false
+	}
+
+	return true
+}
+func (r *Runtime) serveOperator() error {
+	dir := r.opts.Identity
+	if !privateRoots([]string{r.opts.State, dir}) {
+		return errStorage
+	}
+	lease, err := acquire(Options{State: dir, Profile: "identity"})
+	if err != nil {
+		return errStorage
+	}
+	r.identityLock = lease
+	n, err := r.operatorListener("")
+	if err != nil {
+		return err
+	}
+	// Re-read the same protected identity at expiry. A changed or inaccessible
+	// credential stops this owner instead of silently changing installations.
+	r.workers.Go(func() {
+		for {
+			timer := time.NewTimer(time.Until(n.cert.Leaf.NotAfter))
+			select {
+			case <-r.ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+				r.disable()
+				next, err := r.operatorListener(n.pins.local)
+				if err != nil {
+					r.cancel()
+					return
+				}
+				n = next
+			}
+		}
+	})
+	return nil
+}
+
+func (r *Runtime) operatorListener(expected string) (*network, error) {
+	dir := r.opts.Identity
+	key, err := operatorKey(dir, "load")
+	if err != nil {
+		return nil, err
+	}
+	public, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	pins := newPinStore(r.opts, fingerprint(public))
+	if expected != "" && pins.local != expected {
+		return nil, errChanged
+	}
+	if _, err = pins.read(); err != nil {
+		return nil, err
+	}
+	p, err := propose()
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(p.message()))
+	sig, err := ecdsa.SignASN1(rand.Reader, key, sum[:])
+	if err != nil {
+		return nil, errStorage
+	}
+	cert, err := p.certificate(pins, public, sig)
+	if err != nil {
+		return nil, err
+	}
+	return r.activate(cert, pins, r.opts.Fallback)
 }

@@ -197,7 +197,7 @@ func TestIPCNoFallback(t *testing.T) {
 // Exercise the OS descriptors and the real lifecycle without running main or launching an app.
 func TestIPCInheritedPipes(t *testing.T) {
 	if state := os.Getenv("DL02_TEST_STATE"); state != "" {
-		opts, _, err := Parse([]string{"--link-only", "--link-ipc", "--link-profile", "02020202-0202-0202-0202-020202020202", "--link-state", state, "--link-bind", "127.0.0.1:45678"}, "", "")
+		opts, _, err := Parse([]string{"--link-only", "--link-ipc", "--link-profile", "02020202-0202-0202-0202-020202020202", "--link-state", state, "--link-bind", endpoint(t).String()}, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

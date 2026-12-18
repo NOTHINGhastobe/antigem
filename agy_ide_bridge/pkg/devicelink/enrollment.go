@@ -133,10 +133,14 @@ func (a assertion) signed(der []byte) (string, error) {
 }
 
 type pairRequest struct {
+	Address, Generation                                 string
+	Fallback                                            bool
 	Action, Name, Key, Token, Peer, Signature, Decision string
 	Guest                                               int64
 }
 type pairResult struct {
+	Address, Transport, Generation                               string `json:",omitempty"`
+	Fallback, Resumed                                            bool   `json:",omitempty"`
 	Error, Local, Remote, Name, Direction, Decision, Sign, Token string `json:",omitempty"`
 	Until, Guest                                                 int64  `json:",omitempty"`
 	Peers                                                        []Pin  `json:",omitempty"`

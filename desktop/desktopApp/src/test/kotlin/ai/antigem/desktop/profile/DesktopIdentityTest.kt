@@ -45,7 +45,7 @@ class DesktopIdentityTest {
     }
 
     // Optional go test -exec fixture. Each child runs only the DL02 pipe test,
-    // with disposable keys and state. No bridge main, UI, vault or network.
+    // with disposable keys and state. Loopback only. No bridge main, UI or real vault.
     @Test fun authenticatedGoPairingFixture() = runBlocking {
         val binary = System.getenv("DL03_GO_TEST")
         assumeNotNull(binary)
@@ -87,6 +87,12 @@ class DesktopIdentityTest {
                 assertEquals(verified.local, peers().single().id)
                 assertEquals(verified.remote, host.peers().single().id)
                 val peer = peers().single()
+                val listener = host.listen()
+                assertFalse(listener.fallback)
+                listen()
+                val session = connect(peer, listener.address)
+                assertEquals("quic", session.transport)
+                assertEquals(session.generation, host.connection(host.peers().single()).generation)
                 edit(peer, PeerEdit.RENAME, "Renamed")
                 assertEquals("Renamed", peers().single().alias)
                 edit(peer, PeerEdit.PAUSE)

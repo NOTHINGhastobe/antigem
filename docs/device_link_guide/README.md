@@ -1,6 +1,6 @@
 # AntiGem Device Link
 
-**18 December 2026 • [DL03 enrollment and recovery](DL03.md#source-handoff) • [Evidence pending](../multiplatform_guide/PROGRESS.md)**
+**18 December 2026 • [DL04 authenticated sessions](DL04.md#source-handoff) • [Evidence pending](../multiplatform_guide/PROGRESS.md)**
 
 One installation can share files and control a trusted computer without an agent account. A computer can also work with the phone's projects while the phone follows a desktop agent. A Linux VPS serves authorized workspaces using the same bridge program without a desktop UI.
 

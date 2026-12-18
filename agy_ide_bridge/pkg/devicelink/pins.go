@@ -148,19 +148,24 @@ func (p pinStore) manage(q pairRequest, now int64) (pairResult, error) {
 	return out, nil
 }
 
-// DL04 must supply the authenticated SPKI on both fresh and resumed sessions.
+// The caller supplies the authenticated installation SPKI on fresh and resumed sessions.
 // A successful check establishes identity only, never permission to act.
 func (p pinStore) check(spki []byte, revision string, now int64) (string, error) {
+	peer, err := p.activeAt(fingerprint(spki), revision, now)
+	return peer.Revision, err
+}
+
+func (p pinStore) activeAt(id, revision string, now int64) (Pin, error) {
 	r, err := p.read()
 	if err != nil {
-		return "", err
+		return Pin{}, err
 	}
-	peer, ok := r.Peers[fingerprint(spki)]
+	peer, ok := r.Peers[id]
 	if !ok || peer.State != "active" || (revision != "" && revision != peer.Revision) {
-		return "", errChanged
+		return Pin{}, errChanged
 	}
 	if peer.Guest != 0 && now >= peer.Guest {
-		return "", errExpired
+		return Pin{}, errExpired
 	}
-	return peer.Revision, nil
+	return peer, nil
 }

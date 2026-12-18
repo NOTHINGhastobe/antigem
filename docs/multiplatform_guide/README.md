@@ -1,6 +1,6 @@
 # AntiGem on Android, macOS, Windows and Linux
 
-**18 December 2026 • [DL03 enrollment and recovery](../device_link_guide/DL03.md#source-handoff) added • [Evidence pending](PROGRESS.md)**
+**18 December 2026 • [DL04 authenticated sessions](../device_link_guide/DL04.md#source-handoff) added • [Evidence pending](PROGRESS.md)**
 
 Keep one implementation of portable features and preserve native Android performance. The plan now covers **75 phases** across two guides. The existing 00–43 identifiers stay stable. DL00–DL30 insert Device Link work where it is needed. Follow the index in order.
 

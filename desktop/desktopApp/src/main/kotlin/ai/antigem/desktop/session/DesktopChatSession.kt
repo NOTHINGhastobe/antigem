@@ -85,7 +85,7 @@ internal class DesktopChatSession(
 ) {
     private val owner = service.owner
     /** Explicit window action only. The writer and transport generation must both still be live. */
-    suspend fun <T> withDeviceLink(bridge: java.nio.file.Path, port: Int, use: suspend LinkSession.() -> T): T =
+    suspend fun <T> withDeviceLink(bridge: java.nio.file.Path, port: Int, bind: String = "127.0.0.1", use: suspend LinkSession.() -> T): T =
         coroutineScope {
             val window = coroutineContext.job
             val watcher = scope.coroutineContext.job.invokeOnCompletion { window.cancel() }
@@ -98,7 +98,7 @@ internal class DesktopChatSession(
                 LinkOwner.bind(binding, ::live, {
                     val state = roots.data.resolve("device-link")
                     privateDirectory(state)
-                    LinkLaunch(bridge.toFile(), state.toFile(), port).start(binding)
+                    LinkLaunch(bridge.toFile(), state.toFile(), port, bind).start(binding)
                 }, use)
             } finally {
                 watcher.dispose()

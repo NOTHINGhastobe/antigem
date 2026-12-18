@@ -86,6 +86,8 @@ Flags:
   --headless-agents <list>  Required with --headless: none or comma-separated agy,claude,codex,opencode,dsh
   --link-state <directory>  Absolute private installation directory (required for managed roles)
   --link-profile <uuid>     Stable profile UUID (required for managed roles)
+  --link-identity <dir>     Activate paired headless QUIC with private Linux operator identity
+  --link-tcp                Permit authenticated TCP fallback with --link-identity
   --link-bind <ip:port>     Separate explicit UDP endpoint (required for managed roles)
   --mode-json               Report validated mode and version without starting services
   -h, --help                Show help documentation`)
