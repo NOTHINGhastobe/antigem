@@ -1027,31 +1027,10 @@ fun ChatScreen(
     }
     // The `/` and `@` popups depend only on the command / mention being typed, so ordinary typing doesn't redraw this screen
     val slashTrigger by remember {
-        derivedStateOf {
-            val text = inputState.text
-            val index = text.lastIndexOf('/')
-            val isCommand = index == 0 || (index > 0 && text[index - 1].isWhitespace())
-            if (isCommand && inputState.selection.collapsed && inputState.selection.end == text.length &&
-                text.subSequence(index, text.length).none { it.isWhitespace() }
-            ) {
-                SlashTrigger(index, text.subSequence(index + 1, text.length).toString(), text.subSequence(0, index).isBlank())
-            } else null
-        }
+        derivedStateOf { slashTrigger(inputState.text, inputState.selection) }
     }
     val mentionTrigger by remember {
-        derivedStateOf {
-            val text = inputState.text
-            // The word being typed at the cursor (not just the end of the text), with nothing selected. Its @ must start
-            // the text or follow a space, so an email address (user@example.com) is no mention.
-            val selection = inputState.selection
-            val cursor = selection.end
-            val index = if (selection.collapsed) text.subSequence(0, cursor).lastIndexOf('@') else -1
-            if (index >= 0 && (index == 0 || text[index - 1].isWhitespace()) &&
-                text.subSequence(index + 1, cursor).none { it.isWhitespace() }
-            ) {
-                MentionTrigger(index, cursor, text.subSequence(index + 1, cursor).toString())
-            } else null
-        }
+        derivedStateOf { mentionTrigger(inputState.text, inputState.selection) }
     }
     var pendingMessageAction by remember { mutableStateOf<PendingMessageAction?>(null) }
     // Project checkpoints: the open chat's restore points, the "go back" sheet, and the one-time "track this project?"
@@ -2129,9 +2108,7 @@ fun ChatScreen(
                                         // replaces only the "@query" at the cursor: text after it stays. The path
                                         // is relative to the chat's project (the agent runs in it), not the whole
                                         // absolute one; one outside it (shouldn't happen) stays absolute.
-                                        val root = mentionProjectPath?.trimEnd('/').orEmpty()
-                                        val shown = if (root.isNotEmpty() && file.path.startsWith("$root/")) file.path.removePrefix("$root/") else file.path
-                                        val inserted = "@$shown "
+                                        val inserted = mentionText(file.path, mentionProjectPath)
                                         inputState.edit {
                                             if (atIndex in 0..atEnd && atEnd <= length) {
                                                 replace(atIndex, atEnd, inserted)
@@ -4375,13 +4352,6 @@ fun ChatToastBanner(
 
 enum class MessageActionType { EDIT, RETRY }
 data class PendingMessageAction(val type: MessageActionType, val message: ChatMessage)
-
-/** A `/command` being typed (no space after it yet): where its `/` is, the text after it, and whether only blanks precede it. */
-private data class SlashTrigger(val index: Int, val query: String, val nothingBefore: Boolean)
-
-/** An `@file` mention being typed at the cursor (no space in it yet): where its `@` is, where it ends (the cursor) and
- * the text between. */
-private data class MentionTrigger(val index: Int, val end: Int, val query: String)
 
 /**
  * A file link from a chat as a full path: a relative one ([Foo.kt](src/Foo.kt), as VS Code chats write them) is a file

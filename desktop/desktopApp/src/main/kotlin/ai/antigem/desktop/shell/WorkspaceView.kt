@@ -226,7 +226,7 @@ internal fun WorkspaceView(
         Modifier.fillMaxSize().background(surface).onPreviewKeyEvent { event ->
             when {
                 event.type != KeyEventType.KeyDown -> false
-                event.key == Key.Tab -> focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                event.key == Key.Tab && !controller.codex.state.value.open -> focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                 event.key == Key.Escape && busy -> { cancel(); true }
                 else -> false
             }
@@ -396,7 +396,7 @@ internal fun WorkspaceView(
                         }
                         if (state.attached) {
                             Status(state, controller::check, if (state.peer == null && DesktopCodexRegistration.enabled) controller::openCodex else null)
-                            CodexWorkspacePanel(controller.codex)
+                            CodexWorkspacePanel(controller.codex, parent)
                         }
                     }
                 }

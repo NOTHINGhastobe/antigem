@@ -102,6 +102,8 @@ data class CodexPending(
 
 /** Platform-owned callbacks so [CodexChatBackend] stays free of Android singletons and Context. */
 interface CodexBackendHost : CodexTranscriptHost {
+    /** A journal-backed host must retain the entire delivery if any file cannot be sent. */
+    val durableComposer: Boolean get() = false
     fun logWarn(tag: String, message: String) {}
     fun isBridgeStartingUp(): Boolean = false
     fun markBridgeReached() {}
@@ -154,6 +156,9 @@ class CodexChatBackend(
     override val conversationError: StateFlow<String?> = _conversationError.asStateFlow()
     private val _isStreaming = MutableStateFlow(false)
     override val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
+    // Queue interrupts are unavailable during approvals. Stop still targets the exact active turn.
+    internal val activeTurn = MutableStateFlow<QueueTurn?>(null)
+    internal val pendingQuestion = MutableStateFlow<CodexPending?>(null)
     private val _queueTurn = MutableStateFlow<QueueTurn?>(null)
     override val queueTurn: StateFlow<QueueTurn?> = _queueTurn.asStateFlow()
     private val _isLoadingConversation = MutableStateFlow(false)
@@ -429,6 +434,8 @@ class CodexChatBackend(
         wantedId = null
         _isStreaming.value = false
         _isLoadingConversation.value = false
+        activeTurn.value = null
+        pendingQuestion.value = null
         _pendingApprovals.value = emptyList()
         _queuedMessages.value = emptyList()
         _notice.value = null
@@ -868,6 +875,8 @@ class CodexChatBackend(
         _conversationError.value = null
         _isLoadingConversation.value = false
         _isStreaming.value = false
+        activeTurn.value = null
+        pendingQuestion.value = null
         _pendingApprovals.value = emptyList()
         _queuedMessages.value = emptyList()
         _notice.value = null
@@ -898,6 +907,8 @@ class CodexChatBackend(
         _conversationError.value = null
         _isLoadingConversation.value = true
         _isStreaming.value = conv.isRunning
+        activeTurn.value = null
+        pendingQuestion.value = null
         _pendingApprovals.value = emptyList()
         _queuedMessages.value = emptyList()
         _notice.value = null
@@ -1032,7 +1043,16 @@ class CodexChatBackend(
             return
         }
         // commands are read without the app's hidden notes (its global context goes in front of messages)
-        if (atts.isEmpty() && runCommand(conv, PromptText.collapse(content).trim())) {
+        val command = if (atts.isEmpty()) PromptText.collapse(content).trim() else ""
+        val planTask = host.durableComposer && command.startsWith("/plan ", ignoreCase = true)
+        // Session operations cannot be replayed by a queued message.
+        if (host.durableComposer && command.substringBefore(' ').lowercase() in SESSION_COMMANDS) {
+            delivery?.rejected()
+            _toasts.tryEmit(L.desktopCodex.commandUnavailable)
+            return
+        }
+        if (planTask) setPlanMode(true)
+        if (!planTask && atts.isEmpty() && runCommand(conv, command)) {
             delivery?.accepted()
             return
         }
@@ -1043,7 +1063,7 @@ class CodexChatBackend(
             return
         }
         if (delivery == null) store.attachments.value = emptyList()
-        val text = content.trim()
+        val text = if (planTask) command.substringAfter(' ').trim() else content.trim()
         val title = if (conv.title == "New Chat" || conv.title.isBlank()) {
             val first = PromptText.collapse(text.ifBlank { L.agent.codexChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.codexChatBackend.chat
             first.take(40) + if (first.length > 40) "..." else ""
@@ -1054,6 +1074,10 @@ class CodexChatBackend(
         val clientId = delivery?.message?.id?.let { "agm_$it" } ?: ("agm_" + UUID.randomUUID())
         _isStreaming.value = true
         backendScope.launch(worker) {
+            if (host.durableComposer && (wantedId != conv.id || delivery?.result?.isCompleted == true)) {
+                delivery?.rejected()
+                return@launch
+            }
             if (delivery?.immediate == true && (attachedId != conv.id ||
                     store.currentConversation.value?.id != conv.id || delivery.result.isCompleted)) {
                 if (attachedId == conv.id) _isStreaming.value = transcript.isTurnActive
@@ -1069,7 +1093,18 @@ class CodexChatBackend(
             }
             val notes = mutableListOf<String>()
             val inputs = mutableListOf<JsonObject>()
-            for (a in atts) attachmentInput(a, workspacePath(updated).orEmpty(), inputs, notes)
+            for (a in atts) {
+                val ok = attachmentInput(a, workspacePath(updated).orEmpty(), inputs, notes)
+                if (host.durableComposer && (!ok || attachedId != conv.id || wantedId != conv.id ||
+                        delivery?.result?.isCompleted == true)) {
+                    delivery?.rejected()
+                    if (attachedId == conv.id) {
+                        _isStreaming.value = transcript.isTurnActive
+                        if (!ok) _toasts.tryEmit(L.desktopCodex.uploadError)
+                    }
+                    return@launch
+                }
+            }
             val promptText = (listOf(text) + notes).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { "See the attached file." }
             // "/skill-name …": the skill goes along as Codex's own skill input
             val skill = Regex("^/([A-Za-z0-9_.:-]+)(\\s|$)").find(PromptText.collapse(text).trim())?.groupValues?.get(1)?.let { n -> skillPaths[n]?.let { n to it } }
@@ -1152,6 +1187,13 @@ class CodexChatBackend(
             if (!isNew) (teamSetup ?: host.teamThreadSetup(threadId))?.let { ts ->
                 client.rpc("thread/resume", buildJsonObject { put("threadId", threadId); put("config", ts.config) })
                     .onFailure { host.logWarn(TAG, "team thread/resume: ${it.message}") }
+            }
+            if (host.durableComposer && delivery?.result?.isCompleted == true) {
+                if (attachedId == threadId) {
+                    transcript.removeLocalPrompt(clientId)
+                    emitNow()
+                }
+                return@launch
             }
             if (delivery?.immediate == true && (delivery.result.isCompleted || attachedId != threadId ||
                     store.currentConversation.value?.id != threadId || transcript.activeTurnId != null)) {
@@ -1237,26 +1279,26 @@ class CodexChatBackend(
         publishConversations()
     }
 
-    private suspend fun attachmentInput(a: ChatAttachment, project: String, inputs: MutableList<JsonObject>, notes: MutableList<String>) {
+    private suspend fun attachmentInput(a: ChatAttachment, project: String, inputs: MutableList<JsonObject>, notes: MutableList<String>): Boolean {
         // its own data, or (a picture shown from a saved file) the file's
         val b64 = host.base64Of(a)
         // a file by path is already listed in the message's text; only an image's shrunk copy is sent itself
-        if (a.reference && b64.isNullOrBlank()) return
+        if (a.reference && b64.isNullOrBlank() && !host.durableComposer) return true
         if (b64.isNullOrBlank()) {
             if (a.path.startsWith("/")) {
                 if (a.isImage) inputs.add(buildJsonObject { put("type", "localImage"); put("path", a.path) })
                 else notes.add("Attached file: ${a.path}")
             }
-            return
+            return a.path.startsWith("/")
         }
         // the file is saved on the server, where Codex can open it
-        client.upload(a.name, b64, project)
+        return client.upload(a.name, b64, project)
             .onSuccess { path ->
                 val mime = a.mimeType.orEmpty()
                 if (a.isImage || mime.startsWith("image/")) inputs.add(buildJsonObject { put("type", "localImage"); put("path", path) })
                 else notes.add("Attached file `${a.name}` (saved at $path)")
             }
-            .onFailure { notes.add("(The attachment ${a.name} could not be saved on the server: ${it.message})") }
+            .onFailure { notes.add("(The attachment ${a.name} could not be saved on the server: ${it.message})") }.isSuccess
     }
 
     private fun fail(targetId: String, clientId: String, title: String, e: Throwable?) {
@@ -1329,6 +1371,50 @@ class CodexChatBackend(
                 publishConversations()
             }
             if (store.currentConversation.value?.id == id) startNewChat()
+        }
+    }
+
+    /** The editor retains these commands until the bridge accepts them. */
+    internal suspend fun runSessionCommand(id: String, text: String): Boolean = withContext(worker) {
+        if (id != wantedId || id != attachedId || id !in createdSnapshot() || transcript.isTurnActive) {
+            return@withContext false
+        }
+        val command = text.substringBefore(' ').lowercase()
+        val instructions = text.substringAfter(' ', "").trim()
+        val method = when (command) {
+            "/compact" -> "thread/compact/start"
+            "/review" -> "review/start"
+            else -> return@withContext false
+        }
+        _isStreaming.value = true
+        val result = client.rpc(method, buildJsonObject {
+            put("threadId", id)
+            if (command == "/review") put("target", buildJsonObject {
+                if (instructions.isEmpty()) put("type", "uncommittedChanges")
+                else { put("type", "custom"); put("instructions", instructions) }
+            })
+        })
+        if (result.isFailure && id == attachedId) _isStreaming.value = transcript.isTurnActive
+        result.isSuccess
+    }
+
+    /** The session must select the fork through its journal, keeping the source draft intact. */
+    internal suspend fun forkForComposer(id: String): String? {
+        if (id != wantedId || id !in createdSnapshot()) return null
+        val result = client.rpc("thread/fork", buildJsonObject { put("threadId", id); put("excludeTurns", true) })
+        result.onFailure { _toasts.tryEmit("Could not copy the chat: ${it.message}") }
+        val fork = result.getOrNull().obj().o("thread").str("id") ?: return null
+        refreshThreads()
+        return fork
+    }
+
+    internal fun stopTurn(turn: QueueTurn) {
+        backendScope.launch(worker) {
+            if (wantedId != turn.chat || attachedId != turn.chat || transcript.activeTurnId != turn.id) return@launch
+            client.rpc("turn/interrupt", buildJsonObject {
+                put("threadId", turn.chat)
+                put("turnId", turn.id)
+            }).onFailure { _toasts.tryEmit("Could not stop: ${it.message}") }
         }
     }
 
@@ -1638,6 +1724,25 @@ class CodexChatBackend(
 
     // ------------------------------------------------------------------ retry & edit (Codex's thread/revert)
 
+    /** Persist the prompt before replacing history. Never send it to a later selection. */
+    internal suspend fun prepareRetry(
+        chat: String, assistant: ChatMessage, reserve: suspend (PendingMessage) -> Boolean,
+    ): String? = withContext(worker) {
+        fun current() = wantedId == chat && attachedId == chat && !transcript.isTurnActive &&
+            currentConversation.value?.id == chat && assistant in _messages.value
+        if (!current()) return@withContext null
+        val turn = transcript.turnOfItem(assistant.id) ?: return@withContext null
+        val prompt = transcript.promptOf(turn).orEmpty()
+        // File references already live in the raw prompt. Images are separate Codex input parts.
+        val images = _messages.value.firstOrNull { it.checkpointKey == turn.id }?.attachments.orEmpty()
+            .filter { it.isImage && !it.reference }
+        if (prompt.isBlank() && images.isEmpty()) return@withContext null
+        val item = PendingMessage(prompt, images)
+        if (!withContext(mainDispatcher) { reserve(item) } || !current()) return@withContext null
+        if (!revertTo(chat, turn.id) || wantedId != chat || attachedId != chat || !reload(chat)) return@withContext null
+        item.id
+    }
+
     /** Asks again: the chat goes back to right before the turn of reply [assistantMessageId] and its prompt is sent again. */
     fun regenerate(assistantMessageId: String) {
         backendScope.launch(worker) {
@@ -1765,10 +1870,15 @@ class CodexChatBackend(
 
     // ------------------------------------------------------------------ approvals & questions
 
-    /** Allows a request: once, or for the rest of the session ([always]). */
-    fun approve(key: String, always: Boolean = false) {
+    private fun matchesRequest(p: CodexPending, expected: CodexPending?) =
+        expected == null || (p == expected && p.threadId == wantedId && p.threadId == attachedId &&
+            (p.turnId == null || p.turnId == transcript.activeTurnId))
+
+    /** Allows a request once or for the rest of the session. */
+    fun approve(key: String, always: Boolean = false, expected: CodexPending? = null) {
         backendScope.launch(worker) {
             val p = pendingAll[key] ?: return@launch
+            if (!matchesRequest(p, expected)) return@launch
             val result: JsonElement = when (p.method) {
                 "item/permissions/requestApproval" -> buildJsonObject {
                     put("permissions", p.params.o("permissions") ?: JsonObject(emptyMap()))
@@ -1783,9 +1893,10 @@ class CodexChatBackend(
     }
 
     /** Allows a command and saves the rule Codex suggested (its command prefix), so it is never asked again. */
-    fun approveRule(key: String) {
+    fun approveRule(key: String, expected: CodexPending? = null) {
         backendScope.launch(worker) {
             val p = pendingAll[key] ?: return@launch
+            if (!matchesRequest(p, expected)) return@launch
             val rule = p.params.a("proposedExecpolicyAmendment") ?: return@launch
             answer(p, buildJsonObject {
                 put("decision", buildJsonObject { put("acceptWithExecpolicyAmendment", buildJsonObject { put("execpolicy_amendment", rule) }) })
@@ -1794,9 +1905,10 @@ class CodexChatBackend(
     }
 
     /** Declines a request; [feedback] (optional) is sent to Codex right after, in the same turn. */
-    fun deny(key: String, feedback: String? = null) {
+    fun deny(key: String, feedback: String? = null, expected: CodexPending? = null) {
         backendScope.launch(worker) {
             val p = pendingAll[key] ?: return@launch
+            if (!matchesRequest(p, expected)) return@launch
             val result: JsonElement = when (p.method) {
                 "item/permissions/requestApproval" -> buildJsonObject { put("permissions", JsonObject(emptyMap())); put("scope", "turn") }
                 "mcpServer/elicitation/request" -> buildJsonObject { put("action", "decline"); put("content", JsonNull); put("_meta", JsonNull) }
@@ -1831,14 +1943,18 @@ class CodexChatBackend(
         }
     }
 
-    fun submitChoices(toolCall: ToolCall, responses: List<AskQuestionResponseItemDto>) {
+    fun submitChoices(toolCall: ToolCall, responses: List<AskQuestionResponseItemDto>, expected: CodexPending? = null) {
         backendScope.launch(worker) {
             val p = pendingAll.values.firstOrNull { it.isQuestion && CodexTranscript.questionToolId(it.key) == toolCall.id } ?: return@launch
+            if (!matchesRequest(p, expected)) return@launch
             val questions = p.params.a("questions").orEmpty().mapNotNull { it.obj() }
             val answers = buildJsonObject {
-                for (r in responses) {
+                for ((index, r) in responses.withIndex()) {
                     if (r.skipped == true) continue
-                    val q = questions.firstOrNull { (it.str("question") ?: it.str("header")) == r.question } ?: continue
+                    val q = if (expected != null) {
+                        val id = toolCall.questionnaire?.questions?.getOrNull(index)?.id ?: return@launch
+                        questions.singleOrNull { it.str("id") == id } ?: return@launch
+                    } else questions.firstOrNull { (it.str("question") ?: it.str("header")) == r.question } ?: continue
                     val qid = q.str("id") ?: continue
                     val list = r.selectedOptionIds.orEmpty() + listOfNotNull(r.writeInResponse?.trim()?.takeIf { it.isNotBlank() })
                     put(qid, buildJsonObject { put("answers", JsonArray(list.map { JsonPrimitive(it) })) })
@@ -1848,9 +1964,10 @@ class CodexChatBackend(
         }
     }
 
-    fun cancelChoices(toolCall: ToolCall) {
+    fun cancelChoices(toolCall: ToolCall, expected: CodexPending? = null) {
         backendScope.launch(worker) {
             val p = pendingAll.values.firstOrNull { it.isQuestion && CodexTranscript.questionToolId(it.key) == toolCall.id } ?: return@launch
+            if (!matchesRequest(p, expected)) return@launch
             answer(p, buildJsonObject { put("answers", JsonObject(emptyMap())) })
         }
     }
@@ -1974,7 +2091,13 @@ class CodexChatBackend(
             return
         }
         when (method) {
-            "serverRequest/resolved" -> if (key != null && pendingAll.remove(key) != null && tid == attachedId) emitNow()
+            "serverRequest/resolved" -> if (key != null) {
+                val expired = pendingAll.remove(key)
+                if (expired != null && expired.threadId == attachedId) {
+                    if (host.durableComposer) _toasts.tryEmit(L.desktopCodex.expired)
+                    emitNow()
+                }
+            }
             "thread/status/changed" -> if (tid != null) {
                 val active = p.o("status").str("type") == "active"
                 if (if (active) running.add(tid) else running.remove(tid)) publishConversations()
@@ -2172,6 +2295,10 @@ class CodexChatBackend(
             val t = System.nanoTime()
             transcript.toChatMessages(id, awaiting, question).also { host.perfEmitted(System.nanoTime() - t, it.size) }
         }
+        if (host.durableComposer) {
+            pendingQuestion.value = mine.firstOrNull { it.isQuestion }
+            activeTurn.value = transcript.activeTurnId?.let { QueueTurn(id, it) }
+        }
         _pendingApprovals.value = mine.filter { !it.isQuestion }
         _isStreaming.value = transcript.isTurnActive
         publishQueueTurn(id)
@@ -2238,6 +2365,7 @@ class CodexChatBackend(
         }
 
         /** Codex's own commands in the "/" menu of a Codex chat. */
+        internal val SESSION_COMMANDS = setOf("/fork", "/stop", "/compact", "/review")
         val BUILTIN_COMMANDS get() = listOf(
             ai.antigem.data.remote.SlashCommandItem("compact", "/compact", L.agent.codexChatBackend.summarizeTheChatSoFarTo, "command"),
             ai.antigem.data.remote.SlashCommandItem("review", "/review", L.agent.codexChatBackend.reviewTheUncommittedChangesOrReview, "command"),

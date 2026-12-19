@@ -66,7 +66,7 @@ kotlin {
             "CodeHighlight.kt", "DiffHighlight.kt", "ToolCardText.kt", "ToolOutputPreview.kt",
             "ConversationExportCore.kt",
             "AgentStatusDot.kt",
-            "ChatFrameMetrics.kt", "ChatHeaderFrame.kt", "FeedWindow.kt", "WindowedChatFeed.kt",
+            "ComposerCommands.kt", "StopGenerationDialog.kt", "ChatFrameMetrics.kt", "ChatHeaderFrame.kt", "FeedWindow.kt", "WindowedChatFeed.kt",
         )
     }
     sourceSets.named("test") {
@@ -86,7 +86,7 @@ kotlin {
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
             "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt",
-            "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt", "FeedWindowTest.kt",
+            "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt", "FeedWindowTest.kt", "ComposerCommandsTest.kt",
             "MarkdownGapTest.kt", "FootnoteTest.kt", "CodeBlockPreviewTest.kt", "DiffAndDetailsTest.kt", "ToolCardTextTest.kt",
             "MarkdownParserAndSafetyTest.kt",
         )

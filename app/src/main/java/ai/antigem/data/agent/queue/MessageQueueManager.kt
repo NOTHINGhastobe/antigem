@@ -229,6 +229,15 @@ class MessageQueueManager(
         return true
     }
 
+    /** Keep a recoverable copy before a destructive thread revert. Only the caller can resume it. */
+    internal suspend fun stageRetry(item: PendingMessage): Boolean {
+        val t = target() ?: return false
+        if (restoredSignal == null || !loaded || !t.available || t.busy || queues[t.key] != null ||
+            !prefs.value.persist || !append(t.key, item)) return false
+        pause(t.key, true)
+        return checkpoint().await() && target()?.key == t.key
+    }
+
     internal fun hasQueue(key: QueueKey) = key in queues
 
     private fun fits(q: ChatQueue) = QueueLimits.valid(queues.values.filter { it.key != q.key } + q)

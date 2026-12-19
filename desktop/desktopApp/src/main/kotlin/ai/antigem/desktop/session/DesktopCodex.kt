@@ -1,5 +1,11 @@
 package ai.antigem.desktop.session
 
+import ai.antigem.data.agent.PromptText
+import ai.antigem.data.agent.queue.QueueTurn
+import ai.antigem.data.remote.SlashCommandItem
+import ai.antigem.i18n.L.desktopCodex as C
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import ai.antigem.data.agent.AttachedFileBlocks
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.codex.*
@@ -127,6 +133,7 @@ internal class DesktopCodexBackendHost(
     private val baseBridgeUrl: String,
     private val workspacePath: () -> String?,
 ) : CodexBackendHost {
+    override val durableComposer = true
     override fun storeDataUri(dataUri: String): String = cache.storedDataUri(dataUri)
 
     override fun rawFileUrl(path: String): String =
@@ -217,6 +224,10 @@ internal data class DesktopCodexSnapshot(
     val notice: String? = null,
     val pendingApprovals: List<CodexPending> = emptyList(),
     val editor: Editor? = null,
+    val input: DesktopComposer? = null,
+    val turn: QueueTurn? = null,
+    val question: CodexPending? = null,
+    val suggestions: List<SlashCommandItem> = emptyList(),
     val queueView: QueueView? = null,
     val hasOlderHistory: Boolean = false,
     val reconciling: Boolean = false,
@@ -256,6 +267,7 @@ internal class DesktopCodexController(
 
     fun open(generation: BridgeGeneration, transport: StateFlow<Connection>, workspace: Project? = null) {
         if (closed) return
+        val previous = runJob
         stopCurrent()
         if (!DesktopCodexRegistration.enabled) {
             mutable.value = DesktopCodexSnapshot(open = true, disabled = true)
@@ -271,8 +283,14 @@ internal class DesktopCodexController(
             selectedWorkspace = workspace,
         )
         runJob = scope.launch(uiDispatcher) {
+            previous?.join()
             runSession(generation, transport, workspace)
         }
+    }
+
+    /** A deliberate window action drains pending draft writes before releasing the journal lock. */
+    fun closePanel() {
+        if (commands == null) closeCodex() else enqueue { _, _ -> closeCodex() }
     }
 
     fun closeCodex() {
@@ -464,6 +482,7 @@ internal class DesktopCodexController(
                             effort = codexPrefs.effort.value,
                             savedDrafts = session.savedDrafts(),
                             editor = session.editor.value,
+                            input = session.input,
                             queueView = session.queue.view.value,
                             mediaContext = activeMediaContext,
                         )
@@ -472,6 +491,7 @@ internal class DesktopCodexController(
                             val cur = backend.currentConversation.value
                             val messages = backend.messages.value
                             val loading = backend.isLoadingConversation.value
+                            if (mutable.value.currentConversation?.id != cur?.id) backend.refreshSkills(force = false)
                             val previous = mutable.value.feed
                             val feed = if (previous.chatId == cur?.id && previous.messages === messages && previous.loading == loading)
                                 previous else ScreenFeed(cur?.id, messages, loading)
@@ -505,6 +525,11 @@ internal class DesktopCodexController(
                                 notice = backend.notice.value,
                                 pendingApprovals = backend.pendingApprovals.value.filter { cur != null && it.threadId == cur.id },
                                 editor = session.editor.value,
+                                input = session.input,
+                                turn = backend.activeTurn.value?.takeIf { it.chat == cur?.id },
+                                question = backend.pendingQuestion.value?.takeIf { it.threadId == cur?.id },
+                                suggestions = backend.slashCommands.value,
+                                reconcileMessage = mutable.value.reconcileMessage.takeIf { mutable.value.input === session.input },
                                 queueView = session.queue.view.value,
                                 hasOlderHistory = cur != null && backend.hasOlderHistory(cur.id),
                                 mediaContext = effectiveMedia,
@@ -514,6 +539,7 @@ internal class DesktopCodexController(
                         val commandLoop = launch(uiDispatcher) {
                             for (cmd in cmdChannel) {
                                 cmd()
+                                ensureActive()
                                 publish()
                             }
                         }
@@ -543,6 +569,9 @@ internal class DesktopCodexController(
                                 backend.conversationError,
                                 backend.notice,
                                 backend.pendingApprovals,
+                                backend.pendingQuestion,
+                                backend.activeTurn,
+                                backend.slashCommands,
                                 session.editor,
                                 session.queue.view,
                                 session.storageError,
@@ -647,27 +676,164 @@ internal class DesktopCodexController(
         val gen = activeGeneration ?: return
         val transport = activeTransport ?: return
         if (activeWorkspace?.path == project?.path && mutable.value.sessionReady) return
-        open(gen, transport, project)
+        if (commands == null) open(gen, transport, project) else enqueue { _, _ -> open(gen, transport, project) }
     }
 
-    fun editDraft(text: String, anchor: Int = text.length, cursor: Int = anchor) = enqueue { session, _ ->
-        val entry = session.editor.value ?: return@enqueue
-        val files = entry.message?.attachments.orEmpty()
-        session.edit(entry.id, text, files, anchor.coerceIn(0, text.length), cursor.coerceIn(0, text.length))
+    /** Capture the activation at the event source. A → B → A also retires old callbacks. */
+    private fun selected(
+        shown: DesktopCodexSnapshot,
+        action: suspend (DesktopChatSession, CodexChatBackend) -> Unit,
+    ) = enqueue { session, backend ->
+        if (shown.input == null || session.input !== shown.input || shown.feedOwner !== state.value.feedOwner ||
+            backend.currentConversation.value?.id != shown.currentConversation?.id ||
+            backend.currentConversation.value?.readOnly != false) return@enqueue
+        action(session, backend)
     }
 
-    fun sendDraft() = enqueue { session, _ ->
-        val entry = session.editor.value ?: return@enqueue
-        session.submit(entry)
+    fun changeDraft(input: DesktopComposer, next: TextFieldValue) {
+        if (input !== state.value.input || !input.change(next) || input.saveScheduled) return
+        // Coalesce edits while the last write is on disk. Always enqueue before a send or switch.
+        input.saveScheduled = true
+        enqueue { session, _ ->
+            input.saveScheduled = false
+            if (session.input === input) save(session, input)
+        }
     }
 
-    fun stop() = enqueue { session, _ ->
-        val turn = session.queue.view.value?.turn
-        if (turn != null) session.stop(turn) else session.stopActive()
+    fun editDraft(text: String, anchor: Int = text.length, cursor: Int = anchor) {
+        val input = state.value.input ?: return
+        changeDraft(input, TextFieldValue(text, TextRange(anchor.coerceIn(0, text.length), cursor.coerceIn(0, text.length))))
     }
 
-    fun regenerate(assistantMessageId: String) = enqueue { _, backend ->
-        backend.regenerate(assistantMessageId)
+    private suspend fun save(
+        session: DesktopChatSession,
+        input: DesktopComposer,
+        files: List<ChatAttachment> = session.editor.value?.message?.attachments.orEmpty(),
+    ): Boolean {
+        val editor = session.editor.value ?: return false
+        val value = input.committed
+        return try {
+            session.edit(editor.id, value.text, files, value.selection.start, value.selection.end)
+            true
+        } catch (_: IllegalArgumentException) {
+            input.error = C.draftLimit
+            false
+        } catch (_: IOException) {
+            input.error = C.storageProblem
+            false
+        }
+    }
+
+    fun attach(input: DesktopComposer, batch: AttachmentBatch) {
+        if (state.value.input !== input || input.pending != null || input.sending) return
+        input.pending = batch
+        input.error = null
+        enqueue { session, _ ->
+            try {
+                if (session.input !== input || batch.cancelled) return@enqueue
+                val message = session.editor.value?.message
+                val files = message?.attachments.orEmpty()
+                val encoded = (message?.media?.values?.sum() ?: 0) + files.sumOf { it.base64.orEmpty().length }
+                val added = withContext(ioDispatcher) { batch.read(files.size, encoded) }
+                if (!batch.cancelled && input === session.input) {
+                    batch.committing = true
+                    save(session, input, files + added)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (!batch.cancelled) input.error = C.attachmentError
+            } finally {
+                if (input.pending === batch) input.pending = null
+            }
+        }
+    }
+
+    fun removeFile(input: DesktopComposer, id: String) = enqueue { session, _ ->
+        if (session.input === input) {
+            val files = session.editor.value?.message?.attachments.orEmpty()
+            if (files.any { it.id == id }) save(session, input, files.filterNot { it.id == id })
+        }
+    }
+
+    fun sendDraft(shown: DesktopCodexSnapshot = state.value, confirmed: Boolean = false) {
+        val input = shown.input ?: return
+        if (input !== state.value.input || input.sending || input.pending != null || input.field.composition != null ||
+            shown.codexState.isBlocking || shown.isLoadingConversation || shown.currentConversation?.readOnly != false) return
+        input.sending = true
+        enqueue { session, backend ->
+            try {
+                if (session.input !== input) return@enqueue
+                if (backend.chatState.value.isBlocking || backend.isLoadingConversation.value) {
+                    input.error = C.sendFailed
+                    return@enqueue
+                }
+                val entry = session.editor.value ?: return@enqueue
+                val message = entry.message ?: return@enqueue
+                if (message.text != input.committed.text || backend.currentConversation.value?.id != entry.id) {
+                    input.error = C.sendFailed
+                    return@enqueue
+                }
+                val raw = PromptText.collapse(message.text).trim()
+                val command = raw.substringBefore(' ').lowercase()
+                if (command in CodexChatBackend.SESSION_COMMANDS) {
+                    if (message.attachments.isNotEmpty() || backend.isStreaming.value || session.queue.view.value != null ||
+                        entry.local != null || command == "/stop" || command == "/compact" && !confirmed) {
+                        input.error = C.commandUnavailable
+                        return@enqueue
+                    }
+                    val fork = if (command == "/fork") backend.forkForComposer(entry.id) else null
+                    if (fork == null && !backend.runSessionCommand(entry.id, raw)) {
+                        input.error = C.sendFailed
+                        return@enqueue
+                    }
+                    session.edit(entry.id, "", emptyList())
+                    input.consumed()
+                    if (fork != null) session.select(fork)
+                    return@enqueue
+                }
+                if (session.submit(entry)) input.consumed() else input.error = C.sendFailed
+            } finally {
+                input.sending = false
+            }
+        }
+    }
+
+    fun stop(shown: DesktopCodexSnapshot = state.value) = selected(shown) { session, backend ->
+        val turn = shown.turn ?: return@selected
+        if (backend.activeTurn.value == turn) {
+            session.queue.finished(backend.kind, turn.chat, stopped = true, userStop = true)
+            backend.stopTurn(turn)
+        }
+    }
+
+    fun regenerate(assistantMessageId: String, shown: DesktopCodexSnapshot = state.value) = selected(shown) { session, backend ->
+        val message = shown.messages.firstOrNull { it.id == assistantMessageId && it.role == MessageRole.ASSISTANT }
+            ?: return@selected
+        if (backend.isStreaming.value || backend.isLoadingConversation.value || session.queue.view.value != null) return@selected
+        val id = backend.prepareRetry(message.conversationId, message, session.queue::stageRetry)
+        val view = session.queue.view.value
+        if (id != null && view != null && view.canSend && view.queue.key.chat == message.conversationId) {
+            session.queue.send(view.queue.key, id)
+        } else shown.input?.error = C.sendFailed
+    }
+
+    /** Fork the history, keeping unsent text and files with their original thread. */
+    fun fork(shown: DesktopCodexSnapshot) = selected(shown) { session, backend ->
+        if (backend.isStreaming.value || backend.isLoadingConversation.value || session.queue.view.value != null) return@selected
+        val fork = backend.forkForComposer(shown.currentConversation?.id ?: return@selected)
+        if (fork != null) session.select(fork) else shown.input?.error = C.sendFailed
+    }
+
+    fun reuse(shown: DesktopCodexSnapshot, message: ChatMessage) = selected(shown) { session, backend ->
+        val input = shown.input ?: return@selected
+        if (input.field.text.isNotEmpty() || input.pending != null || session.editor.value?.message != null ||
+            message.role != MessageRole.USER || message !in backend.messages.value) return@selected
+        val text = PromptText.collapse(message.content)
+        if (input.change(TextFieldValue(text, TextRange(text.length))) || text.isEmpty()) {
+            save(session, input, message.attachments)
+            input.focusRequest++
+        }
     }
 
     /** A queued viewport callback must still belong to the same live session and selected thread. */
@@ -720,22 +886,44 @@ internal class DesktopCodexController(
     fun selectEffort(effort: String) = enqueue { _, backend -> backend.selectEffort(effort) }
     fun setPermissionMode(mode: String) = enqueue { _, backend -> backend.setPermissionMode(mode) }
     fun setPlanMode(on: Boolean) = enqueue { _, backend -> backend.setPlanMode(on) }
-    fun implementPlan() = enqueue { _, backend -> backend.implementPlan() }
+    fun implementPlan(shown: DesktopCodexSnapshot) = selected(shown) { session, backend ->
+        if (shown.lastPlan != null && backend.lastPlan.value == shown.lastPlan && !backend.isStreaming.value &&
+            session.queue.view.value == null) backend.implementPlan()
+    }
 
-    fun approve(key: String, always: Boolean = false) = enqueue { _, backend -> backend.approve(key, always) }
-    fun approveRule(key: String) = enqueue { _, backend -> backend.approveRule(key) }
-    fun deny(key: String, feedback: String? = null) = enqueue { _, backend -> backend.deny(key, feedback) }
-    fun submitChoices(toolCall: ToolCall, responses: List<AskQuestionResponseItemDto>) =
-        enqueue { _, backend -> backend.submitChoices(toolCall, responses) }
-    fun cancelChoices(toolCall: ToolCall) = enqueue { _, backend -> backend.cancelChoices(toolCall) }
+    fun approve(key: String, always: Boolean = false, shown: DesktopCodexSnapshot = state.value) =
+        selected(shown) { _, backend ->
+            val request = shown.pendingApprovals.singleOrNull { it.key == key } ?: return@selected
+            backend.approve(key, always, request)
+        }
+
+    fun approveRule(key: String, shown: DesktopCodexSnapshot = state.value) = selected(shown) { _, backend ->
+        val request = shown.pendingApprovals.singleOrNull { it.key == key } ?: return@selected
+        backend.approveRule(key, request)
+    }
+
+    fun deny(key: String, feedback: String? = null, shown: DesktopCodexSnapshot = state.value) =
+        selected(shown) { _, backend ->
+            val request = shown.pendingApprovals.singleOrNull { it.key == key } ?: return@selected
+            backend.deny(key, feedback, request)
+        }
+
+    fun submitChoices(tool: ToolCall, responses: List<AskQuestionResponseItemDto>?, shown: DesktopCodexSnapshot = state.value) =
+        selected(shown) { _, backend ->
+            val request = shown.question ?: return@selected
+            if (tool.id != CodexTranscript.questionToolId(request.key) ||
+                shown.messages.none { tool in it.toolCalls }) return@selected
+            if (responses == null) backend.cancelChoices(tool, request) else backend.submitChoices(tool, responses, request)
+        }
 
     /**
      * Reconciles unconfirmed sends against remote history before allowing any resend.
      * Confirmed items are retired; unconfirmed items remain user-paused for explicit action.
      */
-    fun reconcileUnconfirmed() = enqueue { session, backend ->
-        val view = session.queue.view.value ?: return@enqueue
-        if (view.queue.paused != QueuePause.UNCONFIRMED) return@enqueue
+    fun reconcileUnconfirmed(shown: DesktopCodexSnapshot = state.value) = selected(shown) { session, backend ->
+        if (shown.queueView != session.queue.view.value) return@selected
+        val view = session.queue.view.value ?: return@selected
+        if (view.queue.paused != QueuePause.UNCONFIRMED) return@selected
         val key = view.queue.key
         val reviewed = view.queue.items
         val threadId = key.chat
@@ -749,7 +937,7 @@ internal class DesktopCodexController(
                     reconciling = false,
                     reconcileMessage = "Thread list refreshed. Review threads before resending.",
                 )
-                return@enqueue
+                return@selected
             }
             val candidates = reviewed.associate { "agm_${it.id}" to it.id }
             val result = backend.reconcileHistory(threadId, candidates.keys)
@@ -782,15 +970,32 @@ internal class DesktopCodexController(
         }
     }
 
-    fun sendQueued(itemId: String) = enqueue { session, _ ->
-        val view = session.queue.view.value ?: return@enqueue
-        session.queue.send(view.queue.key, itemId, confirmedTurn = view.turn)
+    private fun queueAction(shown: DesktopCodexSnapshot, action: (DesktopChatSession, QueueView) -> Unit) =
+        selected(shown) { session, _ ->
+            val view = shown.queueView ?: return@selected
+            if (session.queue.view.value != view || view.queue.key.chat != shown.currentConversation?.id) return@selected
+            action(session, view)
+            session.flush()
+        }
+
+    fun sendQueued(itemId: String, shown: DesktopCodexSnapshot = state.value) = queueAction(shown) { session, view ->
+        if (view.canSendNow) session.queue.send(view.queue.key, itemId, confirmedTurn = view.turn)
     }
 
-    fun discardQueued(itemId: String) = enqueue { session, _ ->
-        val view = session.queue.view.value ?: return@enqueue
+    fun discardQueued(itemId: String, shown: DesktopCodexSnapshot = state.value) = queueAction(shown) { session, view ->
         session.queue.remove(view.queue.key, itemId)
-        session.flush()
+    }
+
+    fun editQueued(shown: DesktopCodexSnapshot, id: String, text: String) = queueAction(shown) { session, view ->
+        if (PromptText.collapse(text).trim().substringBefore(' ').lowercase() in CodexChatBackend.SESSION_COMMANDS) {
+            shown.input?.error = C.commandUnavailable
+        } else if (view.queue.paused != QueuePause.UNCONFIRMED && !session.queue.edit(view.queue.key, id, text)) {
+            shown.input?.error = C.draftLimit
+        }
+    }
+
+    fun pauseQueue(shown: DesktopCodexSnapshot, pause: Boolean) = queueAction(shown) { session, view ->
+        if (view.queue.paused != QueuePause.UNCONFIRMED) session.queue.pause(view.queue.key, pause)
     }
 
     internal suspend fun flushPrefs(): Boolean = activePrefs?.flush() ?: true

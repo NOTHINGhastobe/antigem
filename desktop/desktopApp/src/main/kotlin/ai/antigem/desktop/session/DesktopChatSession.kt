@@ -167,7 +167,11 @@ internal class DesktopChatSession(
         checkLive()
     }
 
+    var input: DesktopComposer? = null
+        private set
+
     private fun activate(entry: Editor) {
+        input = DesktopComposer(entry)
         composer.value = entry
         store.newChatDraftId.value = entry.local?.id
         if (entry.local != null) backend.startNewChat(entry.local)
@@ -214,7 +218,12 @@ internal class DesktopChatSession(
                 val needsBytes = chips.any { it.id in retained && it.base64 == null }
                 val originals = if (needsBytes) journal.read(previous).attachments.associateBy { it.id } else emptyMap()
                 checkLive()
-                check(journal.drafts == book) { "Draft changed while restoring media" }
+                if (journal.drafts !== book) {
+                    // Thread adoption or a journal checkpoint can race the sidecar read.
+                    val current = requireNotNull(journal.drafts.current)
+                    require(current.message?.id == previous.id)
+                    return edit(current.id, text, files, anchor, cursor)
+                }
                 PendingMessage(text, chips.map { chip ->
                     if (chip.base64 == null && chip.id in retained) chip.copy(base64 = originals.getValue(chip.id).base64)
                     else chip

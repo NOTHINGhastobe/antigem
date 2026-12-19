@@ -30,8 +30,13 @@ import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalChatScheme
 import ai.antigem.theme.LocalChatType
 import ai.antigem.ui.agents.AgentStatusDot
-import ai.antigem.ui.chat.ComposerCornerRadius
-import ai.antigem.ui.chat.ComposerMinTotalHeight
+import ai.antigem.ui.chat.insertComposerText
+import ai.antigem.ui.chat.replyQuote
+import ai.antigem.ui.components.StopGenerationDialog
+import ai.antigem.ui.components.formatCost
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.flow.distinctUntilChanged
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.ChatActionIcons
 import ai.antigem.ui.components.FileLinkHandler
@@ -50,9 +55,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,8 +63,15 @@ import kotlinx.serialization.json.contentOrNull
 
 /** The feed shares windowing with Android. Thread controls and the editor remain desktop-owned. */
 @Composable
-internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
-    val snapshot by controller.state.collectAsState()
+internal fun CodexWorkspacePanel(controller: DesktopCodexController, parent: java.awt.Component? = null) {
+    // The live editor owns the text and selection. A journal acknowledgement alone must not redraw the feed.
+    val panel = remember(controller) {
+        controller.state.distinctUntilChanged { old, new ->
+            old.editor?.message?.attachments == new.editor?.message?.attachments &&
+                old.copy(editor = new.editor, savedDrafts = new.savedDrafts) == new
+        }
+    }
+    val snapshot by panel.collectAsState(controller.state.value)
     if (!snapshot.open) return
 
     val chatScheme = LocalChatScheme.current
@@ -69,7 +79,7 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
     val selectionHost = LocalUiSelectionHost.current
     var inspectedFileLink by remember { mutableStateOf<String?>(null) }
     var previewMarkdownDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var fullToolOutput by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var fullToolOutput by remember(snapshot.input) { mutableStateOf<Pair<String, String>?>(null) }
     var blockedLinkNotice by remember { mutableStateOf<String?>(null) }
     var exportedCopied by remember(snapshot.currentConversation?.id, snapshot.messages.size) { mutableStateOf(false) }
 
@@ -124,7 +134,7 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                         Text(subtitle, color = colors.onSurfaceVariant, style = ChatType.project)
                     }
                     OutlinedButton(onClick = controller::retryConnections) { Text(C.refresh) }
-                    TextButton(onClick = controller::closeCodex) { Text(C.close) }
+                    TextButton(onClick = controller::closePanel) { Text(C.close) }
                 }
 
                 if (snapshot.disabled) {
@@ -226,6 +236,10 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(current.title, style = ChatType.title, color = colors.onSurface, modifier = Modifier.weight(1f))
+                                if (snapshot.messages.isNotEmpty() && snapshot.editor?.local == null &&
+                                    !snapshot.isStreaming && snapshot.queueView == null && !current.readOnly) {
+                                    TextButton({ controller.fork(snapshot) }) { Text(C.fork) }
+                                }
                                 if (snapshot.messages.isNotEmpty()) {
                                     TextButton(
                                         onClick = {
@@ -242,7 +256,13 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                                 }
                             }
                             if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            snapshot.conversationError?.let { Text(it, color = colors.error) }
+                            snapshot.conversationError?.let { error ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(error, Modifier.weight(1f), color = colors.error)
+                                    TextButton({ selectionHost.copyText(C.threads, error) }) { Text(L.common.copy) }
+                                }
+                            }
+                            if (snapshot.isStreaming) Text(C.working, style = ChatType.subtitle, color = colors.primary)
                             snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
                             blockedLinkNotice?.let { notice ->
                                 Row(
@@ -281,7 +301,8 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                                             row = row,
                                             actions = actions,
                                             readOnly = readOnly,
-                                            canRetry = !snapshot.isStreaming,
+                                            snapshot = snapshot,
+                                            canRetry = !snapshot.isStreaming && snapshot.queueView == null,
                                             controller = controller,
                                             owner = owner,
                                             onOpenFullOutput = { title, output -> fullToolOutput = title to output },
@@ -292,12 +313,14 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
 
                             if (snapshot.pendingApprovals.isNotEmpty()) {
                                 key(snapshot.feedOwner, current.id) {
-                                    ApprovalsPanel(snapshot.pendingApprovals, snapshot.messages, controller)
+                                    ApprovalsPanel(snapshot, controller)
                                 }
                             }
 
-                            QueuePanel(snapshot, controller)
-                            ComposerPanel(snapshot, controller)
+                            key(snapshot.input) {
+                                QueuePanel(snapshot, controller)
+                                ComposerPanel(snapshot, controller, parent)
+                            }
                         }
                         snapshot.lastToast?.let {
                             Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
@@ -373,7 +396,7 @@ private fun CodexControlsBar(snapshot: DesktopCodexSnapshot, controller: Desktop
             Text(C.planMode, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
         }
         if (snapshot.planMode && snapshot.lastPlan != null && !snapshot.isStreaming) {
-            OutlinedButton(onClick = controller::implementPlan) { Text(C.implementPlan) }
+            OutlinedButton(onClick = { controller.implementPlan(snapshot) }) { Text(C.implementPlan) }
         }
     }
     snapshot.modelsError?.let { Text(it, color = colors.error, style = MaterialTheme.typography.labelSmall) }
@@ -402,6 +425,7 @@ private fun MessageCard(
     row: DesktopMessageRow,
     actions: DesktopFeedInteractions,
     readOnly: Boolean,
+    snapshot: DesktopCodexSnapshot,
     canRetry: Boolean,
     controller: DesktopCodexController,
     owner: Any,
@@ -415,6 +439,10 @@ private fun MessageCard(
     val border = colors.onSurface.copy(alpha = 0.08f)
     val cleaned = row.copyableText
     var copied by remember(msg.id) { mutableStateOf(false) }
+    var retry by remember(msg.id) { mutableStateOf<DesktopCodexSnapshot?>(null) }
+    retry?.let { shown ->
+        ConfirmAction(C.retryReply, C.retryWarning, { retry = null }) { controller.regenerate(msg.id, shown) }
+    }
     Column(
         Modifier.fillMaxWidth().messagePanel(bg, border).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -434,7 +462,7 @@ private fun MessageCard(
                 color = colors.primary,
                 modifier = Modifier.weight(1f),
             )
-            if (msg.isStreaming) Text("streaming…", style = ChatType.subtitle, color = AppColors.warning)
+            if (msg.isStreaming) Text(L.desktopRender.streamingBadge, style = ChatType.subtitle, color = AppColors.warning)
             if (cleaned.isNotBlank()) {
                 IconButton(
                     onClick = { copied = selectionHost.copyText("message", cleaned) },
@@ -448,9 +476,24 @@ private fun MessageCard(
                     )
                 }
             }
-            if (!readOnly && msg.role == MessageRole.ASSISTANT && !msg.isStreaming && canRetry) {
+            if (!readOnly && snapshot.currentConversation?.readOnly == false && !msg.isStreaming) {
+                if (cleaned.isNotBlank()) TextButton({
+                    snapshot.input?.let { input ->
+                        controller.changeDraft(input, input.field.insertComposerText(replyQuote(cleaned)))
+                        input.focusRequest++
+                    }
+                }) { Text(C.reply) }
+                if (msg.role == MessageRole.USER && snapshot.input != null) {
+                    val input = snapshot.input
+                    val empty by remember(input) { derivedStateOf { input.field.text.isEmpty() && input.pending == null } }
+                    TextButton({ controller.reuse(snapshot, msg) }, enabled = empty && snapshot.editor?.message?.attachments.isNullOrEmpty()) {
+                        Text(C.reuse)
+                    }
+                }
+            }
+            if (!readOnly && snapshot.currentConversation?.readOnly == false && msg.role == MessageRole.ASSISTANT && !msg.isStreaming && canRetry) {
                 IconButton(
-                    onClick = { controller.regenerate(msg.id) },
+                    onClick = { retry = snapshot },
                     modifier = Modifier.size(28.dp),
                 ) {
                     Icon(
@@ -508,11 +551,12 @@ private fun MessageCard(
                 onOpenFullOutput = onOpenFullOutput,
                 renderTool = { tc ->
                     if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
-                        if (!readOnly) QuestionCard(
+                        if (!readOnly && snapshot.question?.key?.let { CodexTranscript.questionToolId(it) } == tc.id) QuestionCard(
+                            snapshot,
                             tc,
                             tc.questionnaire!!,
                             controller,
-                            actions.answers.getOrPut(tc.id) { QuestionDraft() },
+                            actions.answers.getOrPut(snapshot.question.key) { QuestionDraft() },
                         )
                     } else {
                         Surface(
@@ -537,9 +581,13 @@ private fun MessageCard(
             )
         }
 
-        msg.tokenUsage?.takeIf { it.totalTokens > 0 }?.let { u ->
+        msg.tokenUsage?.takeIf { it.totalTokens > 0 || it.costUsd != null }?.let { u ->
             Text(
-                "Tokens: ${u.totalTokens} (in ${u.promptTokens} / out ${u.outputTokens})",
+                listOfNotNull(
+                    "${C.tokens} ${u.totalTokens} (↑ ${u.promptTokens} ↓ ${u.outputTokens})",
+                    u.reasoningTokens.takeIf { it > 0 }?.let { "${C.thinking} $it" },
+                    u.costUsd?.let { "${C.cost} ${formatCost(it)}" },
+                ).joinToString(" · "),
                 color = colors.onSurfaceVariant,
                 style = ChatType.subtitle,
             )
@@ -570,7 +618,7 @@ internal fun DesktopToolOutput(
 }
 
 @Composable
-private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller: DesktopCodexController, draft: QuestionDraft) {
+internal fun QuestionCard(snapshot: DesktopCodexSnapshot, toolCall: ToolCall, q: ChoiceQuestionnaire, controller: DesktopCodexController, draft: QuestionDraft) {
     val colors = MaterialTheme.colorScheme
     val selected = draft.selected
     val custom = draft.custom
@@ -583,18 +631,21 @@ private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller:
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(q.title, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             q.questions.forEach { item ->
+                item.description?.let { Text(it, style = ChatType.subtitle, color = colors.onSurfaceVariant) }
                 Text(item.prompt, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = colors.onSurface)
                 val chosen = selected[item.id].orEmpty()
                 item.options.forEach { opt ->
                     val on = opt.id in chosen
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(on, { checked ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                        .toggleable(on, role = Role.Checkbox) { checked ->
+                            if (!item.isMultiSelect && checked) custom.remove(item.id)
                             selected[item.id] = if (item.isMultiSelect) {
                                 if (checked) chosen + opt.id else chosen - opt.id
                             } else {
                                 if (checked) setOf(opt.id) else emptySet()
                             }
-                        })
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(on, null)
                         Text(
                             opt.label + (opt.description?.let { " — $it" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
@@ -605,7 +656,10 @@ private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller:
                 if (item.allowCustomAnswer) {
                     OutlinedTextField(
                         value = custom[item.id].orEmpty(),
-                        onValueChange = { custom[item.id] = it },
+                        onValueChange = {
+                            if (!item.isMultiSelect && it.isNotBlank()) selected.remove(item.id)
+                            custom[item.id] = it
+                        },
                         label = { Text(C.customAnswer) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -613,7 +667,8 @@ private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller:
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
+                Button(enabled = q.questions.all { selected[it.id].orEmpty().isNotEmpty() || !custom[it.id].isNullOrBlank() },
+                    onClick = {
                     val responses = q.questions.map { item ->
                         AskQuestionResponseItemDto(
                             question = item.prompt,
@@ -622,16 +677,19 @@ private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller:
                             isMultiSelect = if (item.isMultiSelect) true else null,
                         )
                     }
-                    controller.submitChoices(toolCall, responses)
+                    controller.submitChoices(toolCall, responses, snapshot)
+                    snapshot.input?.focusRequest++
                 }) { Text(C.submitAnswers) }
-                TextButton(onClick = { controller.cancelChoices(toolCall) }) { Text(C.cancelQuestion) }
+                TextButton(onClick = { controller.submitChoices(toolCall, null, snapshot) }) { Text(C.cancelQuestion) }
             }
         }
     }
 }
 
 @Composable
-private fun ApprovalsPanel(pending: List<CodexPending>, messages: List<ChatMessage>, controller: DesktopCodexController) {
+internal fun ApprovalsPanel(snapshot: DesktopCodexSnapshot, controller: DesktopCodexController) {
+    val pending = snapshot.pendingApprovals
+    val messages = snapshot.messages
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -639,10 +697,12 @@ private fun ApprovalsPanel(pending: List<CodexPending>, messages: List<ChatMessa
         border = BorderStroke(1.dp, AppColors.warning),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(C.pendingApprovals, fontWeight = FontWeight.SemiBold, color = AppColors.warning)
             pending.forEach { p ->
-                var note by remember(p.key) { mutableStateOf("") }
+                var confirmingRule by remember(p) { mutableStateOf(false) }
+                var note by remember(p) { mutableStateOf("") }
                 val prm = p.params
                 val tool = p.itemId?.let { CodexTranscript.safeId(it) }?.let { id ->
                     messages.asReversed().firstNotNullOfOrNull { m -> m.toolCalls.firstOrNull { it.id == id } }
@@ -652,7 +712,26 @@ private fun ApprovalsPanel(pending: List<CodexPending>, messages: List<ChatMessa
                     ?: tool?.command
                 val rule = prm.a("proposedExecpolicyAmendment")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(p.method, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+                    val network = prm.o("networkApprovalContext")
+                    val title = when (p.method) {
+                        "item/commandExecution/requestApproval", "execCommandApproval" ->
+                            if (network != null) L.codex.chatUi.allowNetworkAccess else L.common.runACommand
+                        "item/fileChange/requestApproval", "applyPatchApproval" -> L.codex.chatUi.changeFiles
+                        "item/permissions/requestApproval" -> L.codex.chatUi.grantMoreAccess
+                        "mcpServer/elicitation/request" -> prm.str("title")
+                            ?: L.codex.chatUi.nameAsks(prm.str("serverName") ?: L.codex.chatUi.anMcpServer)
+                        else -> p.method
+                    }
+                    Text(title, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
+                    network?.let { Text(listOfNotNull(it.str("protocol"), it.str("host")).joinToString(" "), fontFamily = ChatMono) }
+                    prm.str("grantRoot")?.let { Text(L.codex.chatUi.writeAccessToValue(it), fontFamily = ChatMono) }
+                    if (p.method == "mcpServer/elicitation/request") {
+                        (prm.str("message") ?: prm.str("description"))?.let { Text(it) }
+                        prm.str("url")?.let { Text(it, fontFamily = ChatMono) }
+                    }
+                    if (tool?.toolType == ToolType.EDIT_FILE && tool.output.isNotBlank()) {
+                        Text(tool.output.take(4096), fontFamily = ChatMono, style = ChatType.subtitle, maxLines = 12)
+                    }
                     command?.takeIf { it.isNotBlank() }?.let {
                         Text(it, fontFamily = ChatMono, style = MaterialTheme.typography.labelSmall, color = colors.onSurface)
                     }
@@ -662,6 +741,10 @@ private fun ApprovalsPanel(pending: List<CodexPending>, messages: List<ChatMessa
                     prm.o("permissions")?.let {
                         Text(it.toString(), fontFamily = ChatMono, style = MaterialTheme.typography.labelSmall, color = colors.onSurface)
                     }
+                    prm.str("cwd")?.let { Text(it, fontFamily = ChatMono, style = ChatType.subtitle) }
+                    if (rule.isNotEmpty()) Text(rule.joinToString(" "), fontFamily = ChatMono)
+                    if (confirmingRule) ConfirmAction(C.alwaysAllowRule, C.ruleWarning + "\n" + rule.joinToString(" "),
+                        { confirmingRule = false }) { controller.approveRule(p.key, snapshot) }
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
@@ -669,13 +752,15 @@ private fun ApprovalsPanel(pending: List<CodexPending>, messages: List<ChatMessa
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { controller.approve(p.key, always = false) }) { Text(C.allowOnce) }
-                        OutlinedButton(onClick = { controller.approve(p.key, always = true) }) { Text(C.allowSession) }
-                        if (rule.isNotEmpty()) {
-                            OutlinedButton(onClick = { controller.approveRule(p.key) }) { Text(C.alwaysAllowRule) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { controller.approve(p.key, always = false, shown = snapshot) }) { Text(C.allowOnce) }
+                        if (p.method != "mcpServer/elicitation/request") {
+                            OutlinedButton(onClick = { controller.approve(p.key, always = true, shown = snapshot) }) { Text(C.allowSession) }
                         }
-                        TextButton(onClick = { controller.deny(p.key, note.ifBlank { null }) }) { Text(C.deny) }
+                        if (rule.isNotEmpty()) {
+                            OutlinedButton(onClick = { confirmingRule = true }) { Text(C.alwaysAllowRule) }
+                        }
+                        TextButton(onClick = { controller.deny(p.key, note.ifBlank { null }, snapshot) }) { Text(C.deny) }
                     }
                 }
             }
@@ -687,6 +772,7 @@ private fun ApprovalsPanel(pending: List<CodexPending>, messages: List<ChatMessa
 private fun QueuePanel(snapshot: DesktopCodexSnapshot, controller: DesktopCodexController) {
     val view = snapshot.queueView ?: return
     val colors = MaterialTheme.colorScheme
+    if (view.queue.key.chat != snapshot.currentConversation?.id) return
     val unconfirmed = view.queue.paused == QueuePause.UNCONFIRMED
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -694,66 +780,59 @@ private fun QueuePanel(snapshot: DesktopCodexSnapshot, controller: DesktopCodexC
         border = BorderStroke(1.dp, if (unconfirmed) colors.error else colors.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.heightIn(max = 148.dp).verticalScroll(rememberScrollState()).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!unconfirmed && view.queue.sending == null) {
+                val pause = view.queue.paused == null
+                TextButton({ controller.pauseQueue(snapshot, pause) }) { Text(if (pause) C.pauseQueue else C.resumeQueue) }
+            }
             Text(if (unconfirmed) C.unconfirmedTitle else C.queuedTitle, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
             if (unconfirmed) {
                 Text(C.unconfirmedBody, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                Button(onClick = controller::reconcileUnconfirmed, enabled = !snapshot.reconciling) {
+                Button(onClick = { controller.reconcileUnconfirmed(snapshot) }, enabled = !snapshot.reconciling) {
                     Text(if (snapshot.reconciling) C.reconciling else C.reconcile)
                 }
             }
             snapshot.reconcileMessage?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
             view.queue.items.forEach { item ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(item.text.take(120), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurface)
-                    if (!unconfirmed) {
-                        OutlinedButton(onClick = { controller.sendQueued(item.id) }, enabled = view.canSendNow) { Text(C.sendQueued) }
+                key(item.id) {
+                    var discard by remember { mutableStateOf(false) }
+                    var interrupt by remember(view.turn) { mutableStateOf(false) }
+                    var edit by remember(item.text) { mutableStateOf<String?>(null) }
+                    if (discard) ConfirmAction(C.discardQueued, C.discardWarning, { discard = false }) {
+                        controller.discardQueued(item.id, snapshot)
                     }
-                    TextButton(onClick = { controller.discardQueued(item.id) }) { Text(C.discardQueued) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ComposerPanel(snapshot: DesktopCodexSnapshot, controller: DesktopCodexController) {
-    val editor = snapshot.editor ?: return
-    val savedText = editor.message?.text.orEmpty()
-    val savedRange = TextRange(editor.anchor.coerceIn(0, savedText.length), editor.cursor.coerceIn(0, savedText.length))
-    var field by remember(editor.id) { mutableStateOf(TextFieldValue(savedText, savedRange)) }
-    LaunchedEffect(editor.id, savedText) {
-        if (field.text != savedText) field = TextFieldValue(savedText, savedRange)
-    }
-    Surface(
-        shape = RoundedCornerShape(ComposerCornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().heightIn(min = ComposerMinTotalHeight),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = field,
-                onValueChange = { next ->
-                    field = next
-                    controller.editDraft(next.text, next.selection.start, next.selection.end)
-                },
-                label = { Text(C.messageHint) },
-                textStyle = ChatType.editor,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (snapshot.isStreaming) {
-                    Button(onClick = controller::stop) { Text(C.stop) }
-                } else {
-                    Button(
-                        onClick = controller::sendDraft,
-                        enabled = savedText.isNotBlank() && !snapshot.codexState.isBlocking,
-                    ) { Text(C.send) }
+                    if (interrupt) StopGenerationDialog(true, { interrupt = false }) {
+                        interrupt = false
+                        controller.sendQueued(item.id, snapshot)
+                    }
+                    Text((listOf(item.text.take(120)) + item.attachments.map { it.name }).joinToString(" "),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurface, maxLines = 3)
+                    if (view.queue.sending == item.id) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (edit != null) {
+                        OutlinedTextField(edit.orEmpty(), { edit = it }, maxLines = 3)
+                        Row {
+                            Button({
+                                controller.editQueued(snapshot, item.id, edit.orEmpty())
+                                edit = null
+                            }, enabled = !edit.isNullOrBlank() || item.attachments.isNotEmpty()) { Text(C.save) }
+                            TextButton({ edit = null }) { Text(L.common.cancel) }
+                        }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!unconfirmed) {
+                                OutlinedButton(onClick = {
+                                    if (view.turn != null) interrupt = true else controller.sendQueued(item.id, snapshot)
+                                }, enabled = view.canSendNow) { Text(C.sendQueued) }
+                                TextButton({
+                                    if (view.queue.paused == null) controller.pauseQueue(snapshot, true)
+                                    edit = item.text
+                                }) { Text(C.edit) }
+                            }
+                            TextButton(onClick = { discard = true }) { Text(C.discardQueued) }
+                        }
+                    }
                 }
             }
         }

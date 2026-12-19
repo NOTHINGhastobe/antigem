@@ -4,9 +4,20 @@ import ai.antigem.data.agent.codex.*
 import ai.antigem.data.agent.opencode.obj
 import ai.antigem.data.agent.opencode.str
 import ai.antigem.data.agent.queue.QueuePause
-import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.transport.*
+import ai.antigem.desktop.shell.ComposerPanel
+import ai.antigem.desktop.shell.ApprovalsPanel
+import ai.antigem.desktop.shell.QuestionCard
+import ai.antigem.desktop.shell.QuestionDraft
+import ai.antigem.i18n.L
+import androidx.compose.foundation.layout.Column
+import ai.antigem.desktop.theme.DesktopTheme
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.MessageRole
 import ai.antigem.domain.model.ToolType
@@ -58,6 +69,8 @@ internal class DesktopCodexTest {
         @Volatile var rpcHandler: (String, JsonObject, Boolean) -> MockResponse = { method, _, _ -> defaultRpc(method) }
         @Volatile var replyHandler: (String, JsonObject) -> MockResponse = { _, _ -> json("""{"success":true}""") }
         @Volatile var turnsMetaHandler: (String) -> MockResponse = { _ -> json("""{"success":true,"turns":{}}""") }
+        val uploads = CopyOnWriteArrayList<JsonObject>()
+        @Volatile var acceptUploads = false
         val rpcCalls = CopyOnWriteArrayList<Pair<String, JsonObject>>()
         val replyCalls = CopyOnWriteArrayList<Pair<String, JsonObject>>()
         val codexSockets = CopyOnWriteArrayList<WebSocket>()
@@ -102,6 +115,10 @@ internal class DesktopCodexTest {
                 return MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
                     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(code, reason) }
                 }).build()
+            }
+            if (path == "/api/upload") {
+                uploads.add(CodexJson.parseToJsonElement(request.body!!.utf8()).jsonObject)
+                return if (acceptUploads) json("""{"path":"/uploads/second.txt"}""") else json("{}", 500)
             }
             if (path == "/api/projects") return json(projectsBody)
             if (path == "/api/codex/status") return MockResponse.Builder().code(statusCode).body(statusBody).build()
@@ -432,6 +449,7 @@ internal class DesktopCodexTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test fun approvalsAndQuestionsNeverAutoAnswer() = runBlocking {
         dispatcher.rpcHandler = { method, _, _ ->
             when (method) {
@@ -478,16 +496,31 @@ internal class DesktopCodexTest {
                 assertTrue(cmdReply.contains("acceptWithExecpolicyAmendment"))
 
                 // 2. Deny file change with feedback -> triggers reply + turn/steer
-                codex.deny("req-fc", "Keep original config")
+                val qTool = pending.messages.flatMap { it.toolCalls }.first { it.toolType == ToolType.ASK_CHOICE }
+                val draft = QuestionDraft()
+                val panel = pending.copy(pendingApprovals = pending.pendingApprovals.filter { it.key == "req-fc" })
+                runComposeUiTest {
+                    setContent {
+                        DesktopTheme(DesktopAppearancePrefs()) {
+                            Column {
+                                ApprovalsPanel(panel, codex)
+                                QuestionCard(panel, qTool, qTool.questionnaire!!, codex, draft)
+                            }
+                        }
+                    }
+                    onNode(hasSetTextAction()).performTextInput("Keep original config")
+                    onNodeWithText(L.desktopCodex.deny).performClick()
+                    onNodeWithText(L.desktopCodex.submitAnswers).assertIsNotEnabled()
+                    onNodeWithText("Linux").performTouchInput { click() }
+                    onNodeWithText(L.desktopCodex.submitAnswers).assertIsEnabled().performClick()
+                }
                 withTimeout(5_000) {
                     while (dispatcher.replyCalls.none { it.first == "req-fc" } || dispatcher.rpcCalls.none { it.first == "turn/steer" }) delay(20)
                 }
                 assertTrue(dispatcher.replyCalls.first { it.first == "req-fc" }.second.toString().contains("decline"))
                 assertTrue(dispatcher.rpcCalls.first { it.first == "turn/steer" }.second.toString().contains("Keep original config"))
 
-                // 3. Submit question answer
-                val qTool = pending.messages.flatMap { it.toolCalls }.first { it.toolType == ToolType.ASK_CHOICE }
-                codex.submitChoices(qTool, listOf(AskQuestionResponseItemDto(question = "Pick target?", selectedOptionIds = listOf("Linux"))))
+                // 3. The selected answer reached the original request.
                 withTimeout(5_000) { while (dispatcher.replyCalls.none { it.first == "req-q" }) delay(20) }
                 val qReply = dispatcher.replyCalls.first { it.first == "req-q" }.second.toString()
                 assertTrue(qReply.contains("Linux"))
@@ -734,7 +767,7 @@ internal class DesktopCodexTest {
                 "thread/read" -> MockResponse.Builder().body("""{"success":true,"result":{"thread":{"id":"thread-r","model":"gpt-6-luna","status":{"type":"idle"}}}}""").build()
                 "thread/turns/list" -> {
                     val data = if (revertCalled) "[]" else
-                        """[{"id":"t1","status":"completed","items":[{"id":"u1","type":"userMessage","content":[{"type":"text","text":"Retry me"}]},{"id":"a1","type":"agentMessage","text":"First answer"}]}]"""
+                        """[{"id":"t1","status":"completed","items":[{"id":"u1","type":"userMessage","content":[{"type":"text","text":"Retry me"},{"type":"localImage","path":"/images/input.png"}]},{"id":"a1","type":"agentMessage","text":"First answer"}]}]"""
                     MockResponse.Builder().body("""{"success":true,"result":{"data":$data}}""").build()
                 }
                 "thread/revert" -> {
@@ -746,6 +779,7 @@ internal class DesktopCodexTest {
                 "turn/start" -> {
                     turnCount++
                     assertEquals("Retry me", params["input"]!!.jsonArray.first().obj().str("text"))
+                    assertEquals("/images/input.png", params["input"]!!.jsonArray.last().obj().str("path"))
                     MockResponse.Builder().body("""{"success":true,"result":{"turn":{"id":"t2"}}}""").build()
                 }
                 else -> dispatcher.defaultRpc(method)
@@ -769,13 +803,189 @@ internal class DesktopCodexTest {
                 codex.await { it.sessionReady }
                 codex.selectConversation("thread-r")
                 val loaded = codex.await { it.currentConversation?.id == "thread-r" && it.messages.size == 2 && !it.isLoadingConversation }
+                codex.editDraft("unrelated raw draft ")
+                codex.flushSession()
                 codex.regenerate(loaded.messages.last().id)
                 withTimeout(5_000) { while (!revertCalled || turnCount < 1) delay(20) }
                 assertTrue(revertCalled)
                 assertEquals(1, turnCount)
+                assertEquals("unrelated raw draft ", codex.state.value.editor?.message?.text)
             }
         } finally {
             transport.close()
         }
+    }
+
+    @Test fun draftSwitchRetiresStaleActionsAndFailedUploadsKeepBytesForResend() = runBlocking {
+        dispatcher.rpcHandler = { method, _, _ ->
+            when (method) {
+                "thread/start" -> MockResponse.Builder().body("""{"success":true,"result":{"thread":{"id":"sent"}}}""").build()
+                "turn/start" -> MockResponse.Builder().body("""{"success":true,"result":{"turn":{"id":"t"}}}""").build()
+                else -> dispatcher.defaultRpc(method)
+            }
+        }
+        val (transport, _) = attachLocal()
+        try {
+            controller().use { codex ->
+                codex.open((transport.state.value as Connection.Attached).service as BridgeGeneration, transport.state)
+                codex.await { it.sessionReady && it.availableModels.isNotEmpty() }
+                codex.newChat()
+                val first = codex.await { it.input != null && it.currentConversation != null }
+                val input = first.input!!
+                val a = temp.newFile("first.txt").apply { writeText("first") }
+                val b = temp.newFile("second.txt").apply { writeText("second") }
+                withContext(uiDispatcher) {
+                    repeat(100) { codex.editDraft("raw $it") }
+                    codex.editDraft("  raw\n", 4, 1)
+                    codex.attach(input, AttachmentBatch(listOf(a, b)))
+                    codex.sendDraft(first)
+                    codex.newChat()
+                }
+                val second = codex.await { it.input != null && it.input !== input && it.currentConversation != first.currentConversation }
+                assertNull(second.editor?.message)
+                assertTrue(dispatcher.uploads.isEmpty())
+                codex.selectConversation(first.editor!!.id)
+                val reopened = codex.await { it.currentConversation?.id == first.editor.id && it.input !== input }
+                assertEquals("  raw\n", reopened.input!!.field.text)
+                assertEquals(TextRange(4, 1), reopened.input.field.selection)
+                val attachments = reopened.editor!!.message!!.attachments
+                assertEquals(listOf(a.name, b.name), attachments.map { it.name })
+                b.writeText("unrelated later edit")
+                codex.changeDraft(input, TextFieldValue("stale"))
+                codex.sendDraft(first)
+                codex.removeFile(reopened.input, attachments.first().id)
+                codex.flushSession()
+                val ready = codex.await { it.editor?.message?.attachments?.size == 1 }
+                assertTrue(dispatcher.uploads.isEmpty())
+                codex.sendDraft(ready)
+                val failed = codex.await { it.queueView?.queue?.paused == QueuePause.UNCONFIRMED }
+                assertTrue(dispatcher.rpcCalls.none { it.first == "turn/start" })
+                assertEquals("  raw\n", failed.queueView!!.queue.items.single().text)
+                assertEquals("c2Vjb25k", dispatcher.uploads.single().str("base64Data"))
+                codex.reconcileUnconfirmed(failed)
+                val reviewed = codex.await { it.queueView?.queue?.paused == QueuePause.USER && !it.reconciling }
+                val id = reviewed.queueView!!.queue.items.single().id
+                codex.discardQueued(id, failed)
+                codex.editQueued(reviewed, id, "updated")
+                val edited = codex.await { it.queueView?.queue?.items?.singleOrNull()?.text == "updated" }
+                dispatcher.acceptUploads = true
+                codex.sendQueued(id, edited)
+                codex.await { it.queueView == null && it.currentConversation?.id == "sent" }
+                assertEquals(2, dispatcher.uploads.size)
+                assertEquals(dispatcher.uploads[0], dispatcher.uploads[1])
+                assertTrue(dispatcher.rpcCalls.single { it.first == "turn/start" }.second.toString().contains("updated"))
+            }
+        } finally { transport.close() }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun desktopKeysRespectSuggestionDismissalCompositionAndMultilineInput() = runBlocking {
+        val (transport, _) = attachLocal()
+        try {
+            controller().use { codex ->
+                codex.open((transport.state.value as Connection.Attached).service as BridgeGeneration, transport.state)
+                codex.await { it.sessionReady && it.availableModels.isNotEmpty() }
+                codex.newChat()
+                val shown = codex.await { it.input != null && it.currentConversation != null && it.suggestions.isNotEmpty() }
+                val input = shown.input!!
+                runComposeUiTest {
+                    setContent { DesktopTheme(DesktopAppearancePrefs()) { ComposerPanel(shown, codex, null) } }
+                    val field = onNodeWithTag("composer")
+                    field.assertIsFocused()
+                    field.performTextInput("/pl")
+                    field.performKeyInput { pressKey(Key.Escape) }
+                    field.assertIsFocused()
+                    field.performTextReplacement("/pla")
+                    field.performKeyInput { pressKey(Key.Tab) }
+                    runOnIdle { assertEquals("/plan ", input.field.text) }
+                    field.performTextReplacement("text\nline")
+                    field.performKeyInput { keyDown(Key.ShiftLeft); pressKey(Key.Enter); keyUp(Key.ShiftLeft) }
+                    runOnIdle {
+                        assertEquals("text\nline\n", input.field.text)
+                        codex.changeDraft(input, TextFieldValue("東京", TextRange(2), TextRange(0, 2)))
+                        codex.sendDraft(shown)
+                        assertFalse(input.sending)
+                        assertEquals("text\nline\n", input.committed.text)
+                    }
+                    field.performTextReplacement("committed")
+                    field.performKeyInput { pressKey(Key.Enter) }
+                    waitUntil(timeoutMillis = 5_000) { dispatcher.rpcCalls.any { it.first == "thread/start" } }
+                    runOnIdle { assertEquals("", input.field.text) }
+                    field.assertIsFocused()
+                }
+                assertEquals(1, dispatcher.rpcCalls.count { it.first == "thread/start" })
+            }
+        } finally { transport.close() }
+    }
+
+    @Test fun forkKeepsDraftFilesAndRetiresTheSourceSelection() = runBlocking {
+        dispatcher.rpcHandler = { method, params, _ ->
+            when (method) {
+                "thread/read" -> MockResponse.Builder().body("""{"success":true,"result":{"thread":{"id":"${params.str("threadId")}","model":"gpt-6-luna","status":{"type":"idle"}}}}""").build()
+                "thread/turns/list" -> MockResponse.Builder().body("""{"success":true,"result":{"data":[]}}""").build()
+                "thread/fork" -> MockResponse.Builder().body("""{"success":true,"result":{"thread":{"id":"forked"}}}""").build()
+                else -> dispatcher.defaultRpc(method)
+            }
+        }
+        val (transport, _) = attachLocal()
+        try {
+            controller().use { codex ->
+                codex.open((transport.state.value as Connection.Attached).service as BridgeGeneration, transport.state)
+                codex.await { it.sessionReady }
+                codex.selectConversation("original")
+                val original = codex.await { it.currentConversation?.id == "original" && !it.isLoadingConversation }
+                codex.editDraft(" draft ")
+                codex.attach(original.input!!, AttachmentBatch(listOf(temp.newFile("document").apply { writeText("content") })))
+                codex.fork(original)
+                val fork = codex.await { it.currentConversation?.id == "forked" && !it.isLoadingConversation }
+                assertNull(fork.editor?.message)
+                codex.selectConversation("original")
+                val restored = codex.await { it.currentConversation?.id == "original" && !it.isLoadingConversation }
+                assertEquals(" draft ", restored.input!!.field.text)
+                assertEquals("document", restored.editor?.message?.attachments?.single()?.name)
+                codex.fork(original)
+                codex.sendDraft(original)
+                codex.flushSession()
+                assertEquals(1, dispatcher.rpcCalls.count { it.first == "thread/fork" })
+                assertTrue(dispatcher.uploads.isEmpty())
+            }
+        } finally { transport.close() }
+    }
+
+    @Test fun replacedRequestsExpiredRequestsAndOldStopsCannotAffectANewTurn() = runBlocking {
+        dispatcher.rpcHandler = { method, _, _ ->
+            when (method) {
+                "thread/read" -> MockResponse.Builder().body("""{"success":true,"result":{"thread":{"id":"A","model":"gpt-6-luna","status":{"type":"idle"}}}}""").build()
+                "thread/turns/list" -> MockResponse.Builder().body("""{"success":true,"result":{"data":[]}}""").build()
+                else -> dispatcher.defaultRpc(method)
+            }
+        }
+        val (transport, _) = attachLocal()
+        try {
+            controller().use { codex ->
+                codex.open((transport.state.value as Connection.Attached).service as BridgeGeneration, transport.state)
+                codex.await { it.sessionReady }
+                assertTrue(dispatcher.wsOpenLatch.await(5, TimeUnit.SECONDS))
+                codex.selectConversation("A")
+                codex.await { it.currentConversation?.id == "A" && !it.isLoadingConversation }
+                fun request(turn: String) {
+                    dispatcher.sendCodexLine("""{"method":"turn/started","params":{"threadId":"A","turn":{"id":"$turn","status":"inProgress"}}}""")
+                    dispatcher.sendCodexLine("""{"id":1,"method":"item/commandExecution/requestApproval","params":{"threadId":"A","turnId":"$turn","command":"echo $turn"}}""", "req")
+                }
+                request("first")
+                val first = codex.await { it.pendingApprovals.isNotEmpty() && it.turn?.id == "first" }
+                dispatcher.sendCodexLine("""{"method":"serverRequest/resolved","params":{}}""", "req")
+                codex.await { it.pendingApprovals.isEmpty() }
+                dispatcher.sendCodexLine("""{"method":"turn/completed","params":{"threadId":"A","turn":{"id":"first","status":"completed"}}}""")
+                request("second")
+                val second = codex.await { it.pendingApprovals.singleOrNull()?.turnId == "second" && it.turn?.id == "second" }
+                codex.approve("req", shown = first)
+                codex.stop(first)
+                codex.deny("req", shown = second)
+                withTimeout(5_000) { while (dispatcher.replyCalls.isEmpty()) delay(20) }
+                assertTrue(dispatcher.replyCalls.single().second.toString().contains("decline"))
+                assertTrue(dispatcher.rpcCalls.none { it.first == "turn/interrupt" })
+            }
+        } finally { transport.close() }
     }
 }
