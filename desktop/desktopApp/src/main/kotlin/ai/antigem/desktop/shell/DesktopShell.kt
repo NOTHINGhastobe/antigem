@@ -168,10 +168,19 @@ internal fun DesktopShell(
         }
     }
 
+    val latestRestored = rememberUpdatedState(restored)
+    val latestAppearance = rememberUpdatedState(appearance)
+    val latestOnAppearanceChange = rememberUpdatedState(onAppearanceChange)
+    val latestSelected = rememberUpdatedState(selected)
+
     val primaryContent = remember(nav, controller, preferences, parent) {
         movableContentOf {
             val ws by controller.state.collectAsState()
             val cs by controller.codex.state.collectAsState()
+            val currentRestored = latestRestored.value
+            val currentAppearance = latestAppearance.value
+            val currentOnAppearanceChange = latestOnAppearanceChange.value
+            val currentSelected = latestSelected.value
             if (nav.isSettingsOpen) {
                 DesktopSettingsPane(
                     section = nav.activeSettingsSection ?: DesktopNavigationController.SETTINGS_MAIN,
@@ -179,12 +188,12 @@ internal fun DesktopShell(
                     parent = parent,
                     workspace = controller,
                     preferences = preferences,
-                    restored = restored,
-                    appearance = appearance,
-                    onAppearanceChange = onAppearanceChange,
+                    restored = currentRestored,
+                    appearance = currentAppearance,
+                    onAppearanceChange = currentOnAppearanceChange,
                     onSelectProfile = { ref, endpoint ->
                         nav.bindProfile(ref)
-                        selected(ref, endpoint)
+                        currentSelected(ref, endpoint)
                     },
                     onNavigateSection = { next -> nav.openSettings(next, fromDrawer = nav.top.fromDrawer) },
                     onBack = { id -> nav.back(id) },
@@ -209,10 +218,10 @@ internal fun DesktopShell(
                             parent = parent,
                             controller = controller,
                             preferences = preferences,
-                            restored = restored,
+                            restored = currentRestored,
                             selected = { ref, endpoint ->
                                 nav.bindProfile(ref)
-                                selected(ref, endpoint)
+                                currentSelected(ref, endpoint)
                             },
                             showStatusPanel = true,
                             onOpenCodex = { controller.openCodex() },
@@ -232,6 +241,7 @@ internal fun DesktopShell(
     val inspectorContent = remember(controller, nav) {
         movableContentOf {
             val ws by controller.state.collectAsState()
+            val cs by controller.codex.state.collectAsState()
             Column(
                 Modifier
                     .fillMaxSize()
@@ -256,7 +266,7 @@ internal fun DesktopShell(
                     WorkspaceStatusPanel(
                         state = ws,
                         check = controller::check,
-                        openCodex = if (ws.peer == null && DesktopCodexRegistration.enabled && !controller.codex.state.value.open) {
+                        openCodex = if (ws.peer == null && DesktopCodexRegistration.enabled && !cs.open) {
                             { controller.openCodex() }
                         } else null,
                     )

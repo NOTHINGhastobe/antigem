@@ -13,6 +13,7 @@ import java.awt.EventQueue
 import java.awt.Frame
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 
 internal fun compatibleVersion() = requireNotNull(Placement::class.java.getResourceAsStream("/bridge-version.txt"))
     .bufferedReader().use { it.readText().trim() }.also { require(it.isNotEmpty()) }
@@ -92,7 +93,7 @@ fun main(args: Array<String>) {
             }
         }
         LaunchedEffect(Unit) {
-            snapshotFlow { appearance }.collect { next ->
+            snapshotFlow { appearance }.conflate().collect { next ->
                 if (!appearanceUnavailable && (next != initialAppearance || appearanceRevision != appearanceSnapshot?.revision)) {
                     when (val saved = appearanceFile.save(appearanceRevision, next)) {
                         is Access.Ready -> appearanceRevision = saved.value.revision

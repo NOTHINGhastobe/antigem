@@ -13,6 +13,7 @@ import ai.antigem.ui.components.ChatDropdownMenu
 import ai.antigem.ui.components.ChatMenuDivider
 import ai.antigem.ui.components.ChatMenuRow
 import ai.antigem.ui.components.ChatSymbolButton
+import ai.antigem.ui.components.LocalMenuEntry
 import ai.antigem.ui.components.rememberChatAnchor
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -106,22 +107,29 @@ internal fun AppearanceMenuButton(
         maxWidth = 340.dp,
         maxHeight = 520.dp,
     ) {
+        val menuEntry = LocalMenuEntry.current
+        fun update(next: DesktopAppearancePrefs) {
+            // Keep the quick appearance menu interactive across repeated toggles without locking out outside dismissal.
+            menuEntry?.accepted = false
+            onChange(next)
+        }
+
         MenuSectionLabel(L.settings.eta.colors)
         ChatMenuRow(
             label = L.settings.eta.system,
             icon = Icons.Outlined.SettingsBrightness,
             active = prefs.themeMode == DesktopThemeMode.SYSTEM,
-        ) { onChange(prefs.copy(themeMode = DesktopThemeMode.SYSTEM)) }
+        ) { update(prefs.copy(themeMode = DesktopThemeMode.SYSTEM)) }
         ChatMenuRow(
             label = L.settings.themeQuick.light,
             icon = Icons.Outlined.LightMode,
             active = prefs.themeMode == DesktopThemeMode.LIGHT,
-        ) { onChange(prefs.copy(themeMode = DesktopThemeMode.LIGHT)) }
+        ) { update(prefs.copy(themeMode = DesktopThemeMode.LIGHT)) }
         ChatMenuRow(
             label = L.settings.themeQuick.dark,
             icon = Icons.Outlined.DarkMode,
             active = prefs.themeMode == DesktopThemeMode.DARK,
-        ) { onChange(prefs.copy(themeMode = DesktopThemeMode.DARK)) }
+        ) { update(prefs.copy(themeMode = DesktopThemeMode.DARK)) }
 
         ChatMenuDivider()
         ChatMenuRow(
@@ -129,7 +137,7 @@ internal fun AppearanceMenuButton(
             icon = Icons.Outlined.AutoAwesome,
             detail = if (prefs.monet) "${prefs.resolvedPalette().label} · ${prefs.resolvedAccent().label}" else null,
             active = prefs.monet,
-        ) { onChange(prefs.copy(monet = !prefs.monet)) }
+        ) { update(prefs.copy(monet = !prefs.monet)) }
         if (prefs.monet) {
             ChatMenuRow(
                 label = L.settings.eta.palette,
@@ -137,7 +145,7 @@ internal fun AppearanceMenuButton(
                 detail = prefs.resolvedPalette().label,
             ) {
                 val next = nextEnum(prefs.resolvedPalette(), Palette.entries)
-                onChange(prefs.copy(palette = next.name.lowercase()))
+                update(prefs.copy(palette = next.name.lowercase()))
             }
             ChatMenuRow(
                 label = L.settings.eta.accent,
@@ -145,13 +153,13 @@ internal fun AppearanceMenuButton(
                 detail = prefs.resolvedAccent().label,
             ) {
                 val next = nextEnum(prefs.resolvedAccent(), Accent.entries)
-                onChange(prefs.copy(accent = next.name.lowercase()))
+                update(prefs.copy(accent = next.name.lowercase()))
             }
             ChatMenuRow(
                 label = L.settings.eta.black,
                 icon = Icons.Outlined.Contrast,
                 active = prefs.pureBlack,
-            ) { onChange(prefs.copy(pureBlack = !prefs.pureBlack)) }
+            ) { update(prefs.copy(pureBlack = !prefs.pureBlack)) }
         }
 
         ChatMenuDivider()
@@ -161,14 +169,14 @@ internal fun AppearanceMenuButton(
             icon = Icons.Outlined.FormatSize,
             detail = "${(prefs.appFontScale * 100).roundToInt()}%",
         ) {
-            onChange(prefs.copy(appFontScale = nextStop(prefs.appFontScale, appScaleStops)))
+            update(prefs.copy(appFontScale = nextStop(prefs.appFontScale, appScaleStops)))
         }
         ChatMenuRow(
             label = L.settings.dialog.chatTextSize,
             icon = Icons.Outlined.FormatSize,
             detail = "${(prefs.chatFontScale * 100).roundToInt()}%",
         ) {
-            onChange(prefs.copy(chatFontScale = nextStop(prefs.chatFontScale, chatScaleStops)))
+            update(prefs.copy(chatFontScale = nextStop(prefs.chatFontScale, chatScaleStops)))
         }
         ChatMenuRow(
             label = L.settings.fonts.app,
@@ -176,7 +184,7 @@ internal fun AppearanceMenuButton(
             detail = prefs.resolvedAppFont().label(),
         ) {
             val next = nextEnum(prefs.resolvedAppFont(), desktopFontOptions)
-            onChange(prefs.copy(appFont = next.name))
+            update(prefs.copy(appFont = next.name))
         }
         ChatMenuRow(
             label = L.settings.fonts.chat,
@@ -184,7 +192,7 @@ internal fun AppearanceMenuButton(
             detail = prefs.resolvedChatFont().label(),
         ) {
             val next = nextEnum(prefs.resolvedChatFont(), desktopFontOptions)
-            onChange(prefs.copy(chatFont = next.name))
+            update(prefs.copy(chatFont = next.name))
         }
 
         ChatMenuDivider()
@@ -197,7 +205,7 @@ internal fun AppearanceMenuButton(
             } else L.settings.alpha.solid,
             active = surfaceConfig.live,
             enabled = surfaceConfig.effectsAvailable,
-        ) { onChange(prefs.copy(blurEffects = !prefs.blurEffects)) }
+        ) { update(prefs.copy(blurEffects = !prefs.blurEffects)) }
         if (surfaceConfig.live) {
             ChatMenuRow(
                 label = L.settings.alpha.strength,
@@ -205,7 +213,7 @@ internal fun AppearanceMenuButton(
                 detail = prefs.resolvedStrength().label(),
             ) {
                 val next = nextEnum(prefs.resolvedStrength(), GlassStrength.entries)
-                onChange(prefs.copy(glassStrength = next.name))
+                update(prefs.copy(glassStrength = next.name))
             }
         }
         ChatMenuRow(
@@ -213,13 +221,13 @@ internal fun AppearanceMenuButton(
             icon = Icons.Outlined.SlowMotionVideo,
             active = prefs.menuMotion && !prefs.reducedMotion,
             enabled = !prefs.reducedMotion,
-        ) { onChange(prefs.copy(menuMotion = !prefs.menuMotion)) }
+        ) { update(prefs.copy(menuMotion = !prefs.menuMotion)) }
         ChatMenuRow(
             label = L.pets.packs.motion,
             icon = Icons.Outlined.MotionPhotosOff,
             detail = if (prefs.reducedMotion) L.settings.alpha.solid else L.settings.alpha.standard,
             active = prefs.reducedMotion,
-        ) { onChange(prefs.copy(reducedMotion = !prefs.reducedMotion)) }
+        ) { update(prefs.copy(reducedMotion = !prefs.reducedMotion)) }
     }
 }
 

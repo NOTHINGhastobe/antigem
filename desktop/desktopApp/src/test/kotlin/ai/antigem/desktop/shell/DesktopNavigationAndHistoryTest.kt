@@ -507,4 +507,61 @@ internal class DesktopNavigationAndHistoryTest {
             scope.cancel()
         }
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun settingsAppearanceControlsReflectLiveUpdatesInsideMovablePrimaryPane() = runDesktopComposeUiTest(width = 1360, height = 800) {
+        val scope = CoroutineScope(SupervisorJob() + uiDispatcher)
+        val workspace = WorkspaceController(scope, roots, profiles, "fixture")
+        val nav = DesktopNavigationController(scope, prefs, workspace, Placement.initial())
+        try {
+            var appearance by mutableStateOf(DesktopAppearancePrefs())
+            nav.openSettings(DesktopNavigationController.SETTINGS_APPEARANCE, fromDrawer = false)
+
+            setContent {
+                DesktopTheme(prefs = appearance, effectsAvailableOverride = false) {
+                    DesktopShell(
+                        parent = null,
+                        controller = workspace,
+                        nav = nav,
+                        preferences = prefs,
+                        restored = Placement.initial(),
+                        warning = null,
+                        appearance = appearance,
+                        onAppearanceChange = { appearance = it.normalized() },
+                        selected = { _, _ -> },
+                        quit = {},
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.SYSTEM}").assertIsSelected()
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.DARK}").assertIsNotSelected()
+
+            // Selecting Dark must visibly select Dark and keep Dark selected when toggling Monet afterward
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.DARK}").performClick()
+            waitForIdle()
+            assertEquals(DesktopThemeMode.DARK, appearance.themeMode)
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.DARK}").assertIsSelected()
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.SYSTEM}").assertIsNotSelected()
+
+            onNodeWithTag("settings-monet-switch").performClick()
+            waitForIdle()
+            assertTrue(appearance.monet)
+            assertEquals(DesktopThemeMode.DARK, appearance.themeMode)
+            onNodeWithTag("settings-monet-switch").assertIsOn()
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.DARK}").assertIsSelected()
+
+            // Selecting Light updates selection again without losing Monet
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.LIGHT}").performClick()
+            waitForIdle()
+            assertEquals(DesktopThemeMode.LIGHT, appearance.themeMode)
+            assertTrue(appearance.monet)
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.LIGHT}").assertIsSelected()
+            onNodeWithTag("settings-theme-mode-${DesktopThemeMode.DARK}").assertIsNotSelected()
+        } finally {
+            workspace.close()
+            scope.cancel()
+        }
+    }
 }

@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -226,6 +228,7 @@ private fun DesktopAppearanceSettingsContent(
                     FilterChip(
                         selected = appearance.themeMode == mode,
                         onClick = { onChange(appearance.copy(themeMode = mode)) },
+                        modifier = Modifier.testTag("settings-theme-mode-$mode"),
                         label = {
                             Text(
                                 when (mode) {
@@ -238,7 +241,7 @@ private fun DesktopAppearanceSettingsContent(
                     )
                 }
             }
-            SettingsSwitchRow(L.settings.eta.monet, appearance.monet) { onChange(appearance.copy(monet = it)) }
+            SettingsSwitchRow(L.settings.eta.monet, appearance.monet, tag = "settings-monet-switch") { onChange(appearance.copy(monet = it)) }
             if (appearance.monet) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(Palette.TONAL_SPOT, Palette.VIBRANT, Palette.EXPRESSIVE, Palette.NEUTRAL).forEach { palette ->
@@ -298,20 +301,29 @@ private fun DesktopAppearanceSettingsContent(
 }
 
 @Composable
-private fun SettingsSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    tag: String? = null,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+        )
     }
 }
 
 @Composable
 private fun DesktopCodexSettingsContent(workspace: WorkspaceController) {
     val codex = workspace.codex
-    val snap = codex.state.value
+    val snap by codex.state.collectAsState()
     val colors = MaterialTheme.colorScheme
     SettingsCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
