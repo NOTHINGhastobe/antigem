@@ -22,7 +22,7 @@ private const val PREVIEW_MAX_LINE_CHARS = 2_000
 /** The dialog cuts a longer line into rows of this size, so no single row is huge to lay out. */
 private const val DIALOG_MAX_ROW_CHARS = 4_000
 
-private fun countLines(text: String): Int {
+internal fun countLines(text: String): Int {
     var n = 1
     for (c in text) if (c == '\n') n++
     return n

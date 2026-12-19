@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -452,7 +452,7 @@ internal object DesktopImageLoader {
                 if (contentType != null && (contentType.startsWith("text/html") || contentType.contains("xhtml") || contentType.contains("javascript"))) {
                     return DesktopImageResult.Failed(DesktopImageFailureKind.UNSUPPORTED, L.desktopRender.imageUnsupported)
                 }
-                val body = resp.body ?: return DesktopImageResult.Failed(DesktopImageFailureKind.MISSING, L.desktopRender.imageMissing)
+                val body = resp.body
                 if (body.contentLength() > DesktopImageLimits.MAX_ENCODED_BYTES) {
                     return DesktopImageResult.Failed(DesktopImageFailureKind.TOO_LARGE, L.desktopRender.imageTooLarge)
                 }
@@ -501,6 +501,7 @@ internal fun DesktopMarkdownImageView(
     val policy = LocalDesktopRendererPolicy.current
     val selectionHost = LocalUiSelectionHost.current
     val externalOpener = LocalDesktopExternalUrlOpener.current
+    val onBlockedLink = LocalDesktopBlockedLinkObserver.current
     val ink = messageInk()
 
     var result by remember(source, base64, mimeType, policy.enableImageDecode, mediaContext.allowRemoteNetwork) {
@@ -562,7 +563,11 @@ internal fun DesktopMarkdownImageView(
                     failure = current,
                     onCopy = { selectionHost.copyText("Image source", source.ifBlank { alt }) },
                     onOpenExternal = if (SafeLinkPolicy.isSafeExternalWebUrl(source)) {
-                        { externalOpener.open(source) }
+                        {
+                            if (!externalOpener.open(source)) {
+                                onBlockedLink(source, L.desktopRender.blockedLink)
+                            }
+                        }
                     } else null,
                 )
             }
@@ -596,7 +601,7 @@ private fun DesktopImageFallbackCard(
     source: String,
     failure: DesktopImageResult.Failed,
     onCopy: () -> Boolean,
-    onOpenExternal: (() -> Boolean)?,
+    onOpenExternal: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     var copied by remember(source) { mutableStateOf(false) }
@@ -651,10 +656,10 @@ private fun DesktopImageFallbackCard(
                 }
                 if (onOpenExternal != null) {
                     OutlinedButton(
-                        onClick = { onOpenExternal() },
+                        onClick = onOpenExternal,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                     ) {
-                        Icon(Icons.Outlined.OpenInNew, null, Modifier.size(14.dp))
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(L.desktopRender.openInBrowser, fontSize = 11.5.sp)
                     }

@@ -12,6 +12,7 @@ import ai.antigem.data.agent.queue.QueueView
 import ai.antigem.data.media.DesktopInlineMediaCache
 import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
 import ai.antigem.desktop.profile.*
+import ai.antigem.desktop.render.DesktopMediaContext
 import ai.antigem.desktop.transport.*
 import ai.antigem.domain.model.*
 import ai.antigem.ui.chat.ScreenFeed
@@ -221,6 +222,7 @@ internal data class DesktopCodexSnapshot(
     val reconciling: Boolean = false,
     val reconcileMessage: String? = null,
     val lastToast: String? = null,
+    val mediaContext: DesktopMediaContext = DesktopMediaContext(),
 ) {
     val messages get() = feed.messages
     val isLoadingConversation get() = feed.loadingFor(currentConversation?.id)
@@ -249,6 +251,7 @@ internal class DesktopCodexController(
     private var activeGeneration: BridgeGeneration? = null
     private var activeTransport: StateFlow<Connection>? = null
     private var activeWorkspace: Project? = null
+    private var activeMediaContext: DesktopMediaContext = DesktopMediaContext()
     private var closed = false
 
     fun open(generation: BridgeGeneration, transport: StateFlow<Connection>, workspace: Project? = null) {
@@ -294,6 +297,7 @@ internal class DesktopCodexController(
         activeGeneration = null
         activeTransport = null
         activeWorkspace = null
+        activeMediaContext = DesktopMediaContext()
     }
 
     private suspend fun runSession(
@@ -408,10 +412,17 @@ internal class DesktopCodexController(
                             val cacheRoot = roots.session(owner).cache
                             val mediaCache = DesktopInlineMediaCache(cacheRoot) { sessionScope.ensureActive() }
                             val codexTransport = codexService.codexTransport()
+                            val bridgeBase = codexTransport.baseHttpUrl().trimEnd('/')
+                            activeMediaContext = DesktopMediaContext(
+                                inlineMediaCache = mediaCache,
+                                bridgeBaseUrl = bridgeBase,
+                                bridgeHttpClient = codexTransport.httpClient,
+                                workspaceUri = workspace?.path,
+                            )
                             val host = DesktopCodexBackendHost(
                                 cache = mediaCache,
                                 mediaDir = cacheRoot.resolve("inline-media"),
-                                baseBridgeUrl = codexTransport.baseHttpUrl().trimEnd('/'),
+                                baseBridgeUrl = bridgeBase,
                                 workspacePath = { workspace?.path },
                             )
                             val client = CodexBridgeClient(codexTransport, ioDispatcher)
@@ -454,6 +465,7 @@ internal class DesktopCodexController(
                             savedDrafts = session.savedDrafts(),
                             editor = session.editor.value,
                             queueView = session.queue.view.value,
+                            mediaContext = activeMediaContext,
                         )
 
                         fun publish() {
@@ -463,6 +475,12 @@ internal class DesktopCodexController(
                             val previous = mutable.value.feed
                             val feed = if (previous.chatId == cur?.id && previous.messages === messages && previous.loading == loading)
                                 previous else ScreenFeed(cur?.id, messages, loading)
+                            val effectiveWorkspace = cur?.workspaceUri?.takeIf { it.isNotBlank() } ?: workspace?.path
+                            val effectiveMedia = if (activeMediaContext.workspaceUri == effectiveWorkspace) {
+                                activeMediaContext
+                            } else {
+                                activeMediaContext.copy(workspaceUri = effectiveWorkspace)
+                            }
                             mutable.value = mutable.value.copy(
                                 probing = false,
                                 codexState = backend.chatState.value.let { if (it == CodexState.CHECKING) probedState else it },
@@ -489,6 +507,7 @@ internal class DesktopCodexController(
                                 editor = session.editor.value,
                                 queueView = session.queue.view.value,
                                 hasOlderHistory = cur != null && backend.hasOlderHistory(cur.id),
+                                mediaContext = effectiveMedia,
                             )
                         }
 

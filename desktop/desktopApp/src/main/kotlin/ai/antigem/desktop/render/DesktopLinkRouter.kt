@@ -78,17 +78,16 @@ internal class DesktopSafeUriHandler(
     private val onBlocked: (url: String, reason: String) -> Unit = { _, _ -> },
 ) : UriHandler {
     override fun openUri(uri: String) {
-        when (val classified = SafeLinkPolicy.classify(uri)) {
-            is SafeLinkPolicy.ClassifiedLink -> when (classified.kind) {
-                SafeLinkPolicy.LinkKind.WEB -> {
-                    if (!externalOpener.open(classified.target)) {
-                        onBlocked(uri, L.desktopRender.blockedLink)
-                    }
+        val classified = SafeLinkPolicy.classify(uri)
+        when (classified.kind) {
+            SafeLinkPolicy.LinkKind.WEB -> {
+                if (!externalOpener.open(classified.target)) {
+                    onBlocked(uri, L.desktopRender.blockedLink)
                 }
-                SafeLinkPolicy.LinkKind.FILE -> fileLinkHandler.onOpenFile(classified.target)
-                SafeLinkPolicy.LinkKind.CONVERSATION -> fileLinkHandler.onOpenConversation(classified.target)
-                SafeLinkPolicy.LinkKind.BLOCKED -> onBlocked(uri, classified.reason ?: L.desktopRender.blockedLink)
             }
+            SafeLinkPolicy.LinkKind.FILE -> fileLinkHandler.onOpenFile(classified.target)
+            SafeLinkPolicy.LinkKind.CONVERSATION -> fileLinkHandler.onOpenConversation(classified.target)
+            SafeLinkPolicy.LinkKind.BLOCKED -> onBlocked(uri, classified.reason ?: L.desktopRender.blockedLink)
         }
     }
 }

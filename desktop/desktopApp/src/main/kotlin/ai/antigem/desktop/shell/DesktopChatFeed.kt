@@ -2,6 +2,7 @@
 // and ChatHistoryPaging.kt (GPL-3.0). Desktop keeps native wheel and selection handling.
 package ai.antigem.desktop.shell
 
+import ai.antigem.desktop.render.DesktopBlockUiState
 import ai.antigem.ui.chat.*
 import ai.antigem.ui.foundation.LocalUiSelectionHost
 import androidx.compose.foundation.focusable
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 internal class DesktopFeedInteractions {
     val expanded = mutableStateMapOf<String, Boolean>()
     val answers = mutableMapOf<String, QuestionDraft>()
+    val blocks = DesktopBlockUiState()
 }
 
 internal class QuestionDraft {

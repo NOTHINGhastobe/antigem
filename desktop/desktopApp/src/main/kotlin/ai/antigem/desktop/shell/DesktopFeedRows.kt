@@ -1,18 +1,22 @@
 package ai.antigem.desktop.shell
 
 import ai.antigem.data.agent.PromptText
+import ai.antigem.desktop.render.buildMessageContentForMarkdown
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
 import ai.antigem.ui.chat.FeedRow
 import ai.antigem.ui.chat.FeedWindow
 import ai.antigem.ui.chat.OLDER_LOADER_KEY
+import ai.antigem.ui.components.MarkdownBlock
+import ai.antigem.ui.components.MemoryBlocks
+import ai.antigem.ui.components.parseMarkdownBlocks
 import androidx.compose.runtime.Immutable
 
 private val THOUGHT_BLOCK = Regex("""<!-- thought(?::streaming)? -->[\s\S]*?<!-- /thought -->""")
 private val TOOL_MARKER = Regex("""<!-- tool_call:[^>]+ -->""")
 private val ERROR_BLOCK = Regex("""<!-- error -->\s*([\s\S]*?)\s*<!-- /error -->""")
 
-/** Text-only renderer until the rich block phase. Clean once per changed message on the row worker. */
+/** Parsed desktop feed row: rich Markdown blocks are computed once per changed message on the row worker. */
 @Immutable
 internal class DesktopMessageRow(val message: ChatMessage) : FeedRow {
     override val key = "message_${message.id}"
@@ -25,6 +29,12 @@ internal class DesktopMessageRow(val message: ChatMessage) : FeedRow {
         .replace(TOOL_MARKER, "")
         .replace(ERROR_BLOCK) { match -> "Error: " + match.groupValues[1] }
         .trim()
+    val copyableText: String = if (message.role == MessageRole.USER) text else MemoryBlocks.strip(text).trim()
+    val blocks: List<MarkdownBlock> = if (message.role == MessageRole.USER) {
+        emptyList()
+    } else {
+        parseMarkdownBlocks(buildMessageContentForMarkdown(message), message.toolCalls)
+    }
 }
 
 internal object DesktopOlderLoader : FeedRow {

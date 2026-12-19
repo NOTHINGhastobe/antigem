@@ -4,6 +4,7 @@ import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
 import ai.antigem.domain.model.ToolCall
 import ai.antigem.ui.chat.FeedWindowState
+import ai.antigem.ui.components.MarkdownBlock
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -72,5 +73,35 @@ class DesktopFeedRowsTest {
         for (id in listOf("A", "B", "C", "D")) tails.keep(id, DesktopFeedRows.build(history(2, id), null, false))
         assertNull(tails.take("A"))
         assertNotNull(tails.take("B"))
+    }
+
+    @Test fun richMarkdownBlocksParsePerChangedRowAndPreservePrefixIdentityWhileStreaming() {
+        val settled = ChatMessage(
+            id = "m0",
+            conversationId = "A",
+            role = MessageRole.ASSISTANT,
+            content = "# Title\n\n```mermaid\ngraph TD\nA-->B\n```",
+            thoughtText = "Thinking first",
+        )
+        val live = ChatMessage(
+            id = "m1",
+            conversationId = "A",
+            role = MessageRole.ASSISTANT,
+            content = "```kotlin\nval x = 1",
+            isStreaming = true,
+        )
+        var rows = DesktopFeedRows.build(listOf(settled, live), null, false)
+        val firstRow = rows.prefix.single() as DesktopMessageRow
+        assertTrue(firstRow.blocks.any { it is MarkdownBlock.AgentThought })
+        assertTrue(firstRow.blocks.any { it is MarkdownBlock.Header })
+        assertTrue(firstRow.blocks.any { it is MarkdownBlock.Mermaid && it.complete })
+        assertTrue(rows.last.blocks.single() is MarkdownBlock.Code)
+        assertFalse((rows.last.blocks.single() as MarkdownBlock.Code).complete)
+
+        val prefix = rows.prefix
+        val closedLive = live.copy(content = "```kotlin\nval x = 1\n```", isStreaming = false)
+        rows = DesktopFeedRows.build(listOf(settled, closedLive), null, false, rows)
+        assertSame(prefix, rows.prefix)
+        assertTrue((rows.last.blocks.single() as MarkdownBlock.Code).complete)
     }
 }

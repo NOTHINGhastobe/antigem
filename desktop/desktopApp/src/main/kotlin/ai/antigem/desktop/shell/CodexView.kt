@@ -6,6 +6,17 @@ import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.str
 import ai.antigem.data.agent.queue.QueuePause
 import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
+import ai.antigem.desktop.render.DesktopConversationExporter
+import ai.antigem.desktop.render.DesktopFileLinkDialog
+import ai.antigem.desktop.render.DesktopFullOutputDialog
+import ai.antigem.desktop.render.DesktopMarkdownBlocks
+import ai.antigem.desktop.render.DesktopMarkdownDocDialog
+import ai.antigem.desktop.render.DesktopMarkdownImageView
+import ai.antigem.desktop.render.DesktopRichToolOutputBody
+import ai.antigem.desktop.render.DesktopSafeUriHandler
+import ai.antigem.desktop.render.LocalDesktopBlockedLinkObserver
+import ai.antigem.desktop.render.LocalDesktopExternalUrlOpener
+import ai.antigem.desktop.render.LocalDesktopMediaContext
 import ai.antigem.desktop.session.DesktopCodexController
 import ai.antigem.desktop.session.DesktopCodexSnapshot
 import ai.antigem.desktop.theme.ChatTextScaleScope
@@ -23,8 +34,12 @@ import ai.antigem.ui.chat.ComposerCornerRadius
 import ai.antigem.ui.chat.ComposerMinTotalHeight
 import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.ChatActionIcons
+import ai.antigem.ui.components.FileLinkHandler
+import ai.antigem.ui.components.LocalChatWorkspace
+import ai.antigem.ui.components.LocalFileLinkHandler
 import ai.antigem.ui.components.WaveDivider
 import ai.antigem.ui.components.messagePanel
+import ai.antigem.ui.components.shortPath
 import ai.antigem.ui.components.uiSurfacePanel
 import ai.antigem.ui.foundation.LocalUiSelectionHost
 import androidx.compose.foundation.*
@@ -34,9 +49,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -48,6 +65,31 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
     if (!snapshot.open) return
 
     val chatScheme = LocalChatScheme.current
+    val externalOpener = LocalDesktopExternalUrlOpener.current
+    val selectionHost = LocalUiSelectionHost.current
+    var inspectedFileLink by remember { mutableStateOf<String?>(null) }
+    var previewMarkdownDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var fullToolOutput by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var blockedLinkNotice by remember { mutableStateOf<String?>(null) }
+    var exportedCopied by remember(snapshot.currentConversation?.id, snapshot.messages.size) { mutableStateOf(false) }
+
+    val activeWorkspaceUri = snapshot.currentConversation?.workspaceUri?.takeIf { it.isNotBlank() }
+        ?: snapshot.selectedWorkspace?.path
+    val fileLinkHandler = remember(controller) {
+        FileLinkHandler(
+            onOpenFile = { inspectedFileLink = it },
+            onShowDetails = { inspectedFileLink = it },
+            onOpenConversation = { controller.selectConversation(it) },
+        )
+    }
+    val safeUriHandler = remember(externalOpener, fileLinkHandler) {
+        DesktopSafeUriHandler(
+            externalOpener = externalOpener,
+            fileLinkHandler = fileLinkHandler,
+            onBlocked = { _, reason -> blockedLinkNotice = reason },
+        )
+    }
+
     EtaSurface(chatScheme) {
         val colors = MaterialTheme.colorScheme
         val panelShape = RoundedCornerShape(16.dp)
@@ -184,13 +226,49 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(current.title, style = ChatType.title, color = colors.onSurface, modifier = Modifier.weight(1f))
+                                if (snapshot.messages.isNotEmpty()) {
+                                    TextButton(
+                                        onClick = {
+                                            val md = DesktopConversationExporter.exportMarkdown(
+                                                title = current.title,
+                                                conversationId = current.id,
+                                                messages = snapshot.messages,
+                                            )
+                                            exportedCopied = selectionHost.copyText(current.title, md)
+                                        }
+                                    ) {
+                                        Text(if (exportedCopied) L.common.copied else L.desktopRender.exportMarkdown)
+                                    }
+                                }
                             }
                             if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
                             snapshot.conversationError?.let { Text(it, color = colors.error) }
                             snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
+                            blockedLinkNotice?.let { notice ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        "${L.desktopRender.blockedLink}: $notice",
+                                        color = colors.error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = { blockedLinkNotice = null }) { Text(L.common.close) }
+                                }
+                            }
 
                             ChatTextScaleScope {
-                                CompositionLocalProvider(LocalChatType provides ChatType.answer) {
+                                CompositionLocalProvider(
+                                    LocalChatType provides ChatType.answer,
+                                    LocalChatWorkspace provides activeWorkspaceUri,
+                                    LocalFileLinkHandler provides fileLinkHandler,
+                                    LocalDesktopMediaContext provides snapshot.mediaContext,
+                                    LocalDesktopBlockedLinkObserver provides { _, reason -> blockedLinkNotice = reason },
+                                    LocalUriHandler provides safeUriHandler,
+                                ) {
                                     val owner = snapshot.feedOwner
                                     DesktopChatFeed(
                                         owner, snapshot.feed, snapshot.hasOlderHistory,
@@ -199,7 +277,15 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                                         trim = { controller.trimFeed(owner, current.id) },
                                         loadFailed = snapshot.conversationError != null,
                                     ) { row, actions, readOnly ->
-                                        MessageCard(row, actions, readOnly, !snapshot.isStreaming, controller, owner)
+                                        MessageCard(
+                                            row = row,
+                                            actions = actions,
+                                            readOnly = readOnly,
+                                            canRetry = !snapshot.isStreaming,
+                                            controller = controller,
+                                            owner = owner,
+                                            onOpenFullOutput = { title, output -> fullToolOutput = title to output },
+                                        )
                                     }
                                 }
                             }
@@ -220,6 +306,29 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                 }
             }
         }
+    }
+
+    inspectedFileLink?.let { link ->
+        DesktopFileLinkDialog(
+            rawLink = link,
+            workspaceUri = activeWorkspaceUri,
+            onDismiss = { inspectedFileLink = null },
+            onPreviewMarkdown = { path, content -> previewMarkdownDoc = path to content },
+        )
+    }
+    previewMarkdownDoc?.let { (path, content) ->
+        DesktopMarkdownDocDialog(
+            title = shortPath(path, activeWorkspaceUri),
+            markdown = content,
+            onDismiss = { previewMarkdownDoc = null },
+        )
+    }
+    fullToolOutput?.let { (title, output) ->
+        DesktopFullOutputDialog(
+            title = title,
+            output = output,
+            onDismiss = { fullToolOutput = null },
+        )
     }
 }
 
@@ -296,13 +405,15 @@ private fun MessageCard(
     canRetry: Boolean,
     controller: DesktopCodexController,
     owner: Any,
+    onOpenFullOutput: (title: String, output: String) -> Unit,
 ) {
     val msg = row.message
     val colors = MaterialTheme.colorScheme
     val selectionHost = LocalUiSelectionHost.current
+    val workspace = LocalChatWorkspace.current
     val bg = if (msg.role == MessageRole.USER) AppColors.userBubble else colors.surfaceContainer
     val border = colors.onSurface.copy(alpha = 0.08f)
-    val cleaned = row.text
+    val cleaned = row.copyableText
     var copied by remember(msg.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().messagePanel(bg, border).padding(12.dp),
@@ -351,41 +462,81 @@ private fun MessageCard(
                 }
             }
         }
-        msg.thoughtText?.takeIf { it.isNotBlank() }?.let { thought ->
-            Text("Thinking: $thought", color = colors.onSurfaceVariant, style = ChatType.thinking.body)
-        }
-        if (cleaned.isNotBlank()) {
-            Text(
-                cleaned,
-                style = if (msg.role == MessageRole.USER) ChatType.user else ChatType.answer.body,
-                color = colors.onSurface,
-            )
-        }
 
-        msg.toolCalls.forEach { tc ->
-            if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
-                if (!readOnly) QuestionCard(tc, tc.questionnaire!!, controller,
-                    actions.answers.getOrPut(tc.id) { QuestionDraft() })
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = AppColors.codeBg,
-                    border = BorderStroke(1.dp, colors.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "${tc.name} [${tc.status}]  ${tc.command}",
-                            style = ChatType.answer.code,
-                            color = AppColors.codeText,
-                        )
-                        DesktopToolOutput(tc, actions, readOnly) {
-                            controller.requestToolDetail(tc, owner, msg.conversationId)
+        if (msg.role == MessageRole.USER) {
+            if (msg.attachments.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    msg.attachments.forEach { att ->
+                        if (att.isImage) {
+                            val src = att.localUri?.takeIf { it.isNotBlank() } ?: att.path
+                            DesktopMarkdownImageView(
+                                source = src,
+                                alt = att.name,
+                                base64 = att.base64,
+                                mimeType = att.mimeType,
+                                maxHeight = 220.dp,
+                            )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = colors.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, colors.outlineVariant),
+                            ) {
+                                Text(
+                                    text = att.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurface,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
+            if (row.text.isNotBlank()) {
+                Text(
+                    row.text,
+                    style = ChatType.user.copy(textDirection = TextDirection.Content),
+                    color = colors.onSurface,
+                )
+            }
+        } else if (row.blocks.isNotEmpty()) {
+            DesktopMarkdownBlocks(
+                blocks = row.blocks,
+                messageKey = msg.id,
+                uiState = actions.blocks,
+                onOpenFullOutput = onOpenFullOutput,
+                renderTool = { tc ->
+                    if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
+                        if (!readOnly) QuestionCard(
+                            tc,
+                            tc.questionnaire!!,
+                            controller,
+                            actions.answers.getOrPut(tc.id) { QuestionDraft() },
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = AppColors.codeBg,
+                            border = BorderStroke(1.dp, colors.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "${tc.name} [${tc.status}]  ${shortPath(tc.command, workspace)}",
+                                    style = ChatType.answer.code.copy(textDirection = TextDirection.Ltr),
+                                    color = AppColors.codeText,
+                                )
+                                DesktopToolOutput(tc, actions, readOnly, onOpenFullOutput) {
+                                    controller.requestToolDetail(tc, owner, msg.conversationId)
+                                }
+                            }
+                        }
+                    }
+                },
+            )
         }
+
         msg.tokenUsage?.takeIf { it.totalTokens > 0 }?.let { u ->
             Text(
                 "Tokens: ${u.totalTokens} (in ${u.promptTokens} / out ${u.outputTokens})",
@@ -402,28 +553,20 @@ internal fun DesktopToolOutput(
     tool: ToolCall,
     actions: DesktopFeedInteractions,
     readOnly: Boolean,
+    onOpenFullOutput: ((title: String, output: String) -> Unit)? = null,
     requestDetail: () -> Unit,
 ) {
     val expanded = actions.expanded[tool.id] == true
-    if (tool.output.isNotBlank()) {
-        Text(
-            if (expanded) tool.output else tool.output.take(600),
-            style = ChatType.thinking.code,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    if (readOnly) return
-    if (tool.detailPending) {
-        OutlinedButton(onClick = {
-            actions.expanded[tool.id] = true
-            requestDetail()
-        }) { Text(C.loadFullOutput) }
-    }
-    if (expanded || (!tool.detailPending && tool.output.length > 600)) {
-        OutlinedButton(onClick = {
+    DesktopRichToolOutputBody(
+        tool = tool,
+        expanded = expanded,
+        readOnly = readOnly,
+        onToggleExpanded = {
             if (expanded) actions.expanded.remove(tool.id) else actions.expanded[tool.id] = true
-        }) { Text(if (expanded) L.common.collapse else L.common.expand) }
-    }
+        },
+        requestDetail = requestDetail,
+        onOpenFullOutput = onOpenFullOutput,
+    )
 }
 
 @Composable

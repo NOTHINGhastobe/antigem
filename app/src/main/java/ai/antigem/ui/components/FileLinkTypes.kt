@@ -78,7 +78,7 @@ object SafeLinkPolicy {
 
     private val SCHEME_PREFIX = Regex("^([A-Za-z][A-Za-z0-9+.\\-]*):")
     private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
-    private val CONVERSATION_ID_REGEX = Regex("^[A-Za-z0-9._:/-]{1,200}$")
+    private val CONVERSATION_ID_REGEX = Regex("^[A-Za-z0-9._:-]{1,200}$")
     private val BIDI_CONTROL_REGEX = Regex("[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]")
 
     /** Strips BiDi override/isolate controls so link titles cannot spoof extensions or domains. */
@@ -113,8 +113,8 @@ object SafeLinkPolicy {
                     if (!trimmed.startsWith("conversation://", ignoreCase = true)) {
                         ClassifiedLink(LinkKind.BLOCKED, trimmed, "Malformed conversation URI")
                     } else {
-                        val id = trimmed.substring("conversation://".length).substringBefore('#').substringBefore('/').trim()
-                        if (id.isNotEmpty() && CONVERSATION_ID_REGEX.matches(id)) {
+                        val id = trimmed.substring("conversation://".length).substringBefore('#').trim()
+                        if (id.isNotEmpty() && id != "." && !id.contains("..") && CONVERSATION_ID_REGEX.matches(id)) {
                             ClassifiedLink(LinkKind.CONVERSATION, id)
                         } else {
                             ClassifiedLink(LinkKind.BLOCKED, trimmed, "Invalid conversation ID")
