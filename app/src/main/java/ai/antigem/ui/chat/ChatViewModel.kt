@@ -1359,19 +1359,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * Messages of the chat on screen, from the agent that owns it; while the agent loads a chat opened before, its kept
      * newest part (see [ChatTails]).
      */
-    /**
-     * What the chat screen shows, made in one step: its messages and whether it is still loading. Separately, the agent's
-     * "done loading" could reach the screen before its messages (two updates), and the chat flashed empty in between.
-     * (A plain class: every update is a new value, never compared message by message.)
-     */
-    class ScreenFeed(val messages: List<ChatMessage>, val loading: Boolean)
-
     val screenFeed: StateFlow<ScreenFeed> =
         combine(store.currentConversation, agentMessages, agentLoading, ChatTails.version) { conv, msgs, loading, _ ->
             val out = ChatTails.pick(conv?.id, conv?.agent, msgs.forConversation(conv?.id), loading)
             val shownLoading = loading || ChatTails.awaitingAgent(conv?.id)
-            ScreenFeed(out, shownLoading)
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, ScreenFeed(agentMessages.value, agentLoading.value))
+            ScreenFeed(conv?.id, out, shownLoading)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, ScreenFeed(store.currentConversation.value?.id, agentMessages.value, agentLoading.value))
 
     /** Messages of the chat on screen (see [screenFeed]). */
     val messages: StateFlow<List<ChatMessage>> =

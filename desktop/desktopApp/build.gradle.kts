@@ -61,7 +61,7 @@ kotlin {
             "ChatBackdropCore.kt", "ChatCircleButton.kt", "ChatActionIcons.kt", "WaveDivider.kt",
             "UiA11y.kt", "AgentBrand.kt", "MessageInk.kt", "ChatMenu.kt", "ChatMenuHost.kt",
             "AgentStatusDot.kt",
-            "ChatFrameMetrics.kt", "ChatHeaderFrame.kt",
+            "ChatFrameMetrics.kt", "ChatHeaderFrame.kt", "FeedWindow.kt", "WindowedChatFeed.kt",
         )
     }
     sourceSets.named("test") {
@@ -74,13 +74,14 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/ai/antigem/data/devicelink")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/theme")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/components")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/chat")
         kotlin.include(
             "LinkWireTest.kt", "PairingTest.kt", "NearbyTest.kt", "PeerChannelsTest.kt", "LinkedServicesTest.kt", "HostPermissionsTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
             "ai/**", "HubProtoJsonTest.kt", "WireProtocolTest.kt",
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
             "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt",
-            "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt",
+            "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt", "FeedWindowTest.kt",
         )
     }
 }

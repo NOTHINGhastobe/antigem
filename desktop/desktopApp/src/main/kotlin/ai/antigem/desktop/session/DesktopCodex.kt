@@ -14,6 +14,7 @@ import ai.antigem.data.remote.dto.AskQuestionResponseItemDto
 import ai.antigem.desktop.profile.*
 import ai.antigem.desktop.transport.*
 import ai.antigem.domain.model.*
+import ai.antigem.ui.chat.ScreenFeed
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
@@ -208,9 +209,9 @@ internal data class DesktopCodexSnapshot(
     val conversations: List<Conversation> = emptyList(),
     val savedDrafts: List<Editor> = emptyList(),
     val currentConversation: Conversation? = null,
-    val messages: List<ChatMessage> = emptyList(),
+    val feedOwner: Any = Any(),
+    val feed: ScreenFeed = ScreenFeed(null, emptyList(), false),
     val isStreaming: Boolean = false,
-    val isLoadingConversation: Boolean = false,
     val conversationError: String? = null,
     val notice: String? = null,
     val pendingApprovals: List<CodexPending> = emptyList(),
@@ -220,7 +221,10 @@ internal data class DesktopCodexSnapshot(
     val reconciling: Boolean = false,
     val reconcileMessage: String? = null,
     val lastToast: String? = null,
-)
+) {
+    val messages get() = feed.messages
+    val isLoadingConversation get() = feed.loadingFor(currentConversation?.id)
+}
 
 /**
  * Owns one desktop Codex chat session bound to an attached local [BridgeGeneration].
@@ -454,6 +458,11 @@ internal class DesktopCodexController(
 
                         fun publish() {
                             val cur = backend.currentConversation.value
+                            val messages = backend.messages.value
+                            val loading = backend.isLoadingConversation.value
+                            val previous = mutable.value.feed
+                            val feed = if (previous.chatId == cur?.id && previous.messages === messages && previous.loading == loading)
+                                previous else ScreenFeed(cur?.id, messages, loading)
                             mutable.value = mutable.value.copy(
                                 probing = false,
                                 codexState = backend.chatState.value.let { if (it == CodexState.CHECKING) probedState else it },
@@ -472,12 +481,11 @@ internal class DesktopCodexController(
                                 conversations = backend.conversations.value,
                                 savedDrafts = session.savedDrafts(),
                                 currentConversation = cur,
-                                messages = backend.messages.value,
+                                feed = feed,
                                 isStreaming = backend.isStreaming.value,
-                                isLoadingConversation = backend.isLoadingConversation.value,
                                 conversationError = backend.conversationError.value,
                                 notice = backend.notice.value,
-                                pendingApprovals = backend.pendingApprovals.value,
+                                pendingApprovals = backend.pendingApprovals.value.filter { cur != null && it.threadId == cur.id },
                                 editor = session.editor.value,
                                 queueView = session.queue.view.value,
                                 hasOlderHistory = cur != null && backend.hasOlderHistory(cur.id),
@@ -559,12 +567,8 @@ internal class DesktopCodexController(
                     } else if (currentCoroutineContext().isActive &&
                         (transport.value as? Connection.Attached)?.service !== generation
                     ) {
-                        mutable.value = mutable.value.copy(
-                            sessionReady = false,
-                            probing = false,
-                            codexState = CodexState.OFFLINE,
-                            isStreaming = false,
-                        )
+                        // Detach also retires the viewport owner and all transcript references.
+                        mutable.value = DesktopCodexSnapshot(open = true, codexState = CodexState.OFFLINE)
                     } else {
                         throw e
                     }
@@ -647,13 +651,21 @@ internal class DesktopCodexController(
         backend.regenerate(assistantMessageId)
     }
 
-    fun loadOlder() = enqueue { _, backend ->
-        backend.loadOlder()
+    /** A queued viewport callback must still belong to the same live session and selected thread. */
+    private fun feedCommand(owner: Any, id: String?, action: (CodexChatBackend) -> Unit) = enqueue { _, backend ->
+        if (id != null && mutable.value.feedOwner === owner && backend.currentConversation.value?.id == id &&
+            !backend.isLoadingConversation.value) action(backend)
     }
 
-    fun requestToolDetail(toolCall: ToolCall) = enqueue { _, backend ->
-        backend.requestToolDetail(toolCall)
+    fun loadOlder(owner: Any = state.value.feedOwner, id: String? = state.value.feed.chatId) =
+        feedCommand(owner, id) { it.loadOlder() }
+
+    fun trimFeed(owner: Any, id: String) = feedCommand(owner, id) {
+        if (!it.isStreaming.value && it.pendingApprovals.value.isEmpty()) it.trimToNewest()
     }
+
+    fun requestToolDetail(toolCall: ToolCall, owner: Any = state.value.feedOwner, id: String? = state.value.feed.chatId) =
+        feedCommand(owner, id) { it.requestToolDetail(toolCall) }
 
     fun retryConnections() {
         val backend = activeBackend
@@ -763,4 +775,22 @@ internal class DesktopCodexController(
     }
 
     internal suspend fun flushPrefs(): Boolean = activePrefs?.flush() ?: true
+
+    internal suspend fun flushSession() {
+        val done = CompletableDeferred<Unit>()
+        val ch = commands ?: return
+        if (!ch.trySend {
+            try {
+                activeSession?.flush()
+            } finally {
+                done.complete(Unit)
+            }
+        }.isSuccess) return
+        val handle = runJob?.invokeOnCompletion { done.complete(Unit) }
+        try {
+            done.await()
+        } finally {
+            handle?.dispose()
+        }
+    }
 }

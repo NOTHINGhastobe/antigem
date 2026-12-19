@@ -362,12 +362,17 @@ internal class DesktopCodexTest {
                 assertTrue(tools.any { it.toolType == ToolType.MCP && it.output == "ok" })
                 assertTrue(tools.any { it.toolType == ToolType.SEARCH_WEB })
 
+                // A late viewport from a different session or thread cannot request data.
+                codex.loadOlder(Any(), "thread-tools")
+                codex.requestToolDetail(cmd, loaded.feedOwner, "previous-thread")
                 codex.requestToolDetail(cmd)
                 val detailed = codex.await { snap ->
                     snap.messages.lastOrNull()?.toolCalls?.firstOrNull { it.name == "shell" }?.detailPending == false
                 }
                 assertTrue(detailed.messages.last().toolCalls.first { it.name == "shell" }.output.contains("FULL OUTPUT LINE 2"))
 
+                assertEquals(1, dispatcher.rpcCalls.count { it.first == "thread/items/list" })
+                assertEquals(1, dispatcher.rpcCalls.count { it.first == "thread/turns/list" })
                 codex.loadOlder()
                 val withOlder = codex.await { !it.hasOlderHistory && it.messages.size == 4 }
                 assertEquals("Older question", withOlder.messages.first().content)
@@ -623,6 +628,7 @@ internal class DesktopCodexTest {
                 codex.await { it.currentConversation?.id?.startsWith("codex-new-") == true }
                 codex.editDraft("unsent draft text", 2, 6)
                 codex.await { snap -> snap.editor?.let { it.message?.text == "unsent draft text" && it.anchor == 2 && it.cursor == 6 } == true }
+                codex.flushSession()
             }
         } finally {
             t1.close()
@@ -657,6 +663,9 @@ internal class DesktopCodexTest {
                 t2.close()
                 val detached = codex.await { !it.sessionReady && it.codexState == CodexState.OFFLINE }
                 assertFalse(detached.isStreaming)
+                assertTrue(detached.messages.isEmpty())
+                assertTrue(detached.pendingApprovals.isEmpty())
+                assertNotSame(afterLateA.feedOwner, detached.feedOwner)
             }
         } finally {
             t2.close()

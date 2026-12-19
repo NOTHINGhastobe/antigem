@@ -41,15 +41,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-private val THOUGHT_BLOCK = Regex("""<!-- thought(?::streaming)? -->[\s\S]*?<!-- /thought -->""")
-private val TOOL_MARKER = Regex("""<!-- tool_call:[^>]+ -->""")
-private val ERROR_BLOCK = Regex("""<!-- error -->\s*([\s\S]*?)\s*<!-- /error -->""")
-
-/**
- * Temporary Phase 10 desktop view consuming production [DesktopCodexController] state directly.
- * Uses Phase 11 shared theme roles, typography, and representative components.
- * Retire in Phases 12–15 when shared chat UI lands.
- */
+/** The feed shares windowing with Android. Thread controls and the editor remain desktop-owned. */
 @Composable
 internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
     val snapshot by controller.state.collectAsState()
@@ -192,9 +184,6 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(current.title, style = ChatType.title, color = colors.onSurface, modifier = Modifier.weight(1f))
-                                if (snapshot.hasOlderHistory) {
-                                    OutlinedButton(onClick = controller::loadOlder) { Text(C.loadOlder) }
-                                }
                             }
                             if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
                             snapshot.conversationError?.let { Text(it, color = colors.error) }
@@ -202,22 +191,23 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController) {
 
                             ChatTextScaleScope {
                                 CompositionLocalProvider(LocalChatType provides ChatType.answer) {
-                                    LocalUiSelectionHost.current.Selectable {
-                                        Column(
-                                            Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 460.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                                        ) {
-                                            snapshot.messages.forEach { msg ->
-                                                MessageCard(msg, !snapshot.isStreaming, controller)
-                                            }
-                                        }
+                                    val owner = snapshot.feedOwner
+                                    DesktopChatFeed(
+                                        owner, snapshot.feed, snapshot.hasOlderHistory,
+                                        busy = snapshot.isStreaming || snapshot.pendingApprovals.isNotEmpty(),
+                                        loadOlder = { controller.loadOlder(owner, current.id) },
+                                        trim = { controller.trimFeed(owner, current.id) },
+                                        loadFailed = snapshot.conversationError != null,
+                                    ) { row, actions, readOnly ->
+                                        MessageCard(row, actions, readOnly, !snapshot.isStreaming, controller, owner)
                                     }
                                 }
                             }
 
                             if (snapshot.pendingApprovals.isNotEmpty()) {
-                                ApprovalsPanel(snapshot.pendingApprovals, snapshot.messages, controller)
+                                key(snapshot.feedOwner, current.id) {
+                                    ApprovalsPanel(snapshot.pendingApprovals, snapshot.messages, controller)
+                                }
                             }
 
                             QueuePanel(snapshot, controller)
@@ -299,18 +289,20 @@ private fun DropdownChoice(label: String, current: String, options: List<Pair<St
 }
 
 @Composable
-private fun MessageCard(msg: ChatMessage, canRetry: Boolean, controller: DesktopCodexController) {
+private fun MessageCard(
+    row: DesktopMessageRow,
+    actions: DesktopFeedInteractions,
+    readOnly: Boolean,
+    canRetry: Boolean,
+    controller: DesktopCodexController,
+    owner: Any,
+) {
+    val msg = row.message
     val colors = MaterialTheme.colorScheme
     val selectionHost = LocalUiSelectionHost.current
     val bg = if (msg.role == MessageRole.USER) AppColors.userBubble else colors.surfaceContainer
     val border = colors.onSurface.copy(alpha = 0.08f)
-    val cleaned = remember(msg.content) {
-        msg.content
-            .replace(THOUGHT_BLOCK, "")
-            .replace(TOOL_MARKER, "")
-            .replace(ERROR_BLOCK) { match -> "Error: " + match.groupValues[1] }
-            .trim()
-    }
+    val cleaned = row.text
     var copied by remember(msg.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().messagePanel(bg, border).padding(12.dp),
@@ -345,7 +337,7 @@ private fun MessageCard(msg: ChatMessage, canRetry: Boolean, controller: Desktop
                     )
                 }
             }
-            if (msg.role == MessageRole.ASSISTANT && !msg.isStreaming && canRetry) {
+            if (!readOnly && msg.role == MessageRole.ASSISTANT && !msg.isStreaming && canRetry) {
                 IconButton(
                     onClick = { controller.regenerate(msg.id) },
                     modifier = Modifier.size(28.dp),
@@ -372,7 +364,8 @@ private fun MessageCard(msg: ChatMessage, canRetry: Boolean, controller: Desktop
 
         msg.toolCalls.forEach { tc ->
             if (tc.toolType == ToolType.ASK_CHOICE && tc.status == "AWAITING_CHOICE" && tc.questionnaire != null) {
-                QuestionCard(tc, tc.questionnaire!!, controller)
+                if (!readOnly) QuestionCard(tc, tc.questionnaire!!, controller,
+                    actions.answers.getOrPut(tc.id) { QuestionDraft() })
             } else {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -386,15 +379,8 @@ private fun MessageCard(msg: ChatMessage, canRetry: Boolean, controller: Desktop
                             style = ChatType.answer.code,
                             color = AppColors.codeText,
                         )
-                        if (tc.output.isNotBlank()) {
-                            Text(
-                                tc.output.take(600),
-                                style = ChatType.thinking.code,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                        if (tc.detailPending) {
-                            OutlinedButton(onClick = { controller.requestToolDetail(tc) }) { Text(C.loadFullOutput) }
+                        DesktopToolOutput(tc, actions, readOnly) {
+                            controller.requestToolDetail(tc, owner, msg.conversationId)
                         }
                     }
                 }
@@ -410,11 +396,41 @@ private fun MessageCard(msg: ChatMessage, canRetry: Boolean, controller: Desktop
     }
 }
 
+/** Fetch full output only on demand. An unsuccessful fetch can be retried or collapsed. */
 @Composable
-private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller: DesktopCodexController) {
+internal fun DesktopToolOutput(
+    tool: ToolCall,
+    actions: DesktopFeedInteractions,
+    readOnly: Boolean,
+    requestDetail: () -> Unit,
+) {
+    val expanded = actions.expanded[tool.id] == true
+    if (tool.output.isNotBlank()) {
+        Text(
+            if (expanded) tool.output else tool.output.take(600),
+            style = ChatType.thinking.code,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (readOnly) return
+    if (tool.detailPending) {
+        OutlinedButton(onClick = {
+            actions.expanded[tool.id] = true
+            requestDetail()
+        }) { Text(C.loadFullOutput) }
+    }
+    if (expanded || (!tool.detailPending && tool.output.length > 600)) {
+        OutlinedButton(onClick = {
+            if (expanded) actions.expanded.remove(tool.id) else actions.expanded[tool.id] = true
+        }) { Text(if (expanded) L.common.collapse else L.common.expand) }
+    }
+}
+
+@Composable
+private fun QuestionCard(toolCall: ToolCall, q: ChoiceQuestionnaire, controller: DesktopCodexController, draft: QuestionDraft) {
     val colors = MaterialTheme.colorScheme
-    val selected = remember(toolCall.id) { mutableStateMapOf<String, Set<String>>() }
-    val custom = remember(toolCall.id) { mutableStateMapOf<String, String>() }
+    val selected = draft.selected
+    val custom = draft.custom
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = AppColors.warningContainer,
