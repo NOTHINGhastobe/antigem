@@ -33,6 +33,7 @@ kotlin {
     sourceSets.named("main") {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote/core")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/render")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/memory")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/agents")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
@@ -51,15 +52,19 @@ kotlin {
             "codex/CodexBridgeClient.kt", "codex/CodexChatBackend.kt", "codex/CodexProviders.kt",
             "codex/CodexSettings.kt", "codex/CodexTranscript.kt",
             "MemoryPage.kt", "SlashCommandItem.kt", "AgentUninstallInfo.kt",
-            "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt",
+            "ai/**", "BridgeProtocol.kt", "TransportPolicy.kt", "LocalDirectProxySelector.kt", "HostFileUri.kt",
             "hubws/HubProtoJson.kt", "hubws/HubProtoSchema.kt", "hubws/HubWebSocket.kt",
             "hubws/WebSocketGrpcClient.kt",
+            "RenderComponent.kt", "ChemNotation.kt",
             "AppTheme.kt", "Color.kt", "Type.kt", "EtaAppearance.kt", "ThemeState.kt",
             "ThemeFonts.kt", "ChatType.kt", "FontValidation.kt", "FontScale.kt", "UiEffects.kt",
             "LanguageLocals.kt",
             "PlatformUiSlots.kt",
             "ChatBackdropCore.kt", "ChatCircleButton.kt", "ChatActionIcons.kt", "WaveDivider.kt",
             "UiA11y.kt", "AgentBrand.kt", "MessageInk.kt", "ChatMenu.kt", "ChatMenuHost.kt",
+            "StemKind.kt", "MemoryBlocks.kt", "FileLinkTypes.kt", "MarkdownGap.kt", "MarkdownParser.kt",
+            "CodeHighlight.kt", "DiffHighlight.kt", "ToolCardText.kt", "ToolOutputPreview.kt",
+            "ConversationExportCore.kt",
             "AgentStatusDot.kt",
             "ChatFrameMetrics.kt", "ChatHeaderFrame.kt", "FeedWindow.kt", "WindowedChatFeed.kt",
         )
@@ -82,6 +87,8 @@ kotlin {
             "ChatModelCompatibilityTest.kt", "NumberedLinesTest.kt", "TrajectoryIdleTest.kt",
             "TrajectoryToolExposureTest.kt", "TrajectoryToolImagesTest.kt", "TrajectoryStepTypesTest.kt",
             "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt", "FeedWindowTest.kt",
+            "MarkdownGapTest.kt", "FootnoteTest.kt", "CodeBlockPreviewTest.kt", "DiffAndDetailsTest.kt", "ToolCardTextTest.kt",
+            "MarkdownParserAndSafetyTest.kt",
         )
     }
 }

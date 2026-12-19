@@ -4388,22 +4388,8 @@ private data class MentionTrigger(val index: Int, val end: Int, val query: Strin
  * in the chat's project folder (on the phone, or on the PC / server the bridge runs on). A Windows one (`/c:/x` once
  * `file://` is cut off, or `c:\x`) becomes `c:/x`, which the bridge on Windows reads (`/c:/x` it takes as relative).
  */
-internal fun resolveChatFileLink(path: String, workspaceUri: String?): String {
-    if (ai.antigem.data.remote.HostFileUri.isWindowsPath(path)) return ai.antigem.data.remote.HostFileUri.toPath(path)
-    if (path.startsWith("/") || path.isBlank()) return path
-    val base = workspaceUri?.let { ai.antigem.data.remote.HostFileUri.toPath(it) }?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return path
-    // a Windows project: its drive (`c:`) stays in front, and a `\` in the link is a separator too
-    val drive = base.takeIf { ai.antigem.data.remote.HostFileUri.isWindowsPath(it) }?.substringBefore('/')
-    val parts = ArrayDeque((if (drive != null) base.removePrefix(drive) else base).split('/').filter { it.isNotEmpty() })
-    for (seg in if (drive != null) path.split('/', '\\') else path.split('/')) {
-        when (seg) {
-            "", "." -> {}
-            ".." -> if (parts.isNotEmpty()) parts.removeLast()
-            else -> parts.addLast(seg)
-        }
-    }
-    return (drive ?: "") + "/" + parts.joinToString("/")
-}
+internal fun resolveChatFileLink(path: String, workspaceUri: String?): String =
+    ai.antigem.ui.components.resolveWorkspaceFileLink(path, workspaceUri)
 
 /**
  * The chat's item keys → places, for its text selection: built on the first lookup after the feed changed (so only while

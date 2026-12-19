@@ -20,17 +20,21 @@ open class JsonTrajectoryParser(
     private val report: (String, Exception) -> Unit
 ) {
 
-    fun normalizeToolName(name: String): String = when (name.lowercase().trim()) {
-        "web_search", "search_web", "search" -> "web_search"
-        "read_url", "read_url_content", "web_reader" -> "read_url"
-        "run_command", "terminal", "bash" -> "bash"
-        "view_file", "viewfile" -> "view_file"
-        "edit_file", "modifyfile", "write_to_file", "replace_file_content", "codeaction", "filechange" -> "edit_file"
-        "list_dir", "listdirectory" -> "list_dir"
-        "find", "find_by_name" -> "find"
-        "grep_search", "code_search" -> "grep_search"
-        "generate_image", "generateimage" -> "generate_image"
-        else -> name.lowercase().trim()
+    fun normalizeToolName(name: String): String = Companion.normalizeToolName(name)
+
+    companion object {
+        fun normalizeToolName(name: String): String = when (name.lowercase().trim()) {
+            "web_search", "search_web", "search" -> "web_search"
+            "read_url", "read_url_content", "web_reader" -> "read_url"
+            "run_command", "terminal", "bash" -> "bash"
+            "view_file", "viewfile" -> "view_file"
+            "edit_file", "modifyfile", "write_to_file", "replace_file_content", "codeaction", "filechange" -> "edit_file"
+            "list_dir", "listdirectory" -> "list_dir"
+            "find", "find_by_name" -> "find"
+            "grep_search", "code_search" -> "grep_search"
+            "generate_image", "generateimage" -> "generate_image"
+            else -> name.lowercase().trim()
+        }
     }
 
     fun findLastUserStepIndex(steps: JSONArray): Int {
