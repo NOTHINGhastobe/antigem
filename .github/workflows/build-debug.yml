@@ -17,8 +17,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Build arm64 debug APK (ai.antidev)
-        run: ./gradlew assembleArm64Debug
+      - name: Build debug APK (ai.antidev)
+        run: ./gradlew :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: antigem-dev-debug-apk
