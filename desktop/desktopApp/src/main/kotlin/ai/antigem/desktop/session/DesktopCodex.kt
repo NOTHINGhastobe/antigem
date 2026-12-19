@@ -2,7 +2,9 @@ package ai.antigem.desktop.session
 
 import ai.antigem.data.agent.PromptText
 import ai.antigem.data.agent.queue.QueueTurn
+import ai.antigem.data.remote.HostFileUri
 import ai.antigem.data.remote.SlashCommandItem
+import ai.antigem.i18n.L
 import ai.antigem.i18n.L.desktopCodex as C
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -202,6 +204,9 @@ internal data class DesktopCodexSnapshot(
     val account: CodexAccount? = null,
     val storageProblem: Access.Problem? = null,
     val sessionError: String? = null,
+    val sessionBusy: Boolean = false,
+    val missingWorkspaceNotice: String? = null,
+    val ownerScopeKey: String? = null,
     val sessionReady: Boolean = false,
     val projects: List<Project> = emptyList(),
     val selectedWorkspace: Project? = null,
@@ -384,7 +389,18 @@ internal class DesktopCodexController(
                 return
             }
 
-            val workspaceScope = workspace?.path?.takeIf { it.isNotBlank() }?.let { Workspace.Project(WorkspaceId(it)) }
+            // Detect deleted/removed projects cleanly and fall back to Projectless without crashing.
+            val requestedKey = workspace?.path?.takeIf { it.isNotBlank() }?.let { HostFileUri.folderKey(it) }
+            val matchedWorkspace = if (requestedKey == null) null else {
+                projects.firstOrNull { p -> p.path?.takeIf { it.isNotBlank() }?.let(HostFileUri::folderKey) == requestedKey }
+            }
+            val missingNotice = if (workspace != null && projects.isNotEmpty() && matchedWorkspace == null) {
+                L.desktopNav.missingWorkspace
+            } else null
+            val effectiveWorkspaceChoice = if (missingNotice != null) null else (matchedWorkspace ?: workspace)
+            activeWorkspace = effectiveWorkspaceChoice
+
+            val workspaceScope = effectiveWorkspaceChoice?.path?.takeIf { it.isNotBlank() }?.let { Workspace.Project(WorkspaceId(it)) }
                 ?: Workspace.Projectless
             val owner = SessionOwner(
                 host = generation.owner.host,
@@ -405,7 +421,8 @@ internal class DesktopCodexController(
                         account = probedAccount,
                         storageProblem = loaded,
                         projects = projects,
-                        selectedWorkspace = workspace,
+                        selectedWorkspace = effectiveWorkspaceChoice,
+                        missingWorkspaceNotice = missingNotice,
                     )
                     return
                 }
@@ -435,13 +452,13 @@ internal class DesktopCodexController(
                                 inlineMediaCache = mediaCache,
                                 bridgeBaseUrl = bridgeBase,
                                 bridgeHttpClient = codexTransport.httpClient,
-                                workspaceUri = workspace?.path,
+                                workspaceUri = effectiveWorkspaceChoice?.path,
                             )
                             val host = DesktopCodexBackendHost(
                                 cache = mediaCache,
                                 mediaDir = cacheRoot.resolve("inline-media"),
                                 baseBridgeUrl = bridgeBase,
-                                workspacePath = { workspace?.path },
+                                workspacePath = { effectiveWorkspaceChoice?.path },
                             )
                             val client = CodexBridgeClient(codexTransport, ioDispatcher)
                             CodexChatBackend(
@@ -475,8 +492,10 @@ internal class DesktopCodexController(
                             status = st,
                             account = probedAccount,
                             sessionReady = true,
+                            ownerScopeKey = owner.key,
                             projects = projects,
-                            selectedWorkspace = workspace,
+                            selectedWorkspace = effectiveWorkspaceChoice,
+                            missingWorkspaceNotice = missingNotice,
                             permissionMode = codexPrefs.permissionMode.value,
                             selectedModelId = codexPrefs.model.value,
                             effort = codexPrefs.effort.value,
@@ -495,7 +514,7 @@ internal class DesktopCodexController(
                             val previous = mutable.value.feed
                             val feed = if (previous.chatId == cur?.id && previous.messages === messages && previous.loading == loading)
                                 previous else ScreenFeed(cur?.id, messages, loading)
-                            val effectiveWorkspace = cur?.workspaceUri?.takeIf { it.isNotBlank() } ?: workspace?.path
+                            val effectiveWorkspace = cur?.workspaceUri?.takeIf { it.isNotBlank() } ?: effectiveWorkspaceChoice?.path
                             val effectiveMedia = if (activeMediaContext.workspaceUri == effectiveWorkspace) {
                                 activeMediaContext
                             } else {
@@ -621,14 +640,17 @@ internal class DesktopCodexController(
                         throw e
                     }
                 } catch (e: IOException) {
+                    val busy = e.message?.contains("Session busy", ignoreCase = true) == true
                     mutable.value = DesktopCodexSnapshot(
                         open = true,
                         codexState = probedState,
                         status = st,
                         account = probedAccount,
-                        sessionError = e.message ?: "Could not open Codex session",
+                        sessionBusy = busy,
+                        sessionError = if (busy) L.desktopNav.sessionBusyBody else (e.message ?: "Could not open Codex session"),
                         projects = projects,
-                        selectedWorkspace = workspace,
+                        selectedWorkspace = effectiveWorkspaceChoice,
+                        missingWorkspaceNotice = missingNotice,
                     )
                 } finally {
                     watchTransport.cancel()
@@ -677,6 +699,75 @@ internal class DesktopCodexController(
         val transport = activeTransport ?: return
         if (activeWorkspace?.path == project?.path && mutable.value.sessionReady) return
         if (commands == null) open(gen, transport, project) else enqueue { _, _ -> open(gen, transport, project) }
+    }
+
+    fun selectWorkspaceByPath(path: String?) {
+        if (path.isNullOrBlank()) {
+            selectWorkspace(null)
+            return
+        }
+        val key = HostFileUri.folderKey(path)
+        val existing = mutable.value.projects.firstOrNull { p -> p.path?.takeIf { it.isNotBlank() }?.let(HostFileUri::folderKey) == key }
+        if (existing != null) {
+            selectWorkspace(existing)
+        } else {
+            mutable.value = mutable.value.copy(missingWorkspaceNotice = L.desktopNav.missingWorkspace)
+            selectWorkspace(null)
+        }
+    }
+
+    fun dismissMissingWorkspaceNotice() {
+        if (mutable.value.missingWorkspaceNotice != null) {
+            mutable.value = mutable.value.copy(missingWorkspaceNotice = null)
+        }
+    }
+
+    fun hasUnsavedBuffer(): Boolean {
+        val snap = mutable.value
+        val input = snap.input
+        val hasDraftText = input != null && (input.field.text.isNotBlank() || input.pending != null || input.sending)
+        val hasDraftAttachments = snap.editor?.message?.attachments?.isNotEmpty() == true
+        val hasUnconfirmedQueue = snap.queueView?.queue?.paused == QueuePause.UNCONFIRMED
+        return hasDraftText || hasDraftAttachments || hasUnconfirmedQueue
+    }
+
+    fun discardCurrentDraft() = enqueue { session, _ ->
+        session.clearCurrentDraft()
+    }
+
+    fun renameConversation(id: String, newTitle: String) = enqueue { session, backend ->
+        val trimmed = newTitle.trim()
+        if (trimmed.isEmpty()) return@enqueue
+        if (session.renameLocal(id, trimmed)) return@enqueue
+        backend.renameConversation(id, trimmed)
+    }
+
+    fun setArchived(id: String, archived: Boolean) = enqueue { _, backend ->
+        backend.setArchived(id, archived)
+    }
+
+    fun forkConversation(id: String) = enqueue { session, backend ->
+        if (backend.isStreaming.value || backend.isLoadingConversation.value) return@enqueue
+        val fork = backend.forkThread(id)
+        if (fork != null) session.select(fork)
+    }
+
+    fun deleteConversation(id: String) = enqueue { session, backend ->
+        if (session.deleteLocal(id)) return@enqueue
+        backend.deleteConversation(id)
+    }
+
+    fun refreshThreads() = enqueue { _, backend ->
+        backend.refreshThreads()
+    }
+
+    suspend fun loadHistoryMessages(conversation: Conversation): List<ChatMessage> {
+        val snap = mutable.value
+        if (snap.currentConversation?.id == conversation.id && snap.messages.isNotEmpty()) {
+            return snap.messages
+        }
+        val backend = activeBackend ?: return emptyList()
+        return backend.loadMessages(conversation.id)
     }
 
     /** Capture the activation at the event source. A → B → A also retires old callbacks. */

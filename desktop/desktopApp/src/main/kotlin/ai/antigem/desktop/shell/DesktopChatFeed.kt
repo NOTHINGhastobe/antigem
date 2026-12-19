@@ -42,6 +42,9 @@ internal fun DesktopChatFeed(
     loadOlder: () -> Unit,
     trim: () -> Unit,
     loadFailed: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 460.dp),
+    jumpToMessageKey: String? = null,
+    onJumpHandled: () -> Unit = {},
     row: @Composable (DesktopMessageRow, DesktopFeedInteractions, Boolean) -> Unit,
 ) {
     val id = feed.chatId ?: return
@@ -88,7 +91,16 @@ internal fun DesktopChatFeed(
                 previous[0] = rows.last
             }
 
-            BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 460.dp)) {
+            LaunchedEffect(jumpToMessageKey, rows) {
+                val targetKey = jumpToMessageKey ?: return@LaunchedEffect
+                val index = rows.indexOfFirst { it is DesktopMessageRow && (it.message.id == targetKey || it.key == targetKey) }
+                if (index >= 0) {
+                    state.scrollToItem(index)
+                }
+                onJumpHandled()
+            }
+
+            BoxWithConstraints(modifier) {
                 val side = ((maxWidth - MaxChatContentWidth) / 2).coerceAtLeast(0.dp)
                 LocalUiSelectionHost.current.Selectable {
                     WindowedChatFeed(

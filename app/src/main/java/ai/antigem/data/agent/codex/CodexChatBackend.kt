@@ -1401,6 +1401,12 @@ class CodexChatBackend(
     /** The session must select the fork through its journal, keeping the source draft intact. */
     internal suspend fun forkForComposer(id: String): String? {
         if (id != wantedId || id !in createdSnapshot()) return null
+        return forkThread(id)
+    }
+
+    /** Forks any created thread (open or from the sidebar) and returns the new thread ID. */
+    internal suspend fun forkThread(id: String): String? {
+        if (id !in createdSnapshot()) return null
         val result = client.rpc("thread/fork", buildJsonObject { put("threadId", id); put("excludeTurns", true) })
         result.onFailure { _toasts.tryEmit("Could not copy the chat: ${it.message}") }
         val fork = result.getOrNull().obj().o("thread").str("id") ?: return null

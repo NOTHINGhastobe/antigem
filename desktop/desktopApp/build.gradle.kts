@@ -31,10 +31,12 @@ configurations.configureEach {
 kotlin {
     jvmToolchain(21)
     sourceSets.named("main") {
+        kotlin.srcDir("../../app/src/main/java/ai/antigem")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote/core")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/remote")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/render")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/memory")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/data/teams")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/agents")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/agent")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/data/devicelink")
@@ -43,10 +45,14 @@ kotlin {
         kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/foundation")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/components")
         kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/chat")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/drawer")
+        kotlin.srcDir("../../app/src/main/java/ai/antigem/ui/navigation")
         kotlin.include(
+            "AppViewMode.kt",
             "LinkWire.kt", "LinkOwner.kt", "Pairing.kt", "PairingReview.kt", "Nearby.kt", "PeerChannels.kt",
             "LinkedServices.kt", "HostPermissions.kt", "HostPermissionsPage.kt",
             "AgentChatBackend.kt", "ChatSessionStore.kt", "PromptText.kt",
+            "HiddenChats.kt", "PinnedChatsStore.kt", "TeamModels.kt",
             "queue/QueueFiles.kt", "queue/MessageQueueManager.kt", "queue/QueueLimits.kt",
             "opencode/JsonHelpers.kt", "claude/BridgeUnreachable.kt",
             "codex/CodexBridgeClient.kt", "codex/CodexChatBackend.kt", "codex/CodexProviders.kt",
@@ -67,6 +73,9 @@ kotlin {
             "ConversationExportCore.kt",
             "AgentStatusDot.kt",
             "ComposerCommands.kt", "StopGenerationDialog.kt", "ChatFrameMetrics.kt", "ChatHeaderFrame.kt", "FeedWindow.kt", "WindowedChatFeed.kt",
+            "ConversationOrder.kt", "PromptNavigatorCore.kt",
+            "HistoryRows.kt", "HistorySnapshot.kt", "HistoryListState.kt", "HistorySearchCore.kt",
+            "NavigationCore.kt", "HistoryListAnchor.kt",
         )
     }
     sourceSets.named("test") {
@@ -80,6 +89,8 @@ kotlin {
         kotlin.srcDir("../../app/src/test/java/ai/antigem/theme")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/components")
         kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/chat")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/drawer")
+        kotlin.srcDir("../../app/src/test/java/ai/antigem/ui/navigation")
         kotlin.include(
             "LinkWireTest.kt", "PairingTest.kt", "NearbyTest.kt", "PeerChannelsTest.kt", "LinkedServicesTest.kt", "HostPermissionsTest.kt",
             "MessageQueueManagerTest.kt", "QueueFilesTest.kt",
@@ -89,6 +100,7 @@ kotlin {
             "EtaAppearanceTest.kt", "EtaPaletteTest.kt", "ChatRenderingTest.kt", "ChatMenuPositionTest.kt", "FeedWindowTest.kt", "ComposerCommandsTest.kt",
             "MarkdownGapTest.kt", "FootnoteTest.kt", "CodeBlockPreviewTest.kt", "DiffAndDetailsTest.kt", "ToolCardTextTest.kt",
             "MarkdownParserAndSafetyTest.kt",
+            "HistoryPaneTest.kt", "HistorySnapshotTest.kt", "NavigationCoreTest.kt",
         )
     }
 }

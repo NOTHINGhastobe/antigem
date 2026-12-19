@@ -181,6 +181,56 @@ internal class DesktopChatSession(
 
     fun savedDrafts() = journal.drafts.entries.values.filter { it.message != null || it.local != null }
 
+    /** Rename an unsent local draft in the owner journal without touching remote state. */
+    suspend fun renameLocal(id: String, title: String): Boolean {
+        checkLive()
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return false
+        val book = journal.drafts
+        val match = book.entries.entries.singleOrNull { it.value.id == id && it.value.local != null } ?: return false
+        val updatedLocal = match.value.local!!.copy(title = trimmed)
+        val updatedEntry = match.value.copy(local = updatedLocal)
+        journal.drafts = book.copy(entries = book.entries + (match.key to updatedEntry))
+        if (book.selected == match.key) {
+            composer.value = updatedEntry
+            val cur = store.currentConversation.value
+            if (cur?.id == id) store.currentConversation.value = cur.copy(title = trimmed)
+        }
+        flush()
+        return true
+    }
+
+    /** Remove a local unsent draft from the owner journal. */
+    suspend fun deleteLocal(id: String): Boolean {
+        checkLive()
+        val book = journal.drafts
+        val match = book.entries.entries.singleOrNull { it.value.id == id && it.value.local != null } ?: return false
+        val remaining = book.entries - match.key
+        val wasSelected = book.selected == match.key
+        journal.drafts = Drafts(if (wasSelected) null else book.selected, remaining)
+        if (wasSelected) {
+            input = null
+            composer.value = null
+            if (store.newChatDraftId.value == id) store.newChatDraftId.value = null
+            if (store.currentConversation.value?.id == id) store.currentConversation.value = null
+        }
+        flush()
+        return true
+    }
+
+    /** Explicitly discard unsent text and attachments on the active draft (guarded by user confirmation). */
+    suspend fun clearCurrentDraft() {
+        checkLive()
+        val book = journal.drafts
+        val key = book.selected ?: return
+        val entry = book.current ?: return
+        val cleared = entry.copy(message = null, anchor = 0, cursor = 0)
+        journal.drafts = book.copy(entries = book.entries + (key to cleared))
+        composer.value = cleared
+        input?.consumed()
+        flush()
+    }
+
     /** Suspend an unsent draft under its original local id. Only explicit native selections read history. */
     suspend fun select(id: String, local: Conversation? = null) {
         checkLive()

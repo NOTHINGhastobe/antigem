@@ -45,7 +45,10 @@ fun main(args: Array<String>) = application {
     val appearanceSnapshot = (appearanceResult as? Access.Ready)?.value
     val initial = remember { (snapshot?.preferences ?: Placement.initial()).clamp(Placement.desktop()) }
     val initialAppearance = remember { (appearanceSnapshot?.preferences ?: DesktopAppearancePrefs()).normalized() }
-    var latest by remember { mutableStateOf(initial) }
+    val nav = remember(controller, initial) {
+        DesktopNavigationController(appScope, profiles.preferences, controller, initial)
+    }
+    var latest by remember { mutableStateOf(nav.applyToPlacement(initial)) }
     var revision by remember { mutableStateOf(snapshot?.revision) }
     var unavailable by remember { mutableStateOf(result is Access.Problem && result != Access.Problem.MISSING) }
     var appearance by remember { mutableStateOf(initialAppearance) }
@@ -54,8 +57,31 @@ fun main(args: Array<String>) = application {
         mutableStateOf(appearanceResult is Access.Problem && appearanceResult != Access.Problem.MISSING)
     }
     var closing by remember { mutableStateOf(false) }
-    val state = rememberWindowState(position = WindowPosition(initial.x.dp, initial.y.dp),
-        width = initial.width.dp, height = initial.height.dp)
+    val state = rememberWindowState(
+        position = WindowPosition(initial.x.dp, initial.y.dp),
+        width = initial.width.dp,
+        height = initial.height.dp,
+    )
+
+    // Process incoming deep links from CLI flags (--link=antigem://... or bare antigem://...) and OS URI events.
+    LaunchedEffect(nav) {
+        val linkArg = args.firstOrNull { it.startsWith("--link=") }?.substringAfter('=')
+            ?: args.firstOrNull { it.startsWith("antigem://", ignoreCase = true) }
+        if (!linkArg.isNullOrBlank()) {
+            nav.handleDeepLink(linkArg)
+        }
+    }
+
+    // Keep persisted Placement synced with validated navigation, panel sizes and workspace identifiers.
+    LaunchedEffect(nav) {
+        snapshotFlow { nav.applyToPlacement(latest) }.collectLatest { updated ->
+            if (updated != latest) {
+                delay(200)
+                latest = updated
+            }
+        }
+    }
+
     // Serialize saves, including the last close. Never overwrite another window's revision.
     LaunchedEffect(Unit) {
         snapshotFlow { latest to closing }.collect { (placement, exiting) ->
@@ -78,35 +104,53 @@ fun main(args: Array<String>) = application {
             }
         }
     }
+
     var frame by remember { mutableStateOf<Frame?>(null) }
     fun captureBounds() {
         val owner = frame ?: return
         if (state.placement != WindowPlacement.Floating || owner.extendedState != Frame.NORMAL) return
         val bounds = owner.bounds
         if (bounds.isEmpty) return
-        val clamped = latest.copy(x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height)
+        val clamped = nav.applyToPlacement(latest)
+            .copy(x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height)
             .clamp(Placement.desktop())
         latest = clamped
         if (bounds.x != clamped.x || bounds.y != clamped.y ||
-            bounds.width != clamped.width || bounds.height != clamped.height) {
+            bounds.width != clamped.width || bounds.height != clamped.height
+        ) {
             owner.setBounds(clamped.x, clamped.y, clamped.width, clamped.height)
         }
     }
     fun quit() {
         if (!closing) {
+            latest = nav.applyToPlacement(latest)
             controller.close()
             captureBounds()
             closing = true
         }
     }
-    DisposableEffect(Unit) {
-        val desktop = if (Desktop.isDesktopSupported()) Desktop.getDesktop()
-            .takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) } else null
-        desktop?.setQuitHandler { _, response ->
-            response.cancelQuit()
-            EventQueue.invokeLater { quit() }
+    DisposableEffect(nav) {
+        val desktop = if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null
+        if (desktop != null && desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
+            desktop.setQuitHandler { _, response ->
+                response.cancelQuit()
+                EventQueue.invokeLater { quit() }
+            }
         }
-        onDispose { desktop?.setQuitHandler(null) }
+        if (desktop != null && desktop.isSupported(Desktop.Action.APP_OPEN_URI)) {
+            desktop.setOpenURIHandler { event ->
+                val uriText = event.uri?.toString() ?: return@setOpenURIHandler
+                EventQueue.invokeLater { nav.handleDeepLink(uriText) }
+            }
+        }
+        onDispose {
+            if (desktop != null && desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
+                desktop.setQuitHandler(null)
+            }
+            if (desktop != null && desktop.isSupported(Desktop.Action.APP_OPEN_URI)) {
+                desktop.setOpenURIHandler(null)
+            }
+        }
     }
     Window(
         title = L.settings.shell.antigem,
@@ -132,15 +176,19 @@ fun main(args: Array<String>) = application {
             rtl = language.rtl,
             window = window,
         ) {
-            if (active && !closing) WorkspaceView(
+            if (active && !closing) DesktopShell(
                 parent = window,
                 controller = controller,
+                nav = nav,
                 preferences = profiles.preferences,
                 restored = latest,
                 warning = if (unavailable || appearanceUnavailable) L.desktopAttach.restore else null,
                 appearance = appearance,
                 onAppearanceChange = { appearance = it.normalized() },
-                selected = { profile, endpoint -> latest = latest.copy(profile = profile.id, peer = profile.peer, endpoint = endpoint) },
+                selected = { profile, endpoint ->
+                    latest = nav.applyToPlacement(latest)
+                        .copy(profile = profile.id, peer = profile.peer, endpoint = endpoint)
+                },
                 quit = ::quit,
             )
         }

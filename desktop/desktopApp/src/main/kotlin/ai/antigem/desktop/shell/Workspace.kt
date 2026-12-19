@@ -109,11 +109,11 @@ internal class WorkspaceController(
     private var read: Job? = null
     private var closed = false
 
-    fun openCodex() {
+    fun openCodex(workspace: Project? = null) {
         val transport = slot ?: return
         val attached = transport.state.value as? Connection.Attached ?: return
         val bridge = attached.service as? BridgeGeneration ?: return
-        codex.open(bridge, transport.state)
+        codex.open(bridge, transport.state, workspace)
     }
 
     fun disconnect() {

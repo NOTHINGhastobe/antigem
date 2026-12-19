@@ -20,6 +20,7 @@ import ai.antigem.desktop.render.LocalDesktopMediaContext
 import ai.antigem.desktop.session.DesktopCodexController
 import ai.antigem.desktop.session.DesktopCodexSnapshot
 import ai.antigem.desktop.theme.ChatTextScaleScope
+import ai.antigem.desktop.transport.Project
 import ai.antigem.domain.model.*
 import ai.antigem.i18n.L
 import ai.antigem.i18n.L.desktopCodex as C
@@ -29,41 +30,54 @@ import ai.antigem.theme.ChatType
 import ai.antigem.theme.EtaSurface
 import ai.antigem.theme.LocalChatScheme
 import ai.antigem.theme.LocalChatType
-import ai.antigem.ui.agents.AgentStatusDot
 import ai.antigem.ui.chat.insertComposerText
+import ai.antigem.ui.chat.promptPreviewText
 import ai.antigem.ui.chat.replyQuote
-import ai.antigem.ui.components.StopGenerationDialog
-import ai.antigem.ui.components.formatCost
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import kotlinx.coroutines.flow.distinctUntilChanged
-import ai.antigem.ui.components.AgentLogo
 import ai.antigem.ui.components.ChatActionIcons
 import ai.antigem.ui.components.FileLinkHandler
 import ai.antigem.ui.components.LocalChatWorkspace
 import ai.antigem.ui.components.LocalFileLinkHandler
-import ai.antigem.ui.components.WaveDivider
+import ai.antigem.ui.components.StopGenerationDialog
+import ai.antigem.ui.components.formatCost
 import ai.antigem.ui.components.messagePanel
 import ai.antigem.ui.components.shortPath
-import ai.antigem.ui.components.uiSurfacePanel
 import ai.antigem.ui.foundation.LocalUiSelectionHost
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** The feed shares windowing with Android. Thread controls and the editor remain desktop-owned. */
+/**
+ * Full-height desktop Codex chat stage (no temporary sidebar thread list — history lives in [DesktopHistorySidebar]).
+ * Consumes the single hoisted [DesktopCodexController] across Compact, Split and Wide layouts.
+ */
 @Composable
-internal fun CodexWorkspacePanel(controller: DesktopCodexController, parent: java.awt.Component? = null) {
+internal fun CodexChatPane(
+    controller: DesktopCodexController,
+    parent: java.awt.Component? = null,
+    onSelectWorkspace: (Project?) -> Unit = controller::selectWorkspace,
+    showPromptsDialog: Boolean = false,
+    onDismissPromptsDialog: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     // The live editor owns the text and selection. A journal acknowledgement alone must not redraw the feed.
     val panel = remember(controller) {
         controller.state.distinctUntilChanged { old, new ->
@@ -72,7 +86,6 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController, parent: jav
         }
     }
     val snapshot by panel.collectAsState(controller.state.value)
-    if (!snapshot.open) return
 
     val chatScheme = LocalChatScheme.current
     val externalOpener = LocalDesktopExternalUrlOpener.current
@@ -81,7 +94,7 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController, parent: jav
     var previewMarkdownDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
     var fullToolOutput by remember(snapshot.input) { mutableStateOf<Pair<String, String>?>(null) }
     var blockedLinkNotice by remember { mutableStateOf<String?>(null) }
-    var exportedCopied by remember(snapshot.currentConversation?.id, snapshot.messages.size) { mutableStateOf(false) }
+    var jumpToMessageKey by remember(snapshot.currentConversation?.id) { mutableStateOf<String?>(null) }
 
     val activeWorkspaceUri = snapshot.currentConversation?.workspaceUri?.takeIf { it.isNotBlank() }
         ?: snapshot.selectedWorkspace?.path
@@ -102,233 +115,184 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController, parent: jav
 
     EtaSurface(chatScheme) {
         val colors = MaterialTheme.colorScheme
-        val panelShape = RoundedCornerShape(16.dp)
-        Box(Modifier.fillMaxWidth().uiSurfacePanel(panelShape, backdrop = null)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+            modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp).testTag("desktop-chat-stage"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (snapshot.disabled) {
+                Text(C.disabled, color = colors.error)
+                return@Column
+            }
+            if (snapshot.probing) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                return@Column
+            }
+            if (snapshot.sessionBusy) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = AppColors.warningContainer,
+                    border = BorderStroke(1.dp, AppColors.warning),
+                    modifier = Modifier.fillMaxWidth().testTag("session-busy-banner"),
                 ) {
-                    AgentLogo(AgentKind.CODEX, Modifier.size(22.dp), background = AppColors.card)
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(L.common.codex, style = ChatType.title, color = colors.onSurface)
-                            AgentStatusDot(
-                                colors = listOf(
-                                    when {
-                                        snapshot.sessionReady -> AppColors.success
-                                        snapshot.probing -> AppColors.warning
-                                        else -> AppColors.danger
-                                    }
-                                ),
-                                size = 8.dp,
-                                pulsing = snapshot.probing || snapshot.isStreaming,
-                            )
-                        }
-                        val subtitle = buildList {
-                            add(snapshot.codexState.label)
-                            snapshot.account?.email?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                ?: snapshot.account?.type?.takeIf { it.isNotBlank() }?.let { add(it) }
-                        }.joinToString("  ·  ")
-                        Text(subtitle, color = colors.onSurfaceVariant, style = ChatType.project)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(L.desktopNav.sessionBusyTitle, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(L.desktopNav.sessionBusyBody, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
                     }
-                    OutlinedButton(onClick = controller::retryConnections) { Text(C.refresh) }
-                    TextButton(onClick = controller::closePanel) { Text(C.close) }
                 }
-
-                if (snapshot.disabled) {
-                    Text(C.disabled, color = colors.error)
-                    return@Column
+                return@Column
+            }
+            snapshot.missingWorkspaceNotice?.let { notice ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = AppColors.warningContainer,
+                    border = BorderStroke(1.dp, AppColors.warning),
+                    modifier = Modifier.fillMaxWidth().testTag("missing-workspace-banner"),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(notice, style = MaterialTheme.typography.bodySmall, color = colors.onSurface, modifier = Modifier.weight(1f))
+                        TextButton(onClick = controller::dismissMissingWorkspaceNotice) { Text(L.common.close) }
+                    }
                 }
-                if (snapshot.probing) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    return@Column
-                }
-                snapshot.storageProblem?.let {
-                    Text("${C.storageProblem} (${it.name})", color = colors.error)
-                }
-                snapshot.sessionError?.let {
+            }
+            snapshot.storageProblem?.let {
+                Text("${C.storageProblem} (${it.name})", color = colors.error)
+            }
+            snapshot.sessionError?.let {
+                Text(it, color = colors.error)
+            }
+            if (!snapshot.sessionReady) {
+                snapshot.status?.error?.takeIf { it.isNotBlank() }?.let {
                     Text(it, color = colors.error)
                 }
-                if (!snapshot.sessionReady) {
-                    snapshot.status?.error?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, color = colors.error)
-                    }
-                    if (snapshot.codexState == CodexState.SIGNED_OUT) {
-                        Text(C.signedOutHint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
-                    return@Column
+                if (snapshot.codexState == CodexState.SIGNED_OUT) {
+                    Text(C.signedOutHint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
+                Button(onClick = controller::retryConnections) { Text(L.desktopAttach.retry) }
+                return@Column
+            }
 
-                CodexControlsBar(snapshot, controller)
-                snapshot.pendingProviderSwitch?.let { sw ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(L.codex.providers.switchProviderInThisChat, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
-                            Text(
-                                L.codex.providers.thisChatRunsOnFromMovingIt(sw.fromLabel, sw.toLabel),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = controller::startNewChatWithPendingModel) { Text(L.codex.providers.startANewChatWithIt) }
-                                OutlinedButton(onClick = controller::confirmProviderSwitch) { Text(L.codex.providers.moveThisChat) }
-                                TextButton(onClick = controller::cancelProviderSwitch) { Text(L.common.cancel) }
-                            }
-                        }
-                    }
-                }
-
-                WaveDivider(C.threads)
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.width(240.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(C.threads, style = ChatType.section, color = colors.onSurface, modifier = Modifier.weight(1f))
-                            OutlinedButton(onClick = controller::newChat) { Text(C.newChat) }
-                        }
-                        val unsent = snapshot.savedDrafts.filter { it.local != null }
-                        if (unsent.isNotEmpty()) {
-                            Text(C.drafts, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                            unsent.forEach { draft ->
-                                val selected = snapshot.currentConversation?.id == draft.id
-                                OutlinedButton(
-                                    onClick = { controller.selectConversation(draft.id) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    border = if (selected) BorderStroke(1.5.dp, colors.primary) else ButtonDefaults.outlinedButtonBorder(enabled = true),
-                                ) {
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Text(draft.local?.title ?: C.newChat, maxLines = 1)
-                                        draft.message?.text?.takeIf { it.isNotBlank() }?.let {
-                                            Text(it.take(40), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        snapshot.conversations.forEach { conv ->
-                            val selected = snapshot.currentConversation?.id == conv.id
-                            OutlinedButton(
-                                onClick = { controller.selectConversation(conv.id) },
-                                modifier = Modifier.fillMaxWidth(),
-                                border = if (selected) BorderStroke(1.5.dp, colors.primary) else ButtonDefaults.outlinedButtonBorder(enabled = true),
-                            ) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text((if (conv.isRunning) "● " else "") + conv.title, maxLines = 1)
-                                    conv.workspaceUri.removePrefix("file://").takeIf { it.isNotBlank() }?.let { path ->
-                                        Text(path.substringAfterLast('/'), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val current = snapshot.currentConversation
-                        if (current == null) {
-                            Text(C.emptyThread, color = colors.onSurfaceVariant)
-                        } else {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(current.title, style = ChatType.title, color = colors.onSurface, modifier = Modifier.weight(1f))
-                                if (snapshot.messages.isNotEmpty() && snapshot.editor?.local == null &&
-                                    !snapshot.isStreaming && snapshot.queueView == null && !current.readOnly) {
-                                    TextButton({ controller.fork(snapshot) }) { Text(C.fork) }
-                                }
-                                if (snapshot.messages.isNotEmpty()) {
-                                    TextButton(
-                                        onClick = {
-                                            val md = DesktopConversationExporter.exportMarkdown(
-                                                title = current.title,
-                                                conversationId = current.id,
-                                                messages = snapshot.messages,
-                                            )
-                                            exportedCopied = selectionHost.copyText(current.title, md)
-                                        }
-                                    ) {
-                                        Text(if (exportedCopied) L.common.copied else L.desktopRender.exportMarkdown)
-                                    }
-                                }
-                            }
-                            if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            snapshot.conversationError?.let { error ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(error, Modifier.weight(1f), color = colors.error)
-                                    TextButton({ selectionHost.copyText(C.threads, error) }) { Text(L.common.copy) }
-                                }
-                            }
-                            if (snapshot.isStreaming) Text(C.working, style = ChatType.subtitle, color = colors.primary)
-                            snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
-                            blockedLinkNotice?.let { notice ->
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        "${L.desktopRender.blockedLink}: $notice",
-                                        color = colors.error,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(onClick = { blockedLinkNotice = null }) { Text(L.common.close) }
-                                }
-                            }
-
-                            ChatTextScaleScope {
-                                CompositionLocalProvider(
-                                    LocalChatType provides ChatType.answer,
-                                    LocalChatWorkspace provides activeWorkspaceUri,
-                                    LocalFileLinkHandler provides fileLinkHandler,
-                                    LocalDesktopMediaContext provides snapshot.mediaContext,
-                                    LocalDesktopBlockedLinkObserver provides { _, reason -> blockedLinkNotice = reason },
-                                    LocalUriHandler provides safeUriHandler,
-                                ) {
-                                    val owner = snapshot.feedOwner
-                                    DesktopChatFeed(
-                                        owner, snapshot.feed, snapshot.hasOlderHistory,
-                                        busy = snapshot.isStreaming || snapshot.pendingApprovals.isNotEmpty(),
-                                        loadOlder = { controller.loadOlder(owner, current.id) },
-                                        trim = { controller.trimFeed(owner, current.id) },
-                                        loadFailed = snapshot.conversationError != null,
-                                    ) { row, actions, readOnly ->
-                                        MessageCard(
-                                            row = row,
-                                            actions = actions,
-                                            readOnly = readOnly,
-                                            snapshot = snapshot,
-                                            canRetry = !snapshot.isStreaming && snapshot.queueView == null,
-                                            controller = controller,
-                                            owner = owner,
-                                            onOpenFullOutput = { title, output -> fullToolOutput = title to output },
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (snapshot.pendingApprovals.isNotEmpty()) {
-                                key(snapshot.feedOwner, current.id) {
-                                    ApprovalsPanel(snapshot, controller)
-                                }
-                            }
-
-                            key(snapshot.input) {
-                                QueuePanel(snapshot, controller)
-                                ComposerPanel(snapshot, controller, parent)
-                            }
-                        }
-                        snapshot.lastToast?.let {
-                            Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            CodexControlsBar(snapshot, controller, onSelectWorkspace)
+            snapshot.pendingProviderSwitch?.let { sw ->
+                Surface(shape = RoundedCornerShape(12.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(L.codex.providers.switchProviderInThisChat, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                        Text(
+                            L.codex.providers.thisChatRunsOnFromMovingIt(sw.fromLabel, sw.toLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = controller::startNewChatWithPendingModel) { Text(L.codex.providers.startANewChatWithIt) }
+                            OutlinedButton(onClick = controller::confirmProviderSwitch) { Text(L.codex.providers.moveThisChat) }
+                            TextButton(onClick = controller::cancelProviderSwitch) { Text(L.common.cancel) }
                         }
                     }
                 }
             }
+
+            val current = snapshot.currentConversation
+            if (current == null) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(C.emptyThread, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        Button(onClick = controller::newChat) { Text(C.newChat) }
+                    }
+                }
+            } else {
+                if (snapshot.isLoadingConversation) LinearProgressIndicator(Modifier.fillMaxWidth())
+                snapshot.conversationError?.let { error ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(error, Modifier.weight(1f), color = colors.error)
+                        TextButton({ selectionHost.copyText(C.threads, error) }) { Text(L.common.copy) }
+                    }
+                }
+                if (snapshot.isStreaming) Text(C.working, style = ChatType.subtitle, color = colors.primary)
+                snapshot.notice?.let { Text(it, color = AppColors.warning, style = MaterialTheme.typography.bodySmall) }
+                blockedLinkNotice?.let { notice ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "${L.desktopRender.blockedLink}: $notice",
+                            color = colors.error,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { blockedLinkNotice = null }) { Text(L.common.close) }
+                    }
+                }
+
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatTextScaleScope {
+                        CompositionLocalProvider(
+                            LocalChatType provides ChatType.answer,
+                            LocalChatWorkspace provides activeWorkspaceUri,
+                            LocalFileLinkHandler provides fileLinkHandler,
+                            LocalDesktopMediaContext provides snapshot.mediaContext,
+                            LocalDesktopBlockedLinkObserver provides { _, reason -> blockedLinkNotice = reason },
+                            LocalUriHandler provides safeUriHandler,
+                        ) {
+                            val owner = snapshot.feedOwner
+                            DesktopChatFeed(
+                                owner = owner,
+                                feed = snapshot.feed,
+                                older = snapshot.hasOlderHistory,
+                                busy = snapshot.isStreaming || snapshot.pendingApprovals.isNotEmpty(),
+                                loadOlder = { controller.loadOlder(owner, current.id) },
+                                trim = { controller.trimFeed(owner, current.id) },
+                                loadFailed = snapshot.conversationError != null,
+                                modifier = Modifier.fillMaxSize(),
+                                jumpToMessageKey = jumpToMessageKey,
+                                onJumpHandled = { jumpToMessageKey = null },
+                            ) { row, actions, readOnly ->
+                                MessageCard(
+                                    row = row,
+                                    actions = actions,
+                                    readOnly = readOnly,
+                                    snapshot = snapshot,
+                                    canRetry = !snapshot.isStreaming && snapshot.queueView == null,
+                                    controller = controller,
+                                    owner = owner,
+                                    onOpenFullOutput = { title, output -> fullToolOutput = title to output },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (snapshot.pendingApprovals.isNotEmpty()) {
+                    key(snapshot.feedOwner, current.id) {
+                        ApprovalsPanel(snapshot, controller)
+                    }
+                }
+
+                key(snapshot.input) {
+                    QueuePanel(snapshot, controller)
+                    ComposerPanel(snapshot, controller, parent)
+                }
+            }
+
+            snapshot.lastToast?.let {
+                Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            }
         }
+    }
+
+    if (showPromptsDialog) {
+        DesktopPromptsDialog(
+            messages = snapshot.messages,
+            onJump = { messageKey ->
+                jumpToMessageKey = messageKey
+                onDismissPromptsDialog()
+            },
+            onDismiss = onDismissPromptsDialog,
+        )
     }
 
     inspectedFileLink?.let { link ->
@@ -356,7 +320,66 @@ internal fun CodexWorkspacePanel(controller: DesktopCodexController, parent: jav
 }
 
 @Composable
-private fun CodexControlsBar(snapshot: DesktopCodexSnapshot, controller: DesktopCodexController) {
+private fun DesktopPromptsDialog(
+    messages: List<ChatMessage>,
+    onJump: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val prompts = remember(messages) {
+        messages.filter { it.role == MessageRole.USER }.mapIndexed { idx, msg ->
+            Triple(msg.id, idx + 1, promptPreviewText(msg.content, msg.attachments.isNotEmpty(), L.chat.promptNav.attachmentOnly))
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${L.desktopNav.prompts} · ${prompts.size}", fontWeight = FontWeight.SemiBold) },
+        text = {
+            if (prompts.isEmpty()) {
+                Text(L.desktopNav.noPrompts, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(prompts, key = { _, item -> item.first }) { _, (key, number, text) ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable(role = Role.Button) { onJump(key) }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                Modifier.size(26.dp).background(colors.surfaceContainerHigh, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(number.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(
+                                text,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(L.common.close) }
+        },
+    )
+}
+
+@Composable
+private fun CodexControlsBar(
+    snapshot: DesktopCodexSnapshot,
+    controller: DesktopCodexController,
+    onSelectWorkspace: (Project?) -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -366,8 +389,9 @@ private fun CodexControlsBar(snapshot: DesktopCodexSnapshot, controller: Desktop
         DropdownChoice(
             label = C.workspace,
             current = snapshot.selectedWorkspace?.name ?: C.noWorkspace,
-            options = listOf<Pair<String, () -> Unit>>(C.noWorkspace to { controller.selectWorkspace(null) }) +
-                snapshot.projects.map { p -> p.name to { controller.selectWorkspace(p) } },
+            options = listOf<Pair<String, () -> Unit>>(C.noWorkspace to { onSelectWorkspace(null) }) +
+                snapshot.projects.map { p -> p.name to { onSelectWorkspace(p) } },
+            tag = "codex-workspace-picker",
         )
         val modelName = snapshot.availableModels.firstOrNull { it.id == snapshot.selectedModelId }?.displayName
             ?: snapshot.selectedModelId.ifBlank { L.common.default }
@@ -403,10 +427,18 @@ private fun CodexControlsBar(snapshot: DesktopCodexSnapshot, controller: Desktop
 }
 
 @Composable
-private fun DropdownChoice(label: String, current: String, options: List<Pair<String, () -> Unit>>) {
+private fun DropdownChoice(
+    label: String,
+    current: String,
+    options: List<Pair<String, () -> Unit>>,
+    tag: String? = null,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { if (options.isNotEmpty()) expanded = true }) {
+        OutlinedButton(
+            onClick = { if (options.isNotEmpty()) expanded = true },
+            modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+        ) {
             Text("$label: $current", maxLines = 1)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -830,7 +862,7 @@ private fun QueuePanel(snapshot: DesktopCodexSnapshot, controller: DesktopCodexC
                                     edit = item.text
                                 }) { Text(C.edit) }
                             }
-                            TextButton(onClick = { discard = true }) { Text(C.discardQueued) }
+                            TextButton({ discard = true }) { Text(C.discardQueued) }
                         }
                     }
                 }

@@ -60,6 +60,13 @@ internal data class CodexSessionPrefs(
 }
 
 @Serializable
+internal data class DesktopHistoryPrefs(
+    val pinnedIds: Set<String> = emptySet(),
+    val groupByWorkspace: Boolean = false,
+    val showArchived: Boolean = false,
+)
+
+@Serializable
 internal data class Snapshot<T>(val scope: String, val revision: String, val preferences: T)
 
 /** A DL02 owner and its peers share a profile UUID, never an endpoint file. */
@@ -110,7 +117,18 @@ internal class Preferences(
 
     fun <T : Any> window(serializer: KSerializer<T>) = PreferenceFile(
         roots.config.resolve("window.prefs"), "desktop-window", serializer, replace,
+        ignoreUnknownKeys = true,
     ) { _, _ -> true }
+
+    fun history(ref: ProfileRef) = PreferenceFile(
+        roots.config.resolve("profiles").resolve(ref.id.value).resolve(
+            ref.peer?.let { "peer-$it-history.prefs" } ?: "history.prefs"
+        ),
+        "desktop-history/" + ref.id.value + (ref.peer?.let { "/$it" } ?: ""),
+        DesktopHistoryPrefs.serializer(),
+        replace,
+        ignoreUnknownKeys = true,
+    ) { _, next -> next.pinnedIds.size <= 500 && next.pinnedIds.all { it.isNotBlank() && it.length <= 256 } }
 
     fun appearance() = PreferenceFile(
         roots.config.resolve("appearance.prefs"), "desktop-appearance", DesktopAppearancePrefs.serializer(), replace,
@@ -159,9 +177,11 @@ internal class PreferenceFile<T : Any>(
     private val replace: (Path, Path) -> Unit,
     private val beforeWrite: suspend () -> Access.Problem? = { null },
     private val limit: Int = 32 * 1024,
+    private val ignoreUnknownKeys: Boolean = false,
     private val valid: (T?, T) -> Boolean,
 ) {
     private val codec = Snapshot.serializer(serializer)
+    private val activeJson = if (ignoreUnknownKeys) lenientJson else json
 
     suspend fun read(): Access<Snapshot<T>> = storage { load() }
 
@@ -182,7 +202,7 @@ internal class PreferenceFile<T : Any>(
                         return@withLock Access.Problem.STALE
                     }
                     val snapshot = Snapshot(scope, UUID.randomUUID().toString(), value)
-                    val body = json.encodeToString(codec, snapshot).encodeToByteArray()
+                    val body = activeJson.encodeToString(codec, snapshot).encodeToByteArray()
                     val buffer = ByteBuffer.allocate(HEADER + body.size)
                     buffer.putInt(SCHEMA).put(checksum(body)).put(body).flip()
                     if (buffer.remaining() > limit) return@withLock Access.Problem.STORAGE_ERROR
@@ -217,7 +237,7 @@ internal class PreferenceFile<T : Any>(
         val body = bytes.copyOfRange(HEADER, bytes.size)
         if (!hash.contentEquals(checksum(body))) return Access.Problem.CORRUPT
         return try {
-            val snapshot = json.decodeFromString(codec, body.decodeToString(throwOnInvalidSequence = true))
+            val snapshot = activeJson.decodeFromString(codec, body.decodeToString(throwOnInvalidSequence = true))
             if (snapshot.scope != scope || !valid(null, snapshot.preferences)) Access.Problem.CORRUPT
             else Access.Ready(snapshot)
         } catch (_: IllegalArgumentException) {
@@ -230,6 +250,7 @@ internal class PreferenceFile<T : Any>(
     private companion object {
         val writer = Mutex()
         val json = Json { encodeDefaults = true }
+        val lenientJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         const val SCHEMA = 1
         const val HEADER = 4 + 32
         fun checksum(body: ByteArray) = MessageDigest.getInstance("SHA-256").digest(body)
